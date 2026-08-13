@@ -1,0 +1,7 @@
+---
+- name: Bootstrap — preflight + common baseline
+  hosts: all
+  roles:
+    - preflight
+    - role: common
+      become: true

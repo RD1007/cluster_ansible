@@ -10,8 +10,8 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | Phase | What | Status |
 |---|---|---|
 | 0 | Skeleton (git, Makefile, ansible.cfg, requirements.yml, CI lint) | **Done** |
-| 1 | Inventories and vars | Not started |
-| 2 | `preflight` + `common` | Not started |
+| 1 | Inventories and vars | **Done** |
+| 2 | `preflight` + `common` | **Done** |
 | 3 | `security` + `users_ssh` + `storage_nfs` | Not started |
 | 4 | `network_fabric` | Not started |
 | 5 | `nvidia_driver` + `nvidia_cuda` + `power_management` | Not started |
@@ -27,6 +27,11 @@ Known deviations from the original spec, recorded as they happen:
 - **No internal team handle in this doc.** The "Stated limits" note about CODEOWNERS
   says "a Datadog team handle" rather than naming it — this repo may end up public
   under a personal account, unlike the private archive copy.
+- **`ansible.cfg` uses `stdout_callback = default` + `result_format = yaml`,
+  not `stdout_callback = yaml`.** community.general 12 removed the `yaml`
+  callback alias; this combination is the current way to get the same
+  readable per-task output. Confirmed empirically when `make ping` failed
+  with an unrelated callback-plugin error.
 
 ## Context
 

@@ -1,0 +1,57 @@
+---
+# Everything in this file must be able to fail with zero network
+# connectivity to any node — `delegate_to: localhost` on every check below
+# is deliberate, not a mistake. A cluster that can't be reached shouldn't
+# hide a bad .env behind a connection timeout.
+
+- name: Assert every .env var with no safe default is actually set
+  ansible.builtin.assert:
+    that:
+      - item.value | default('', true) | length > 0
+    fail_msg: >-
+      {{ item.name }} is not set. Copy .env.example to .env, set {{ item.name }},
+      then re-run `make ping` (or `. scripts/env.sh` in your own shell).
+    success_msg: "{{ item.name }} is set."
+  loop: "{{ preflight_required_env_vars }}"
+  loop_control:
+    label: "{{ item.name }}"
+  delegate_to: localhost
+  run_once: true
+
+- name: Assert SSH_KEY points at a file that actually exists
+  ansible.builtin.stat:
+    path: "{{ ansible_ssh_private_key_file | expanduser }}"
+  register: preflight_ssh_key_stat
+  delegate_to: localhost
+  run_once: true
+  when: preflight_check_ssh_key_exists
+
+- name: Fail with the resolved path if SSH_KEY is missing
+  ansible.builtin.assert:
+    that:
+      - preflight_ssh_key_stat.stat.exists
+    fail_msg: >-
+      SSH_KEY resolves to {{ ansible_ssh_private_key_file | expanduser }}, which
+      does not exist. Fix SSH_KEY in .env before continuing.
+    success_msg: "SSH_KEY resolves to {{ ansible_ssh_private_key_file | expanduser }}."
+  delegate_to: localhost
+  run_once: true
+  when: preflight_check_ssh_key_exists
+
+- name: Show what preflight resolved, including any defaulted values
+  ansible.builtin.debug:
+    msg:
+      cluster: "{{ cluster_name }}.{{ cluster_domain }}"
+      head_node: "{{ head_node_env }}"
+      compute_nodes: "{{ compute_nodes_env }}"
+      slurm_cluster_name: "{{ slurm_cluster_name }}"
+      nfs: "{{ nfs_server }}:{{ nfs_export }}"
+      fabric_mode: "{{ fabric_mode }}"
+      power_budget_watts: "{{ power_budget_watts }}"
+      dd_site: "{{ dd_site }}"
+      dd_name_prefix: "{{ dd_name_prefix }}"
+  delegate_to: localhost
+  run_once: true
+
+- name: Check SSH connectivity to every node
+  ansible.builtin.ping:

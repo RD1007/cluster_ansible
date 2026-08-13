@@ -1,0 +1,8 @@
+---
+# Full build: bootstrap -> security -> network -> gpu -> cxl -> slurm ->
+# software -> monitoring. Every phase below is also runnable standalone
+# (see the Makefile); this file just chains them in the order that matters.
+# Appended to as each phase's playbook lands — see PLAN.md for what's here
+# versus what's still scaffolding.
+- name: Bootstrap phase
+  ansible.builtin.import_playbook: bootstrap.yml

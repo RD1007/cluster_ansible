@@ -1,0 +1,6 @@
+---
+- name: Preflight — validate environment before touching any node
+  hosts: all
+  gather_facts: false
+  roles:
+    - preflight

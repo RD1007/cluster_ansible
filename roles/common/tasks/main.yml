@@ -1,0 +1,36 @@
+---
+- name: Enable the CRB repo (needed for EPEL and several -devel packages later)
+  community.general.dnf_config_manager:
+    name: crb
+    state: enabled
+
+- name: Install EPEL
+  ansible.builtin.dnf:
+    name: epel-release
+    state: present
+
+- name: Install the Development Tools group
+  ansible.builtin.dnf:
+    name: "@Development Tools"
+    state: present
+
+- name: Install base packages
+  ansible.builtin.dnf:
+    name: "{{ common_packages }}"
+    state: present
+
+- name: Enable and start chronyd
+  ansible.builtin.systemd_service:
+    name: chronyd
+    enabled: true
+    state: started
+
+- name: Apply sysctl tuning
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_file: /etc/sysctl.d/99-scc26-common.conf
+    reload: true
+  loop: "{{ common_sysctl | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
