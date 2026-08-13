@@ -1,0 +1,6 @@
+---
+# The node in this group runs slurmctld, slurmdbd, and the NFS server —
+# see storage_nfs, slurm_controller, slurm_dbd.
+nfs_role: server
+slurm_controller: true
+slurm_dbd: true

@@ -1,0 +1,46 @@
+---
+# Same mapping as inventories/scc26 (keep the two in sync) with Pho's own
+# defaults, since Pho is a real, already-provisioned cluster rather than a
+# not-yet-built one. Recommended usage: leave the topology keys (HEAD_NODE,
+# COMPUTE_NODES, NFS_SERVER, NFS_EXPORT, CLUSTER_NAME) unset in .env and let
+# whichever inventory you point `INV=` at supply the right defaults; only
+# set them in .env for a deliberate one-off override.
+cluster_name: "{{ lookup('ansible.builtin.env', 'CLUSTER_NAME') | default('pho', true) }}"
+cluster_domain: "{{ lookup('ansible.builtin.env', 'CLUSTER_DOMAIN') | default('cc.gatech.edu', true) }}"
+
+ansible_user: "{{ lookup('ansible.builtin.env', 'SSH_USER') | default('gburdell3', true) }}"
+ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'SSH_KEY') | default('~/.ssh/id_ed25519', true) }}"
+
+head_node_env: "{{ lookup('ansible.builtin.env', 'HEAD_NODE') }}"
+compute_nodes_env: "{{ lookup('ansible.builtin.env', 'COMPUTE_NODES') }}"
+
+slurm_cluster_name: "{{ lookup('ansible.builtin.env', 'SLURM_CLUSTER_NAME') | default('TeamPhoenix1', true) }}"
+slurm_db_password: "{{ lookup('ansible.builtin.env', 'SLURM_DB_PASSWORD') }}"
+munge_uid: "{{ lookup('ansible.builtin.env', 'MUNGE_UID') | default(981, true) | int }}"
+munge_gid: "{{ lookup('ansible.builtin.env', 'MUNGE_GID') | default(981, true) | int }}"
+
+# Real values from build-a-cluster/README.md (Team 1's storage export).
+nfs_server: "{{ lookup('ansible.builtin.env', 'NFS_SERVER') | default('pho-storage1.cc.gatech.edu', true) }}"
+nfs_export: "{{ lookup('ansible.builtin.env', 'NFS_EXPORT') | default('/export/scc26vip', true) }}"
+
+# Pho has no switchless triangle — see group_vars/all/fabric.yml.
+fabric_mode_env: "{{ lookup('ansible.builtin.env', 'FABRIC_MODE') }}"
+fabric_base_subnet_env: "{{ lookup('ansible.builtin.env', 'FABRIC_BASE_SUBNET') }}"
+fabric_mtu_env: "{{ lookup('ansible.builtin.env', 'FABRIC_MTU') }}"
+
+power_budget_watts_env: "{{ lookup('ansible.builtin.env', 'POWER_BUDGET_WATTS') }}"
+power_safety_margin_env: "{{ lookup('ansible.builtin.env', 'POWER_SAFETY_MARGIN') }}"
+power_psu_derate_env: "{{ lookup('ansible.builtin.env', 'POWER_PSU_DERATE') }}"
+power_platform_reserve_watts_env: "{{ lookup('ansible.builtin.env', 'POWER_PLATFORM_RESERVE_WATTS') }}"
+
+pdu_host: "{{ lookup('ansible.builtin.env', 'PDU_HOST') }}"
+pdu_snmp_community: "{{ lookup('ansible.builtin.env', 'PDU_SNMP_COMMUNITY') | default('public', true) }}"
+pdu_snmp_version: "{{ lookup('ansible.builtin.env', 'PDU_SNMP_VERSION') | default('2c', true) }}"
+
+dd_api_key: "{{ lookup('ansible.builtin.env', 'DD_API_KEY') }}"
+dd_app_key: "{{ lookup('ansible.builtin.env', 'DD_APP_KEY') }}"
+dd_site: "{{ lookup('ansible.builtin.env', 'DD_SITE') | default('datadoghq.com', true) }}"
+dd_name_prefix: "{{ lookup('ansible.builtin.env', 'DD_NAME_PREFIX') | default('pho', true) }}"
+dd_env: "{{ lookup('ansible.builtin.env', 'DD_ENV') | default('pho', true) }}"
+dd_tags_csv: "{{ lookup('ansible.builtin.env', 'DD_TAGS') | default('team:phoenix,cluster:pho', true) }}"
+dd_tags: "{{ dd_tags_csv.split(',') if dd_tags_csv else [] }}"

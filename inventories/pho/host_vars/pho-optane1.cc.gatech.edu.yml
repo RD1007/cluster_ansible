@@ -1,0 +1,9 @@
+---
+# Real hardware facts, carried over from the old slurm.conf template in
+# build-a-cluster/README.md. Confirm with `lscpu` / `free -m` before Phase 7.
+slurm_node_spec:
+  cpus: 32
+  sockets: 2
+  cores_per_socket: 16
+  threads_per_core: 1
+  real_memory_mb: 507040

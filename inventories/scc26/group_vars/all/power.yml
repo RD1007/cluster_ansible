@@ -1,0 +1,19 @@
+---
+# The GPU power cap is computed, not guessed — see docs/05-gpu-and-power.md
+# for the full derivation and the reboot-persistence trap. This model sizes
+# the *first* cap; measured PDU data replaces it on day one (`make power`
+# re-derives and re-applies whenever a value here changes).
+power_budget_watts: "{{ power_budget_watts_env | default(10000, true) | int }}"  # penalty line
+power_dq_watts: 11000                                                            # disqualification line
+power_safety_margin: "{{ power_safety_margin_env | default(0.10, true) | float }}"
+power_psu_derate: "{{ power_psu_derate_env | default(0.06, true) | float }}"
+power_platform_reserve_watts: "{{ power_platform_reserve_watts_env | default(1400, true) | int }}"  # DRAM, CXL, NICs, NVMe, fans, BMC
+
+# Hardware inputs — no .env equivalent. Nothing hardcodes "4x RTX PRO 6000":
+# if the intended GPU is unobtainable, change these four and every derived
+# cap recomputes (see the "Plan B for hardware" rule in PLAN.md).
+cpu_tdp_watts: 210
+cpus_per_node: 2
+gpus_per_node: 4
+gpu_max_watts: 600
+gpu_min_watts: 200

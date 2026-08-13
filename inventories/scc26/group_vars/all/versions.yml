@@ -1,0 +1,39 @@
+---
+# One entry per component: {version, url, sha256} for tarballs, {git, commit}
+# for source checkouts, {ref, digest} for containers — never a branch. This
+# is a judged provenance artifact and lives in git history, not `.env`.
+#
+# Empty sha256/commit/digest are placeholders; `make cache-sources` downloads
+# each artifact, computes the hash, and writes it back (see docs/07-applications.md).
+# Entries marked TBD below are seeded from the old build-a-cluster/README.md
+# runbook where it names a concrete version; the rest fill in across
+# Phase 8 (toolchains) and Phase 10 (benchmarks) as those roles land.
+sw:
+  slurm:
+    version: "25.11.1"
+    url: "https://download.schedmd.com/slurm/slurm-25.11.1.tar.bz2"
+    sha256: ""
+  pmix:
+    version: "5.0.7"
+    url: "https://github.com/openpmix/openpmix/releases/download/v5.0.7/pmix-5.0.7.tar.bz2"
+    sha256: ""
+  gcc:
+    version: "13.4.0"
+    git: "git://gcc.gnu.org/git/gcc.git"
+    commit: "releases/gcc-13.4.0"
+  openmpi:
+    version: "5.0.8"
+    url: "https://download.open-mpi.org/release/open-mpi/v5.0/openmpi-5.0.8.tar.bz2"
+    sha256: ""
+  apptainer:
+    version: "TBD"      # confirm current release at https://github.com/apptainer/apptainer/releases
+    url: "TBD"
+    sha256: ""
+
+containers:
+  hpl:
+    ref: "TBD"           # nvcr.io/nvidia/hpc-benchmarks:<tag> — confirm current tag on NGC
+    digest: ""
+  hpl_mxp:
+    ref: "TBD"
+    digest: ""

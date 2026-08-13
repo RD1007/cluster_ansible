@@ -1,0 +1,7 @@
+---
+# ConnectX-7 PCI/port map. PCI addresses are TBD until hardware arrives —
+# confirm with `lspci -d 15b3:` and fill in before Phase 4 rehearsal.
+# Interface names must match the ones used in group_vars/all/fabric.yml.
+cx7_ports:
+  - {ifname: ens1f0, pci: "TBD"}
+  - {ifname: ens1f1, pci: "TBD"}
