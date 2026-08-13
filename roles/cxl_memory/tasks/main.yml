@@ -1,0 +1,40 @@
+---
+- name: Install CXL/ndctl/daxctl userspace tools
+  ansible.builtin.dnf:
+    name:
+      - ndctl
+      - daxctl
+      - cxl-cli
+    state: present
+  become: true
+
+- name: List CXL memory devices
+  ansible.builtin.command: cxl list -M
+  register: cxl_memory_list
+  changed_when: false
+  failed_when: false
+
+- name: Record whether any CXL memory devices were detected
+  ansible.builtin.set_fact:
+    cxl_memory_detected: "{{ (cxl_memory_list.stdout | default('[]') | from_json | length > 0) if cxl_memory_list.rc == 0 else false }}"
+
+- name: Record detection for slurm_controller to consume in Phase 7
+  # A marker file, not just a fact — slurm_controller runs in a separate
+  # ansible-playbook invocation later and can't see this play's facts.
+  # Written before the no-op guard below so "false" is recorded explicitly,
+  # not left indistinguishable from "this role never ran".
+  ansible.builtin.copy:
+    dest: "{{ cxl_memory_detected_marker }}"
+    content: "{{ cxl_memory_detected }}\n"
+    mode: "0644"
+  become: true
+
+- name: No-op cleanly when there is no CXL hardware
+  ansible.builtin.meta: end_host
+  when: not cxl_memory_detected
+
+- name: Reconfigure detected devdax devices to system-ram mode
+  ansible.builtin.include_tasks: devdax.yml
+
+- name: Kernel memory tiering and weighted-interleave (best-effort — depends on kernel support)
+  ansible.builtin.include_tasks: tiering.yml

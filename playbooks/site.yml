@@ -15,3 +15,6 @@
 
 - name: GPU phase
   ansible.builtin.import_playbook: gpu.yml
+
+- name: CXL phase
+  ansible.builtin.import_playbook: cxl.yml

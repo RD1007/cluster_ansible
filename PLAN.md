@@ -15,7 +15,7 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | 3 | `security` + `users_ssh` + `storage_nfs` | **Done** |
 | 4 | `network_fabric` | **Done** |
 | 5 | `nvidia_driver` + `nvidia_cuda` + `power_management` | **Done** |
-| 6 | `cxl_memory` | Not started |
+| 6 | `cxl_memory` | **Done** |
 | 7 | Slurm (`munge`, `slurm_build`, `slurm_dbd`, `slurm_controller`, `slurm_compute`) | Not started |
 | 8 | Software environment (`lmod`, `apptainer`, `nvidia_hpc_sdk`, `amd_toolchain`, `spack`) | Not started |
 | 9 | Monitoring (Datadog GPU, PDU SNMP, monitors, dashboards) | Not started |

@@ -1,0 +1,19 @@
+---
+- name: List devdax devices
+  ansible.builtin.command: daxctl list
+  register: cxl_memory_daxctl_list
+  changed_when: false
+
+- name: Reconfigure each devdax device to system-ram mode
+  ansible.builtin.command: "daxctl reconfigure-device -m system-ram --no-online {{ item.chardev }}"
+  loop: "{{ cxl_memory_daxctl_list.stdout | from_json }}"
+  loop_control:
+    label: "{{ item.chardev }}"
+  when: item.mode | default('') != 'system-ram'
+  changed_when: true
+  become: true
+
+- name: Bring the newly-exposed system-ram NUMA node(s) online
+  ansible.builtin.command: daxctl online-memory all
+  changed_when: true
+  become: true

@@ -1,0 +1,6 @@
+---
+- name: CXL memory expansion (no-ops cleanly without CXL hardware)
+  hosts: all
+  become: true
+  roles:
+    - cxl_memory

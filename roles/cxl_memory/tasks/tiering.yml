@@ -1,0 +1,29 @@
+---
+- name: Check whether kernel memory tiering support is present
+  ansible.builtin.stat:
+    path: /sys/kernel/mm/numa/demotion_enabled
+  register: cxl_memory_demotion_path
+
+- name: Enable NUMA demotion (memory tiering)
+  ansible.builtin.lineinfile:
+    path: /sys/kernel/mm/numa/demotion_enabled
+    line: "1"
+    create: false
+  become: true
+  when: cxl_memory_demotion_path.stat.exists
+
+- name: Check whether weighted-interleave support is present
+  ansible.builtin.stat:
+    path: /sys/kernel/mm/mempolicy/weighted_interleave
+  register: cxl_memory_weighted_interleave_path
+
+- name: Report weighted-interleave availability
+  # The actual per-node weight files live at .../weighted_interleave/node<N>,
+  # where N is a NUMA node id this role can't know without the real
+  # hardware's numactl -H output. Reported, not guessed at.
+  ansible.builtin.debug:
+    msg: >-
+      weighted_interleave sysfs is present. Set node weights by hand for
+      now (target cxl_memory_weighted_interleave_weight={{ cxl_memory_weighted_interleave_weight }}
+      as a starting point) — see roles/cxl_memory/README.md.
+  when: cxl_memory_weighted_interleave_path.stat.exists

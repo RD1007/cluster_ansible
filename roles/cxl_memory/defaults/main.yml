@@ -1,0 +1,7 @@
+---
+cxl_memory_detected_marker: /etc/scc26-cxl-detected
+
+# Relative weight for the CXL-backed NUMA node under weighted interleave —
+# a starting point to tune once real latency/bandwidth numbers exist, not
+# a measured value. See README.md.
+cxl_memory_weighted_interleave_weight: 50
