@@ -1,0 +1,8 @@
+---
+# Small cross-cutting constants used by more than one role — see the scc26
+# copy of this file for why they're grouped here instead of inlined.
+reboot_required_marker: /var/run/scc26-reboot-required.txt
+
+# Accounts come from GT LDAP already (see build-a-cluster/README.md) — this
+# role must not fight that; it only handles the inter-node SSH key matrix.
+users_ssh_ldap_managed: true

@@ -6,3 +6,6 @@
 # versus what's still scaffolding.
 - name: Bootstrap phase
   ansible.builtin.import_playbook: bootstrap.yml
+
+- name: Security phase
+  ansible.builtin.import_playbook: security.yml

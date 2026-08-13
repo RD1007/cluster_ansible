@@ -1,0 +1,12 @@
+---
+# Order matters: local accounts (scc26 only — Pho's come from LDAP) get a
+# home directory under the NFS export, so storage_nfs has to have mounted
+# it first. See roles/security/README.md for why this isn't the
+# security + users_ssh + storage_nfs order PLAN.md lists prose-wise.
+- name: Security, storage, and user accounts
+  hosts: all
+  become: true
+  roles:
+    - security
+    - storage_nfs
+    - users_ssh

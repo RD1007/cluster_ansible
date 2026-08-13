@@ -1,0 +1,41 @@
+---
+- name: Ensure firewalld is installed
+  ansible.builtin.dnf:
+    name: firewalld
+    state: present
+
+- name: Enable and start firewalld
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: true
+    state: started
+
+- name: Open standard services
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+    zone: "{{ security_firewalld_zone }}"
+  loop: "{{ security_firewalld_services }}"
+
+- name: Open Slurm daemon ports
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+    zone: "{{ security_firewalld_zone }}"
+  loop: "{{ security_slurm_ports }}"
+
+- name: Trust the direct-connect fabric interfaces
+  ansible.posix.firewalld:
+    interface: "{{ item.ifname }}"
+    permanent: true
+    immediate: true
+    state: enabled
+    zone: trusted
+  loop: "{{ cx7_ports | default([]) }}"
+  loop_control:
+    label: "{{ item.ifname }}"
+  when: fabric_mode != 'none'

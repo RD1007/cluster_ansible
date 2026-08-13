@@ -12,7 +12,7 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | 0 | Skeleton (git, Makefile, ansible.cfg, requirements.yml, CI lint) | **Done** |
 | 1 | Inventories and vars | **Done** |
 | 2 | `preflight` + `common` | **Done** |
-| 3 | `security` + `users_ssh` + `storage_nfs` | Not started |
+| 3 | `security` + `users_ssh` + `storage_nfs` | **Done** |
 | 4 | `network_fabric` | Not started |
 | 5 | `nvidia_driver` + `nvidia_cuda` + `power_management` | Not started |
 | 6 | `cxl_memory` | Not started |
@@ -32,6 +32,13 @@ Known deviations from the original spec, recorded as they happen:
   callback alias; this combination is the current way to get the same
   readable per-task output. Confirmed empirically when `make ping` failed
   with an unrelated callback-plugin error.
+- **`scripts/container-smoke.sh` (Phase 3) is unvalidated.** This machine
+  has the `docker` CLI but no running daemon and no Podman/colima/lima
+  backend — there's nothing to actually run a container with, and
+  installing one is a bigger call than making it silently. The script is
+  written to the same standard as everything else here (see its own
+  comments for the systemd-in-container reasoning) but has not been run
+  end to end. Confirm it works before relying on it.
 
 ## Context
 

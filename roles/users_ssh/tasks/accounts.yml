@@ -1,0 +1,23 @@
+---
+- name: Create local accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    groups: "{{ users_ssh_admin_group if item.admin | default(false) else omit }}"
+    append: true
+    shell: /bin/bash
+    home: "{{ nfs_export }}/home/{{ item.name }}"
+    create_home: true
+  become: true
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install each user's laptop key for their own login
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.pubkey }}"
+  become: true
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.pubkey is defined

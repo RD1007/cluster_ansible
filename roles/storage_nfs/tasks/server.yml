@@ -1,0 +1,34 @@
+---
+- name: Install NFS server packages
+  ansible.builtin.dnf:
+    name:
+      - nfs-utils
+      - nfs4-acl-tools
+    state: present
+
+- name: Create the export directory structure
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: "{{ storage_nfs_apps_group }}"
+    mode: "0775"
+  loop:
+    - "{{ nfs_export }}"
+    - "{{ nfs_export }}/apps"
+    - "{{ nfs_export }}/home"
+
+- name: Configure the export
+  ansible.builtin.template:
+    src: exports.j2
+    dest: /etc/exports.d/scc26.exports
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload NFS exports
+
+- name: Enable and start the NFS server
+  ansible.builtin.systemd_service:
+    name: nfs-server
+    enabled: true
+    state: started

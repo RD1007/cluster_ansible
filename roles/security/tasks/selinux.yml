@@ -1,0 +1,20 @@
+---
+- name: Enforce SELinux (targeted policy)
+  ansible.posix.selinux:
+    policy: targeted
+    state: enforcing
+  register: security_selinux_result
+
+- name: Allow NFS-served home directories under SELinux
+  ansible.posix.seboolean:
+    name: use_nfs_home_dirs
+    state: true
+    persistent: true
+
+- name: Record why a reboot is required
+  ansible.builtin.lineinfile:
+    path: "{{ reboot_required_marker }}"
+    line: "{{ ansible_date_time.iso8601 }} security: SELinux transitioned from disabled to enforcing"
+    create: true
+    mode: "0644"
+  when: security_selinux_result.reboot_required | default(false)

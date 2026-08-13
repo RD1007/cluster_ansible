@@ -1,0 +1,19 @@
+---
+# Reads facts registered on the head node in keys.yml via hostvars — this
+# is what lets a key generated on one host land in authorized_keys on
+# every other host within the same play.
+- name: Add root's key to this node's root authorized_keys
+  ansible.posix.authorized_key:
+    user: root
+    key: "{{ hostvars[groups['head'][0]].users_ssh_root_pubkey_slurp.content | b64decode }}"
+    comment: "root@{{ cluster_name }} (managed by ansible)"
+  become: true
+
+- name: Add each user's key to their own authorized_keys on this node
+  ansible.posix.authorized_key:
+    user: "{{ item.item.name }}"
+    key: "{{ item.content | b64decode }}"
+  become: true
+  loop: "{{ hostvars[groups['head'][0]].users_ssh_user_pubkey_slurp.results | default([]) }}"
+  loop_control:
+    label: "{{ item.item.name }}"

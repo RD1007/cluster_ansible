@@ -1,5 +1,4 @@
 ---
 # Every node in this group runs a configless slurmd pointed at slurmctld_host
-# (head group) — see slurm_compute. Nodes not in `head` are plain NFS clients.
-nfs_role: client
+# (head group) — see slurm_compute.
 slurm_compute: true

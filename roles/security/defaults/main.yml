@@ -1,0 +1,29 @@
+---
+security_firewalld_zone: public
+security_firewalld_services:
+  - ssh
+  - nfs
+
+# munge itself needs no port — munged talks over a local UNIX socket on
+# each node; only the already-encoded credential crosses the network,
+# inside the Slurm protocol traffic these ports cover.
+security_slurm_ports:
+  - 6817/tcp   # slurmctld
+  - 6818/tcp   # slurmd
+  - 6819/tcp   # slurmdbd
+
+security_sshd_permit_root_login: false
+security_sshd_password_authentication: false
+security_sshd_client_alive_interval: 300
+security_sshd_client_alive_count_max: 2
+
+security_admin_group: wheel
+
+security_auditd_rules:
+  - "-w /etc/passwd -p wa -k identity"
+  - "-w /etc/group -p wa -k identity"
+  - "-w /etc/shadow -p wa -k identity"
+  - "-w /etc/sudoers -p wa -k scope"
+  - "-w /etc/sudoers.d/ -p wa -k scope"
+  - "-w /etc/ssh/sshd_config -p wa -k sshd"
+  - "-w /etc/ssh/sshd_config.d/ -p wa -k sshd"

@@ -1,0 +1,21 @@
+---
+- name: Install NFS client packages
+  ansible.builtin.dnf:
+    name:
+      - nfs-utils
+      - nfs4-acl-tools
+    state: present
+
+- name: Create the local mount point
+  ansible.builtin.file:
+    path: "{{ nfs_export }}"
+    state: directory
+    mode: "0755"
+
+- name: Mount the NFS export
+  ansible.posix.mount:
+    path: "{{ nfs_export }}"
+    src: "{{ nfs_server }}:{{ nfs_export }}"
+    fstype: nfs
+    opts: nofail,_netdev
+    state: mounted

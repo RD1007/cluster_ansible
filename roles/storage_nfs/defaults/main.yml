@@ -1,0 +1,9 @@
+---
+storage_nfs_apps_group: "{{ security_admin_group | default('wheel') }}"
+
+# Real client hostnames/IPs aren't known until scc26 hardware arrives (see
+# PLAN.md's "no hardware exists to test against"). Tighten this to the
+# cluster's actual subnet or host list before relying on it for anything —
+# a wildcard export is the one thing here that must not survive to game day.
+storage_nfs_export_clients: "*"
+storage_nfs_export_options: rw,sync,root_squash

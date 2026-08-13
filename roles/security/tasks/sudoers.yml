@@ -1,0 +1,9 @@
+---
+- name: Grant the admin group passwordless sudo
+  ansible.builtin.template:
+    src: 99-scc26-admins.j2
+    dest: /etc/sudoers.d/99-scc26-admins
+    owner: root
+    group: root
+    mode: "0440"
+    validate: "visudo -cf %s"

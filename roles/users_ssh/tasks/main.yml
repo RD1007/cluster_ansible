@@ -1,0 +1,11 @@
+---
+- name: Local accounts (skipped where LDAP already manages them)
+  ansible.builtin.include_tasks: accounts.yml
+  when: not users_ssh_ldap_managed
+
+- name: Generate the inter-node key matrix on the head node
+  ansible.builtin.include_tasks: keys.yml
+  when: inventory_hostname in groups['head']
+
+- name: Distribute the head node's keys to this node's authorized_keys
+  ansible.builtin.include_tasks: distribute.yml

@@ -1,0 +1,40 @@
+---
+# CORE deliverable: `make adduser USER=gburdell3` does account + home + keys
+# in one command by reusing roles/users_ssh with a one-item override,
+# rather than duplicating its account/key logic here.
+- name: Adduser — account, home, and inter-node keys for one new user
+  hosts: all
+  become: true
+  vars:
+    target_user: "{{ target_user | mandatory }}"
+    target_admin: false
+  tasks:
+    - name: Fail loudly if no pubkey was supplied and this cluster isn't LDAP-managed
+      ansible.builtin.assert:
+        that:
+          - users_ssh_ldap_managed or (target_pubkey is defined and (target_pubkey | length) > 0)
+        fail_msg: >-
+          target_pubkey is required on a non-LDAP cluster. Re-run with
+          -e target_pubkey="ssh-ed25519 AAAA... {{ target_user }}@laptop".
+      delegate_to: localhost
+  roles:
+    - role: users_ssh
+      vars:
+        users_ssh_users:
+          - name: "{{ target_user }}"
+            admin: "{{ target_admin }}"
+            pubkey: "{{ target_pubkey | default(omit) }}"
+
+- name: Slurm association for the new user
+  hosts: head
+  become: true
+  tasks:
+    # slurm_controller lands in Phase 7 (see PLAN.md) — until then, this is
+    # the one manual step `make adduser` doesn't cover end to end.
+    - name: Slurm association is not wired up yet
+      ansible.builtin.debug:
+        msg: >-
+          {{ target_user }} has an account, home, and inter-node keys.
+          slurm_controller (Phase 7) isn't built yet, so run
+          `sacctmgr add user {{ target_user }} account=<account>` by hand
+          for now.

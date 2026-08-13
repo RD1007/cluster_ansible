@@ -1,0 +1,16 @@
+---
+users_ssh_admin_group: "{{ security_admin_group | default('wheel') }}"
+users_ssh_key_type: ed25519
+
+# One entry per cluster user: {name, admin, pubkey}. `pubkey` (the
+# student's laptop key) is only used when users_ssh_ldap_managed is false —
+# on Pho, LDAP already owns login access, so this role only sets up the
+# inter-node key matrix for whichever names are listed here.
+#
+# `make adduser USER=x` (playbooks/adduser.yml) is the supported way to add
+# one more after initial setup — it's the CORE "adding new users" demo —
+# rather than growing this list by hand run after run.
+users_ssh_users: []
+# - name: gburdell3
+#   admin: true
+#   pubkey: "ssh-ed25519 AAAA... gburdell3@laptop"

@@ -1,0 +1,63 @@
+---
+# Hub-and-spoke, matching build-a-cluster/README.md: keys are generated
+# once on the head node and pushed out to every node's authorized_keys
+# (see distribute.yml). Nothing here needs compute-to-compute SSH — Slurm
+# launches remote job steps over its own protocol, not ssh.
+- name: Ensure root's .ssh directory exists
+  ansible.builtin.file:
+    path: /root/.ssh
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+  become: true
+
+- name: Generate root's inter-node keypair
+  community.crypto.openssh_keypair:
+    path: "/root/.ssh/id_{{ users_ssh_key_type }}"
+    type: "{{ users_ssh_key_type }}"
+    comment: "root@{{ cluster_name }} (managed by ansible)"
+    owner: root
+    group: root
+    mode: "0600"
+  become: true
+
+- name: Read root's public key
+  ansible.builtin.slurp:
+    src: "/root/.ssh/id_{{ users_ssh_key_type }}.pub"
+  become: true
+  register: users_ssh_root_pubkey_slurp
+
+- name: Ensure each user's .ssh directory exists
+  ansible.builtin.file:
+    path: "~{{ item.name }}/.ssh"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  become: true
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Generate each user's inter-node keypair
+  community.crypto.openssh_keypair:
+    path: "~{{ item.name }}/.ssh/id_{{ users_ssh_key_type }}"
+    type: "{{ users_ssh_key_type }}"
+    comment: "{{ item.name }}@{{ cluster_name }} (managed by ansible)"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  become: true
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Read each user's public key
+  ansible.builtin.slurp:
+    src: "~{{ item.name }}/.ssh/id_{{ users_ssh_key_type }}.pub"
+  become: true
+  register: users_ssh_user_pubkey_slurp
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"

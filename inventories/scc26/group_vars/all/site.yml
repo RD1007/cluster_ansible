@@ -1,0 +1,13 @@
+---
+# Small cross-cutting constants used by more than one role — not big enough
+# to earn their own topic file, but a shared name beats a magic string
+# copy-pasted into every role that needs one.
+
+# Any role that determines a reboot is needed appends its reason here
+# instead of just setting a fact, so a human can `cat` it too. make
+# validate/freeze (Phase 10) fail while this file is non-empty.
+reboot_required_marker: /var/run/scc26-reboot-required.txt
+
+# No LDAP on the competition cluster — users_ssh creates real local
+# accounts. Pho overrides this to true.
+users_ssh_ldap_managed: false

@@ -1,0 +1,15 @@
+---
+- name: Firewalld
+  ansible.builtin.include_tasks: firewalld.yml
+
+- name: SELinux
+  ansible.builtin.include_tasks: selinux.yml
+
+- name: Sshd hardening
+  ansible.builtin.include_tasks: sshd.yml
+
+- name: Sudoers policy
+  ansible.builtin.include_tasks: sudoers.yml
+
+- name: Auditd
+  ansible.builtin.include_tasks: auditd.yml
