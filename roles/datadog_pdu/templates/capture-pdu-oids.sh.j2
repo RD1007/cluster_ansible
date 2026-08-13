@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# Managed by Ansible (roles/datadog_pdu) — do not edit by hand.
+# Captures every OID the competition PDU exposes, to fill in the starter
+# profile at {{ datadog_pdu_profile_dir }}/{{ datadog_pdu_profile_name }}.yaml.
+# Rehearsable against any Geist IMD PDU before the real one is available.
+set -euo pipefail
+snmpwalk -O bentU -v{{ pdu_snmp_version }} -c {{ pdu_snmp_community }} {{ pdu_host }} 1.3.6

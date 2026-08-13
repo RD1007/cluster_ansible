@@ -1,0 +1,35 @@
+---
+# Runs dcgm-exporter via Apptainer (already installed, Phase 8) rather
+# than adding a second container runtime just for this legacy/opt-in path.
+# The Agent-side scrape config lives in roles/datadog_agent, not here —
+# calling `include_role: datadog.dd.agent` a second time from this role
+# would clobber the datadog_checks that role already assembled instead of
+# merging with it.
+- name: Create the DCGM exporter config directory
+  ansible.builtin.file:
+    path: "{{ datadog_gpu_dcgm_counters_path | dirname }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Deploy the custom DCGM counters CSV (disables DCGM_FI_DEV_GPU_UTIL per Datadog's recommendation)
+  ansible.builtin.template:
+    src: dcgm-counters.csv.j2
+    dest: "{{ datadog_gpu_dcgm_counters_path }}"
+    mode: "0644"
+  become: true
+
+- name: Deploy the dcgm-exporter systemd unit
+  ansible.builtin.template:
+    src: dcgm-exporter.service.j2
+    dest: /etc/systemd/system/scc26-dcgm-exporter.service
+    mode: "0644"
+  become: true
+
+- name: Enable and start dcgm-exporter
+  ansible.builtin.systemd_service:
+    name: scc26-dcgm-exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

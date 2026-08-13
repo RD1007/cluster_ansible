@@ -1,0 +1,45 @@
+---
+# datadog_agent_version comes from group_vars/all/datadog.yml and is
+# already in scope — not re-passed through vars: below, since include_role
+# exposes the calling context to the included role by default.
+- name: Install and configure the Datadog Agent
+  ansible.builtin.include_role:
+    name: datadog.dd.agent
+  vars:
+    datadog_api_key: "{{ dd_api_key }}"
+    datadog_config: >-
+      {{ datadog_agent_config_base
+         | combine(datadog_agent_config_gpu if (has_gpu | default(false)) else {}) }}
+    system_probe_config: >-
+      {{ datadog_agent_system_probe_config_gpu if (has_gpu | default(false)) else {} }}
+    datadog_checks: >-
+      {{ (datadog_agent_checks_pdu if inventory_hostname in groups['head'] else {})
+         | combine(datadog_agent_checks_logs_slurm)
+         | combine(datadog_agent_checks_logs_gpu if (has_gpu | default(false)) else {})
+         | combine(datadog_agent_checks_dcgm if (has_gpu | default(false) and datadog_gpu_backend in ['dcgm', 'both']) else {}) }}
+
+- name: Submit Slurm job counts to Datadog (head only — the booth dashboard's job-throughput widget reads this)
+  when: inventory_hostname in groups['head']
+  become: true
+  block:
+    - name: Deploy the submission script
+      ansible.builtin.template:
+        src: submit-slurm-metrics.sh.j2
+        dest: /usr/local/sbin/scc26-submit-slurm-metrics.sh
+        mode: "0755"
+
+    - name: Deploy the systemd service + timer
+      ansible.builtin.template:
+        src: "{{ item }}.j2"
+        dest: "/etc/systemd/system/scc26-submit-slurm-metrics.{{ item }}"
+        mode: "0644"
+      loop:
+        - service
+        - timer
+
+    - name: Enable and start the timer
+      ansible.builtin.systemd_service:
+        name: scc26-submit-slurm-metrics.timer
+        enabled: true
+        state: started
+        daemon_reload: true

@@ -1,0 +1,102 @@
+---
+# Plain data, applied via ansible.builtin.uri (tasks/monitors.yml).
+# Idempotency comes from searching for a managed_by:ansible tag and
+# choosing PUT-vs-POST — re-runs never duplicate.
+#
+# Metric names follow Datadog's documented native GPU Monitoring and SNMP
+# integration conventions but are NOT verified against a live agent (no
+# hardware this session) — confirm against `datadog-agent status` / the
+# Metrics Explorer once real telemetry is flowing, before trusting these
+# to actually fire. The PDU query also depends on datadog_pdu's SNMP
+# profile actually naming its metric snmp.geist.rpdu.load.total — that
+# profile ships with an empty metrics list (see its own README) until
+# someone fills it in against the real device.
+monitors:  # noqa: var-naming[no-role-prefix] — PLAN.md specifies this exact name
+  - name: "[{{ dd_name_prefix }}] PDU total watts"
+    type: metric alert
+    query: "avg(last_5m):avg:snmp.geist.rpdu.load.total{*} > {{ power_budget_watts - 500 }}"
+    message: >-
+      PDU load is approaching the {{ power_budget_watts }}W penalty line
+      ({{ power_dq_watts }}W disqualifies). @slack-{{ dd_name_prefix }}
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:pdu"]
+    options:
+      thresholds:
+        critical: "{{ power_budget_watts - 500 }}"
+        warning: "{{ power_budget_watts - 1000 }}"
+      notify_no_data: true
+      no_data_timeframe: 10
+
+  - name: "[{{ dd_name_prefix }}] Per-GPU power vs derived cap"
+    type: metric alert
+    query: "avg(last_5m):avg:gpu.power.usage{*} by {host,gpu_index} > {{ (gpu_power_cap * 0.95) | round | int }}"
+    message: "A GPU is above 95% of the derived cap ({{ gpu_power_cap }}W). @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
+    options:
+      thresholds:
+        critical: "{{ (gpu_power_cap * 0.95) | round | int }}"
+
+  - name: "[{{ dd_name_prefix }}] GPU temperature / thermal throttle"
+    type: metric alert
+    query: "avg(last_5m):avg:gpu.temperature{*} by {host,gpu_index} > 85"
+    message: "GPU running hot or throttling — check fan speed and workload. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
+    options:
+      thresholds:
+        critical: 85
+        warning: 80
+
+  - name: "[{{ dd_name_prefix }}] ECC / Xid errors"
+    type: log alert
+    query: 'logs("service:nvidia \"NVRM: Xid\"").index("*").rollup("count").last("5m") > 0'
+    message: "A GPU logged an Xid error — check for a dropped card or ECC fault. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
+    options:
+      thresholds:
+        critical: 0
+
+  - name: "[{{ dd_name_prefix }}] GPU count mismatch"
+    type: metric alert
+    query: "avg(last_5m):count_nonzero(avg:gpu.temperature{*} by {host,gpu_index}) by {host} < {{ gpus_per_node }}"
+    message: "A node is reporting fewer GPUs than expected — a card may have dropped off the bus. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
+    options:
+      thresholds:
+        critical: 1
+
+  - name: "[{{ dd_name_prefix }}] Low GPU utilization during an active job"
+    type: metric alert
+    query: "avg(last_15m):avg:gpu.utilization{*} by {host,gpu_index} < 10"
+    message: "A GPU is idle while its node has a running Slurm job — wasted watts under the cap. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
+    options:
+      thresholds:
+        critical: 10
+
+  - name: "[{{ dd_name_prefix }}] GPU memory pressure"
+    type: metric alert
+    query: "avg(last_5m):(avg:gpu.memory.used{*} by {host,gpu_index} / avg:gpu.memory.total{*} by {host,gpu_index}) * 100 > 95"
+    message: "GPU memory is nearly exhausted. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
+    options:
+      thresholds:
+        critical: 95
+
+  - name: "[{{ dd_name_prefix }}] Node/agent not reporting"
+    type: service check
+    query: '"datadog.agent.up".over("*").by("host").last(2).count_by_status()'
+    message: "A node's Datadog Agent has stopped reporting. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:infra"]
+    options:
+      thresholds:
+        critical: 1
+        warning: 1
+        ok: 1
+
+  - name: "[{{ dd_name_prefix }}] Slurm node drain"
+    type: log alert
+    query: 'logs("service:slurm (\"state=drain\" OR \"DRAINED\")").index("*").rollup("count").last("5m") > 0'
+    message: "A Slurm node transitioned to drain/drained — check sinfo and the reason. @slack-{{ dd_name_prefix }}"
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:slurm"]
+    options:
+      thresholds:
+        critical: 0

@@ -1,0 +1,7 @@
+---
+# Opt-in — see roles/datadog_monitors/README.md. `hosts: head` is nominal:
+# every API-calling task in roles/datadog_monitors delegates to localhost.
+- name: Apply Datadog monitors/dashboards as code
+  hosts: head
+  roles:
+    - datadog_monitors

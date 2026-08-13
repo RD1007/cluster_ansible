@@ -1,0 +1,58 @@
+---
+# Same two gates as monitors.yml, the same delegate_to: localhost
+# reasoning, and the same client-side-lookup reasoning: fetch everything,
+# match by title in Jinja, rather than relying on a tag-filtered list
+# endpoint for dashboards the way monitors.yml does for monitors — less
+# certain the Dashboards API supports that query the same way, so this
+# doesn't depend on it.
+- name: Render every dashboard payload for inspection
+  ansible.builtin.debug:
+    msg: "{{ (item | dict2items | rejectattr('key', 'equalto', 'identifier') | items2dict) | to_nice_json }}"
+  loop: "{{ dashboards }}"
+  loop_control:
+    label: "{{ item.identifier }}"
+  when: ansible_check_mode
+  delegate_to: localhost
+
+- name: List existing dashboards
+  ansible.builtin.uri:
+    url: "{{ datadog_monitors_api_base }}/api/v1/dashboard"
+    method: GET
+    headers:
+      DD-API-KEY: "{{ dd_api_key }}"
+      DD-APPLICATION-KEY: "{{ dd_app_key }}"
+    status_code: [200]
+  register: datadog_monitors_dashboards_list
+  when: (dd_manage_monitors | bool) and not ansible_check_mode
+  delegate_to: localhost
+
+- name: Build a title->id lookup of existing dashboards
+  ansible.builtin.set_fact:
+    datadog_monitors_dashboards_existing: "{{ datadog_monitors_dashboards_existing | default({}) | combine({item.title: item.id}) }}"
+  loop: "{{ datadog_monitors_dashboards_list.json.dashboards | default([]) }}"
+  loop_control:
+    label: "{{ item.title }}"
+  when: (dd_manage_monitors | bool) and not ansible_check_mode
+  delegate_to: localhost
+
+- name: Create or update each dashboard
+  ansible.builtin.uri:
+    url: >-
+      {{ datadog_monitors_api_base }}/api/v1/dashboard{{
+        ('/' + (datadog_monitors_dashboards_existing[item.title] | string))
+        if item.title in (datadog_monitors_dashboards_existing | default({}))
+        else '' }}
+    method: >-
+      {{ 'PUT' if item.title in (datadog_monitors_dashboards_existing | default({})) else 'POST' }}
+    headers:
+      DD-API-KEY: "{{ dd_api_key }}"
+      DD-APPLICATION-KEY: "{{ dd_app_key }}"
+    body_format: json
+    body: "{{ item | dict2items | rejectattr('key', 'equalto', 'identifier') | items2dict }}"
+    status_code: [200, 201]
+  register: datadog_monitors_dashboards_apply
+  loop: "{{ dashboards }}"
+  loop_control:
+    label: "{{ item.identifier }}"
+  when: (dd_manage_monitors | bool) and not ansible_check_mode
+  delegate_to: localhost

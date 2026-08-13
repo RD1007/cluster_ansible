@@ -1,0 +1,16 @@
+---
+# Never touches the API by default. `--check` renders every payload
+# regardless of dd_manage_monitors; the real POST/PUT tasks additionally
+# require dd_manage_monitors: true. Both gates matter — the plan is "no
+# Datadog API call happens during implementation or testing", not just
+# "you need one flag set".
+- name: Apply monitors
+  ansible.builtin.include_tasks: monitors.yml
+
+- name: Apply dashboards
+  ansible.builtin.include_tasks: dashboards.yml
+  tags: [booth]
+
+- name: Print the booth dashboard URL
+  ansible.builtin.include_tasks: booth.yml
+  tags: [booth]

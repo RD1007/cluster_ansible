@@ -100,8 +100,8 @@ bench: ## Submit a benchmark run. Usage: make bench BENCH=hpl
 dd-monitors: ## Apply Datadog monitors/dashboards as code. Opt-in: off unless dd_manage_monitors=true
 	$(WITH_ENV) $(PLAYBOOK) playbooks/dd_monitors.yml
 
-booth: ## Bring up the booth-display dashboard
-	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml --tags booth
+booth: ## Bring up the booth-display dashboard (creates it via the API if needed, then prints its URL)
+	$(WITH_ENV) $(PLAYBOOK) playbooks/dd_monitors.yml --tags booth
 
 show-users: ## CORE demo: list cluster user/admin accounts
 	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml --tags show-users

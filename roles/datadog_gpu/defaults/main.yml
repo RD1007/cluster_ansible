@@ -1,0 +1,2 @@
+---
+datadog_gpu_dcgm_counters_path: /etc/dcgm-exporter/scc26-counters.csv

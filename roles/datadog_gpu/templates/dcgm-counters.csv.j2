@@ -1,0 +1,9 @@
+# Managed by Ansible (roles/datadog_gpu) — do not edit by hand.
+# DCGM_FI_DEV_GPU_UTIL is deliberately omitted — Datadog recommends
+# disabling it for this exporter path. Native GPU Monitoring already
+# covers utilization; this exporter exists for the power/thermal/error
+# counters native monitoring doesn't.
+DCGM_FI_DEV_POWER_USAGE,             gauge, GPU power draw in watts.
+DCGM_FI_DEV_GPU_TEMP,                gauge, GPU temperature in degrees C.
+DCGM_FI_DEV_CLOCK_THROTTLE_REASONS,  gauge, Bitmask of active clock throttle reasons.
+DCGM_FI_DEV_XID_ERRORS,              gauge, Last XID error number.

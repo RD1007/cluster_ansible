@@ -1,0 +1,26 @@
+---
+# Ansible has no way to control which browser/machine actually shows a
+# dashboard on the venue's back-wall display — this prints the URL for a
+# student to open there. Nothing more.
+- name: Find the booth dashboard's ID from this run's apply results
+  ansible.builtin.set_fact:
+    datadog_monitors_booth_id: >-
+      {{ datadog_monitors_dashboards_apply.results
+         | selectattr('item.identifier', 'equalto', 'booth')
+         | map(attribute='json.id') | list | first }}
+  when: (dd_manage_monitors | bool) and not ansible_check_mode and datadog_monitors_dashboards_apply is defined
+  delegate_to: localhost
+
+- name: Print the booth dashboard URL
+  ansible.builtin.debug:
+    msg: "Booth dashboard: https://app.{{ dd_site }}/dashboard/{{ datadog_monitors_booth_id }}"
+  when: datadog_monitors_booth_id is defined
+  delegate_to: localhost
+
+- name: Explain why there's no URL yet
+  ansible.builtin.debug:
+    msg: >-
+      No booth dashboard URL to show — set dd_manage_monitors: true and
+      re-run `make booth` to actually create it via the API.
+  when: datadog_monitors_booth_id is not defined
+  delegate_to: localhost

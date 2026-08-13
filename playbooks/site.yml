@@ -24,3 +24,9 @@
 
 - name: Software phase
   ansible.builtin.import_playbook: software.yml
+
+# dd_monitors.yml is deliberately NOT chained here — it's opt-in
+# (dd_manage_monitors) and `make site` should never touch the Datadog API
+# as a side effect of a normal build.
+- name: Monitoring phase
+  ansible.builtin.import_playbook: monitoring.yml

@@ -1,0 +1,27 @@
+---
+- name: Only poll the PDU from the head node — one poller, not one per node
+  ansible.builtin.meta: end_host
+  when: inventory_hostname not in groups['head']
+
+- name: Create the custom SNMP profile directory
+  # conf.d/snmp.d/profiles/ wins over default_profiles/, which is wiped on
+  # every Agent upgrade — see docs/06-monitoring-datadog.md.
+  ansible.builtin.file:
+    path: "{{ datadog_pdu_profile_dir }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Deploy the starter Geist rPDU SNMP profile
+  ansible.builtin.template:
+    src: geist-rpdu.yaml.j2
+    dest: "{{ datadog_pdu_profile_dir }}/{{ datadog_pdu_profile_name }}.yaml"
+    mode: "0644"
+  become: true
+
+- name: Deploy the snmpwalk capture helper
+  ansible.builtin.template:
+    src: capture-pdu-oids.sh.j2
+    dest: /usr/local/sbin/scc26-capture-pdu-oids.sh
+    mode: "0755"
+  become: true

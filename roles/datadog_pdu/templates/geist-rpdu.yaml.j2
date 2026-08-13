@@ -1,0 +1,16 @@
+# Managed by Ansible (roles/datadog_pdu) — do not edit by hand.
+#
+# STARTER profile for the Vertiv Geist rPDU. Datadog ships Vertiv Liebert
+# and Watchdog profiles but no Geist rPDU profile — this fills that gap.
+# Lives under conf.d/snmp.d/profiles/, which wins over default_profiles/
+# (wiped on every Agent upgrade).
+#
+# The metrics list is intentionally empty. Exact table OIDs (rPDU total
+# load, per-outlet current, temperature) need the physical device — run
+# scc26-capture-pdu-oids.sh against it, then add scalar/table metrics
+# here. sysobjectid below is the one number in this file confirmed without
+# hardware: it's the IANA-assigned Geist enterprise OID root, stated
+# directly in PLAN.md, not derived from a guess.
+sysobjectid: 1.3.6.1.4.1.21239.*
+
+metrics: []

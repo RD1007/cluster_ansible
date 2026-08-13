@@ -1,0 +1,3 @@
+---
+datadog_pdu_profile_name: geist-rpdu
+datadog_pdu_profile_dir: /etc/datadog-agent/conf.d/snmp.d/profiles

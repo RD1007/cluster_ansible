@@ -18,7 +18,7 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | 6 | `cxl_memory` | **Done** |
 | 7 | Slurm (`munge`, `slurm_build`, `slurm_dbd`, `slurm_controller`, `slurm_compute`) | **Done** |
 | 8 | Software environment (`lmod`, `apptainer`, `nvidia_hpc_sdk`, `amd_toolchain`, `spack`) | **Done** |
-| 9 | Monitoring (Datadog GPU, PDU SNMP, monitors, dashboards) | Not started |
+| 9 | Monitoring (Datadog GPU, PDU SNMP, monitors, dashboards) | **Done** |
 | 10 | Apps, manifest, runbook, docs | Not started |
 
 Known deviations from the original spec, recorded as they happen:
@@ -68,6 +68,34 @@ Known deviations from the original spec, recorded as they happen:
   before Phase 8; `spack` didn't have an entry at all. `aocc`/`aocl` stay
   `TBD` — no public git repo or release API to check against, only AMD's
   own developer portal.
+- **`make booth` now runs `playbooks/dd_monitors.yml`, not
+  `playbooks/monitoring.yml`** (both were listed against that target at
+  different points while the command surface was being written). Booth is
+  fundamentally a dashboards-as-code concern — API-gated, same as
+  `make dd-monitors` — not an agent-config one.
+- **Four roles for "Datadog wiring," not named individually in
+  PLAN.md's prose beyond `datadog_pdu` and `datadog_monitors`**:
+  `datadog_agent` (installs+configures the Agent by calling the official
+  `datadog.dd.agent` role — installed the real collection and read its
+  README/defaults rather than guessing at `datadog_config`/
+  `datadog_checks`/`system_probe_config`'s shape) and `datadog_gpu`
+  (version assertions + the optional DCGM exporter). Also added a small
+  `squeue`-polling script (`datadog_agent`) submitting
+  `slurm.jobs.running`/`slurm.jobs.pending` via DogStatsD — nothing else
+  in this repo got Slurm state into Datadog, and the booth dashboard's
+  job-throughput widget needed something real to read.
+- **Real bugs caught by testing rather than assumed away, again**:
+  calling `include_role: datadog.dd.agent` a second time from
+  `datadog_gpu` (for the DCGM scrape config) would have clobbered
+  `datadog_agent`'s own `datadog_checks` instead of merging with it —
+  moved that config into `datadog_agent`'s own combine chain. Nesting
+  `omit` inside `combine()` doesn't strip the key the way a top-level
+  module parameter does — it left a literal unserializable sentinel;
+  confirmed with a throwaway render before it ever reached a real task,
+  switched to `dict2items | rejectattr | items2dict`. Rendered
+  `datadog_agent`'s actual combine() chains against a GPU node and a
+  non-GPU node, and `monitors.yml`/`dashboards.yml`'s actual Jinja against
+  real `group_vars`, rather than trusting the design on paper.
 
 ## Context
 

@@ -55,3 +55,6 @@ containers:
   hpl_mxp:
     ref: "TBD"
     digest: ""
+  dcgm_exporter:
+    ref: "TBD"           # nvcr.io/nvidia/k8s/dcgm-exporter:<tag> — confirm current tag on NGC; opt-in/legacy path (datadog_gpu_backend: dcgm|both)
+    digest: ""

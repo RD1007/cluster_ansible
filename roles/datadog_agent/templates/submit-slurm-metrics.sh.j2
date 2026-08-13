@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Managed by Ansible (roles/datadog_agent) — do not edit by hand.
+# Submits Slurm job counts via DogStatsD (UDP 8125, always on by default)
+# — the booth dashboard's "job throughput" widget reads this. Nothing
+# else in this repo gets Slurm state into Datadog; this is the one place.
+set -euo pipefail
+
+running=$(squeue --noheader --states=RUNNING | wc -l | tr -d ' ')
+pending=$(squeue --noheader --states=PENDING | wc -l | tr -d ' ')
+
+echo "slurm.jobs.running:${running}|g" > /dev/udp/localhost/8125
+echo "slurm.jobs.pending:${pending}|g" > /dev/udp/localhost/8125

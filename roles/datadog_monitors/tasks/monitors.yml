@@ -1,0 +1,54 @@
+---
+# delegate_to: localhost throughout — these are control-node API calls,
+# not node configuration, and DD_API_KEY/DD_APP_KEY have no reason to ever
+# reach a remote node just to apply a monitor.
+- name: Render every monitor payload for inspection
+  ansible.builtin.debug:
+    msg: "{{ item | to_nice_json }}"
+  loop: "{{ monitors }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: ansible_check_mode
+  delegate_to: localhost
+
+- name: Search for existing ansible-managed monitors
+  ansible.builtin.uri:
+    url: "{{ datadog_monitors_api_base }}/api/v1/monitor/search?query=tag%3Amanaged_by%3Aansible"
+    method: GET
+    headers:
+      DD-API-KEY: "{{ dd_api_key }}"
+      DD-APPLICATION-KEY: "{{ dd_app_key }}"
+    status_code: [200]
+  register: datadog_monitors_search
+  when: (dd_manage_monitors | bool) and not ansible_check_mode
+  delegate_to: localhost
+
+- name: Build a name->id lookup of existing monitors
+  ansible.builtin.set_fact:
+    datadog_monitors_existing: "{{ datadog_monitors_existing | default({}) | combine({item.name: item.id}) }}"
+  loop: "{{ datadog_monitors_search.json.monitors | default([]) }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (dd_manage_monitors | bool) and not ansible_check_mode
+  delegate_to: localhost
+
+- name: Create or update each monitor
+  ansible.builtin.uri:
+    url: >-
+      {{ datadog_monitors_api_base }}/api/v1/monitor{{
+        ('/' + (datadog_monitors_existing[item.name] | string))
+        if item.name in (datadog_monitors_existing | default({}))
+        else '' }}
+    method: >-
+      {{ 'PUT' if item.name in (datadog_monitors_existing | default({})) else 'POST' }}
+    headers:
+      DD-API-KEY: "{{ dd_api_key }}"
+      DD-APPLICATION-KEY: "{{ dd_app_key }}"
+    body_format: json
+    body: "{{ item }}"
+    status_code: [200, 201]
+  loop: "{{ monitors }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: (dd_manage_monitors | bool) and not ansible_check_mode
+  delegate_to: localhost

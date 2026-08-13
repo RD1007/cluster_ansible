@@ -1,0 +1,59 @@
+---
+# Split into pieces that get combine()'d in tasks/main.yml rather than one
+# flat dict, so each concern (base identity, GPU, PDU, logs) is easy to
+# find and reason about on its own.
+datadog_agent_config_base:
+  site: "{{ dd_site }}"
+  tags: "{{ dd_tags }}"
+  env: "{{ dd_env }}"
+  hostname: "{{ dd_name_prefix }}-{{ inventory_hostname }}"
+  logs_enabled: true
+
+datadog_agent_config_gpu:
+  gpu:
+    enabled: true
+  collect_gpu_tags: true
+  enable_nvml_detection: true
+
+datadog_agent_system_probe_config_gpu:
+  gpu_monitoring:
+    enabled: true
+
+# One poller for the one physical PDU — head only (see roles/datadog_pdu).
+datadog_agent_checks_pdu:
+  snmp:
+    init_config:
+    instances:
+      - ip_address: "{{ pdu_host }}"
+        community_string: "{{ pdu_snmp_community }}"
+        snmp_version: "{{ pdu_snmp_version }}"
+        profile: "{{ datadog_pdu_profile_name }}"
+        tags:
+          - "role:pdu"
+
+# Xid is the canonical GPU-failure signal (journald, kernel facility) —
+# collected broadly here; the specific "any occurrence" alert is a log
+# monitor (roles/datadog_monitors), not a collection-time filter.
+datadog_agent_checks_logs_slurm:
+  slurm_logs:
+    instances: []
+    logs:
+      - {type: file, path: /var/log/slurm/slurmctld.log, service: slurm, source: slurm}
+      - {type: file, path: /var/log/slurm/slurmd.log, service: slurm, source: slurm}
+
+datadog_agent_checks_logs_gpu:
+  nvidia_kernel_logs:
+    instances: []
+    logs:
+      - {type: journald, service: nvidia, source: nvidia}
+
+# Opt-in/legacy path (datadog_gpu_backend: dcgm|both) — roles/datadog_gpu
+# deploys the exporter itself; this is just the Agent-side scrape config,
+# assembled here rather than via a second include_role call (which would
+# clobber the first one's datadog_checks instead of merging with it).
+datadog_agent_checks_dcgm:
+  openmetrics:
+    instances:
+      - openmetrics_endpoint: "http://localhost:9400/metrics"
+        namespace: dcgm
+        metrics: [".*"]

@@ -1,0 +1,15 @@
+# Managed by Ansible (roles/datadog_gpu) — do not edit by hand.
+# Opt-in/legacy path (datadog_gpu_backend: dcgm|both) — see
+# roles/datadog_agent for the Agent-side scrape config this feeds.
+[Unit]
+Description=DCGM exporter for Datadog (opt-in legacy path)
+After=nvidia-persistenced.service
+
+[Service]
+ExecStart=/usr/bin/apptainer run --nv \
+  --bind {{ datadog_gpu_dcgm_counters_path }}:/etc/dcgm-exporter/counters.csv \
+  docker://{{ containers.dcgm_exporter.ref }}
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

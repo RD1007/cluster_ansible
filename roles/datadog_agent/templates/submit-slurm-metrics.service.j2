@@ -1,0 +1,7 @@
+# Managed by Ansible (roles/datadog_agent) — do not edit by hand.
+[Unit]
+Description=Submit Slurm job counts to Datadog via DogStatsD
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/scc26-submit-slurm-metrics.sh

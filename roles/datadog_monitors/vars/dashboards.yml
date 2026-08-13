@@ -1,0 +1,80 @@
+---
+# Two dashboards (PLAN.md): ops for the team, booth for the back-wall
+# display. Same metric-name caveat as monitors.yml — not verified against
+# a live agent.
+dashboards:  # noqa: var-naming[no-role-prefix] — same PLAN.md-specified naming as vars/monitors.yml
+  - identifier: ops
+    title: "{{ dd_name_prefix }} — Ops"
+    description: "Team-facing view: PDU watts, per-GPU power/temp/util, Slurm queue."
+    layout_type: ordered
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:ops"]
+    widgets:
+      - definition:
+          title: "PDU total watts"
+          type: timeseries
+          requests:
+            - q: "avg:snmp.geist.rpdu.load.total{*}"
+              display_type: line
+          markers:
+            - value: "y = {{ power_budget_watts }}"
+              display_type: error dashed
+            - value: "y = {{ power_dq_watts }}"
+              display_type: error solid
+      - definition:
+          title: "Per-GPU power"
+          type: timeseries
+          requests:
+            - q: "avg:gpu.power.usage{*} by {host,gpu_index}"
+              display_type: line
+      - definition:
+          title: "Per-GPU temperature"
+          type: timeseries
+          requests:
+            - q: "avg:gpu.temperature{*} by {host,gpu_index}"
+              display_type: line
+      - definition:
+          title: "Per-GPU utilization"
+          type: timeseries
+          requests:
+            - q: "avg:gpu.utilization{*} by {host,gpu_index}"
+              display_type: line
+      - definition:
+          title: "Slurm jobs running / pending"
+          type: timeseries
+          requests:
+            - q: "sum:slurm.jobs.running{*}"
+              display_type: line
+            - q: "sum:slurm.jobs.pending{*}"
+              display_type: line
+
+  - identifier: booth
+    title: "{{ dd_name_prefix }} — Booth"
+    description: "Back-wall display: power gauge against the 10kW line, per-GPU utilization, job throughput."
+    layout_type: ordered
+    tags: ["managed_by:ansible", "{{ dd_name_prefix }}:booth"]
+    widgets:
+      - definition:
+          title: "PDU watts vs the 10kW line"
+          type: query_value
+          requests:
+            - q: "avg:snmp.geist.rpdu.load.total{*}"
+              conditional_formats:
+                - comparator: ">"
+                  value: "{{ power_budget_watts }}"
+                  palette: white_on_red
+                - comparator: ">"
+                  value: "{{ (power_budget_watts * 0.9) | round | int }}"
+                  palette: white_on_yellow
+          autoscale: true
+      - definition:
+          title: "Per-GPU utilization"
+          type: timeseries
+          requests:
+            - q: "avg:gpu.utilization{*} by {host,gpu_index}"
+              display_type: bars
+      - definition:
+          title: "Running Slurm jobs"
+          type: query_value
+          requests:
+            - q: "sum:slurm.jobs.running{*}"
+          autoscale: true

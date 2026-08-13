@@ -1,0 +1,10 @@
+---
+# No monitors/dashboards API calls in this file — see playbooks/dd_monitors.yml
+# for that, gated behind dd_manage_monitors.
+- name: Datadog agent, GPU + PDU telemetry, logs
+  hosts: all
+  become: true
+  roles:
+    - datadog_pdu
+    - datadog_gpu
+    - datadog_agent
