@@ -1,0 +1,14 @@
+# Secrets / local config
+.env
+
+# Ansible runtime noise
+*.retry
+.ansible/
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor / OS
+*.swp
+.DS_Store

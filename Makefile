@@ -1,0 +1,110 @@
+# scc_2026 cluster automation — one command per operational concern.
+# `make help` lists every target. Default inventory is scc26; override with
+# INV=pho to target the GT "Pho" training cluster instead.
+SHELL := /bin/bash
+.DEFAULT_GOAL := help
+
+INV       ?= scc26
+INVENTORY := inventories/$(INV)
+PLAYBOOK  := ansible-playbook -i $(INVENTORY)
+WITH_ENV  := . scripts/env.sh &&
+
+.PHONY: help deps check ping site \
+	bootstrap security network net-check gpu cxl slurm software monitoring \
+	adduser validate freeze power idle manifest cache-sources newapp \
+	bench dd-monitors booth show-users security-report
+
+help: ## Show this help
+	@grep -hE '^[a-zA-Z0-9_-]+:.*##' $(MAKEFILE_LIST) | sort | \
+		awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-16s\033[0m %s\n", $$1, $$2}'
+
+deps: ## Install required Ansible collections
+	ansible-galaxy install -r requirements.yml
+
+check: ## Lint + syntax-check every playbook + render every inventory graph. No network, no nodes.
+	ansible-lint
+	@shopt -s nullglob; \
+	for pb in playbooks/*.yml; do \
+		echo "syntax-check: $$pb"; \
+		ansible-playbook --syntax-check "$$pb" || exit 1; \
+	done
+	@shopt -s nullglob; \
+	for inv in inventories/*/; do \
+		echo "inventory graph: $$inv"; \
+		ansible-inventory -i "$$inv" --graph || exit 1; \
+	done
+
+ping: ## Connectivity check + preflight .env assertions
+	$(WITH_ENV) $(PLAYBOOK) playbooks/preflight.yml
+
+site: ## Full build: bootstrap -> security -> network -> gpu -> cxl -> slurm -> software -> monitoring
+	$(WITH_ENV) $(PLAYBOOK) playbooks/site.yml
+
+bootstrap: ## Preflight + common (crb/epel, dev tools, chrony, sysctl)
+	$(WITH_ENV) $(PLAYBOOK) playbooks/bootstrap.yml
+
+security: ## firewalld, SELinux, sshd hardening, sudoers, auditd, users, NFS home
+	$(WITH_ENV) $(PLAYBOOK) playbooks/security.yml
+
+network: ## Derive and apply the fabric triangle from fabric.yml
+	$(WITH_ENV) $(PLAYBOOK) playbooks/network.yml
+
+net-check: ## Ping every peer loopback across all three fabric edges, confirm MTU 9000
+	$(WITH_ENV) $(PLAYBOOK) playbooks/network.yml --tags net-check
+
+gpu: ## NVIDIA driver + CUDA + NCCL + DCGM + power cap
+	$(WITH_ENV) $(PLAYBOOK) playbooks/gpu.yml
+
+cxl: ## CXL memory expansion (no-ops cleanly without CXL hardware)
+	$(WITH_ENV) $(PLAYBOOK) playbooks/cxl.yml
+
+slurm: ## munge + slurmdbd + slurmctld + slurmd
+	$(WITH_ENV) $(PLAYBOOK) playbooks/slurm.yml
+
+software: ## lmod, apptainer, HPC SDK, AMD toolchain, spack, pre-staged deps
+	$(WITH_ENV) $(PLAYBOOK) playbooks/software.yml
+
+monitoring: ## Datadog agent, GPU + PDU telemetry, logs (no monitors/dashboards API calls)
+	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml
+
+adduser: ## CORE deliverable: add one user end to end. Usage: make adduser USER=gburdell3
+	@[ -n "$(USER)" ] || { echo "usage: make adduser USER=gburdell3"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/adduser.yml -e target_user=$(USER)
+
+validate: ## Acceptance suite; fails on any pending reboot
+	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml
+
+freeze: ## Pre-benchmark gate: refuses if anything is unconverged or reboot-pending
+	$(WITH_ENV) $(PLAYBOOK) playbooks/freeze.yml
+
+power: ## Re-derive and re-apply GPU power caps from the current budget
+	$(WITH_ENV) $(PLAYBOOK) playbooks/gpu.yml --tags power
+
+idle: ## Park the cluster in a low-power sleep state between runs
+	$(WITH_ENV) $(PLAYBOOK) playbooks/idle.yml
+
+manifest: ## Render the booth-ready hardware/software list + provenance table
+	$(WITH_ENV) $(PLAYBOOK) playbooks/manifest.yml
+
+cache-sources: ## Pre-download every tarball/container and record checksums into versions.yml
+	$(WITH_ENV) $(PLAYBOOK) playbooks/software.yml --tags cache-sources
+
+newapp: ## Scaffold a build recipe + modulefile + sbatch template + Apptainer def. Usage: make newapp NAME=x
+	@[ -n "$(NAME)" ] || { echo "usage: make newapp NAME=x"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/apps.yml --tags newapp -e newapp_name=$(NAME)
+
+bench: ## Submit a benchmark run. Usage: make bench BENCH=hpl
+	@[ -n "$(BENCH)" ] || { echo "usage: make bench BENCH=hpl"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/apps.yml --tags bench -e bench_name=$(BENCH)
+
+dd-monitors: ## Apply Datadog monitors/dashboards as code. Opt-in: off unless dd_manage_monitors=true
+	$(WITH_ENV) $(PLAYBOOK) playbooks/dd_monitors.yml
+
+booth: ## Bring up the booth-display dashboard
+	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml --tags booth
+
+show-users: ## CORE demo: list cluster user/admin accounts
+	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml --tags show-users
+
+security-report: ## CORE demo: firewalld/SELinux/sshd/auditd status across the cluster
+	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml --tags security-report
