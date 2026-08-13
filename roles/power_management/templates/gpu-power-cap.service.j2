@@ -1,0 +1,13 @@
+# Managed by Ansible (roles/power_management) — do not edit by hand.
+[Unit]
+Description=Apply the derived scc26 GPU power cap ({{ gpu_power_cap }}W)
+After=nvidia-persistenced.service
+Requires=nvidia-persistenced.service
+
+[Service]
+Type=oneshot
+ExecStart={{ power_management_apply_script }}
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

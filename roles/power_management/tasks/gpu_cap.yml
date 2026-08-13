@@ -1,0 +1,29 @@
+---
+# A systemd unit, not just running nvidia-smi -pl once — hand-set caps do
+# not survive a reboot, which is exactly how a power check gets failed
+# silently. `make power` re-runs this whenever gpu_power_cap changes.
+- name: Deploy the GPU power cap apply script
+  ansible.builtin.template:
+    src: gpu-power-cap.sh.j2
+    dest: "{{ power_management_apply_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Deploy the systemd unit that applies the cap at boot
+  ansible.builtin.template:
+    src: gpu-power-cap.service.j2
+    dest: "/etc/systemd/system/{{ power_management_systemd_unit }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Enable and start the GPU power cap unit
+  ansible.builtin.systemd_service:
+    name: "{{ power_management_systemd_unit }}"
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

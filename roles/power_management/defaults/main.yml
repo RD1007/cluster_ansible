@@ -1,0 +1,8 @@
+---
+power_management_cpu_governor: performance
+
+power_management_apply_script: /usr/local/sbin/scc26-gpu-power-cap.sh
+power_management_systemd_unit: scc26-gpu-power-cap.service
+power_management_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
+power_management_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
+power_management_log: /var/log/scc26-power.log

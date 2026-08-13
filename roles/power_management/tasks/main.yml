@@ -1,0 +1,17 @@
+---
+- name: Skip on nodes with no GPU
+  ansible.builtin.meta: end_host
+  when: not (has_gpu | default(false))
+
+- name: BIOS/firmware power settings (verify only — Ansible cannot set these)
+  ansible.builtin.include_tasks: bios_report.yml
+
+- name: Cpupower governor
+  ansible.builtin.include_tasks: cpupower.yml
+
+- name: Apply and persist the derived GPU power cap
+  ansible.builtin.include_tasks: gpu_cap.yml
+  tags: [power]
+
+- name: Slurm prolog/epilog scripts (wired into slurm.conf in Phase 7)
+  ansible.builtin.include_tasks: slurm_scripts.yml

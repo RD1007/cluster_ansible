@@ -1,0 +1,8 @@
+---
+nvidia_driver_cuda_repo_url: https://developer.download.nvidia.com/compute/cuda/repos/rhel9/x86_64/cuda-rhel9.repo
+
+# RTX PRO 6000 Blackwell requires the open kernel modules — NVIDIA dropped
+# closed-source driver support for Blackwell-generation GPUs. "open-dkms"
+# is the stable stream alias (unlike version-pinned streams, NVIDIA keeps
+# this name across driver releases).
+nvidia_driver_module_stream: open-dkms

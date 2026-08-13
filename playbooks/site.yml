@@ -12,3 +12,6 @@
 
 - name: Network phase
   ansible.builtin.import_playbook: network.yml
+
+- name: GPU phase
+  ansible.builtin.import_playbook: gpu.yml

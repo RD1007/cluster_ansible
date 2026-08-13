@@ -1,0 +1,21 @@
+---
+# Deployed here since they're fundamentally a power-capping concern, but
+# nothing calls them yet — slurm_controller (Phase 7) wires Prolog=/Epilog=
+# in slurm.conf to point at these paths.
+- name: Deploy the Slurm power prolog script
+  ansible.builtin.template:
+    src: slurm-power-prolog.sh.j2
+    dest: "{{ power_management_prolog_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true
+
+- name: Deploy the Slurm power epilog script
+  ansible.builtin.template:
+    src: slurm-power-epilog.sh.j2
+    dest: "{{ power_management_epilog_script }}"
+    owner: root
+    group: root
+    mode: "0755"
+  become: true

@@ -1,0 +1,17 @@
+---
+- name: Skip on nodes with no GPU
+  ansible.builtin.meta: end_host
+  when: not (has_gpu | default(false))
+
+- name: Install CUDA toolkit, NCCL, and DCGM
+  ansible.builtin.dnf:
+    name: "{{ nvidia_cuda_packages }}"
+    state: present
+  become: true
+
+- name: Enable and start DCGM
+  ansible.builtin.systemd_service:
+    name: nvidia-dcgm
+    enabled: true
+    state: started
+  become: true

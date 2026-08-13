@@ -1,0 +1,15 @@
+---
+# Only SMT is portably readable without vendor tooling. cTDP/PPT, NUMA NPS,
+# and SR-IOV need the Penguin Solutions BMC or AMD's amd-smi against real
+# hardware — reported as a known gap here rather than guessed at. See
+# docs/10-bios-checklist.md, the human half of this check.
+- name: Read lscpu output
+  ansible.builtin.command: lscpu
+  register: power_management_lscpu
+  changed_when: false
+
+- name: Report BIOS/firmware power settings
+  ansible.builtin.debug:
+    msg:
+      threads_per_core: "{{ power_management_lscpu.stdout | regex_search('Thread\\(s\\) per core:\\s*(\\d+)', '\\1') | first }}"
+      not_verified_here: "cTDP/PPT, NUMA NPS, SR-IOV — confirm against docs/10-bios-checklist.md"

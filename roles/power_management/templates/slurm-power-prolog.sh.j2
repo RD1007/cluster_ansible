@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Managed by Ansible (roles/power_management) — do not edit by hand.
+# Wired in via slurm.conf's Prolog= directive once slurm_controller (Phase 7) lands.
+set -euo pipefail
+nvidia-smi -pl {{ gpu_power_cap }}
+echo "$(date -Iseconds) job ${SLURM_JOB_ID:-unknown} prolog cap={{ gpu_power_cap }}W" >> {{ power_management_log }}

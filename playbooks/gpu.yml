@@ -1,0 +1,8 @@
+---
+- name: GPU driver, CUDA/NCCL/DCGM, and power cap
+  hosts: gpu
+  become: true
+  roles:
+    - nvidia_driver
+    - nvidia_cuda
+    - power_management

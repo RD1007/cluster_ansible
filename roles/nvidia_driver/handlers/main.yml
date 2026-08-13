@@ -1,0 +1,8 @@
+---
+- name: Record that a reboot is required
+  ansible.builtin.lineinfile:
+    path: "{{ reboot_required_marker }}"
+    line: "{{ ansible_date_time.iso8601 }} nvidia_driver: driver (re)installed"
+    create: true
+    mode: "0644"
+  become: true

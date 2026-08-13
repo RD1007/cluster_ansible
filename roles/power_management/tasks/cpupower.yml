@@ -1,0 +1,30 @@
+---
+- name: Install cpupower
+  ansible.builtin.dnf:
+    name: kernel-tools
+    state: present
+  become: true
+
+- name: Set the cpupower governor now
+  ansible.builtin.command: "cpupower frequency-set -g {{ power_management_cpu_governor }}"
+  become: true
+  changed_when: true
+
+- name: Persist the cpupower governor across reboots
+  ansible.builtin.copy:
+    dest: /etc/sysconfig/cpupower
+    content: |
+      # Managed by Ansible (roles/power_management) — do not edit by hand.
+      CPUPOWER_START_OPTS="frequency-set -g {{ power_management_cpu_governor }}"
+      CPUPOWER_STOP_OPTS="frequency-set -g performance"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+
+- name: Enable and start the cpupower service
+  ansible.builtin.systemd_service:
+    name: cpupower
+    enabled: true
+    state: started
+  become: true

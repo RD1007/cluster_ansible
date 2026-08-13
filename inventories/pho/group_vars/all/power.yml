@@ -23,3 +23,15 @@ cpus_per_node: 2
 gpus_per_node: 1
 gpu_max_watts: 300
 gpu_min_watts: 100
+
+# Same formula as scc26/group_vars/all/power.yml. cpu_total scales by all
+# 3 nodes in `compute`; gpu_count scales by the 1 node in `gpu` — the
+# generous power_budget_watts above means this clamps to gpu_max_watts
+# regardless, which is the point (see the note at the top of this file).
+gpu_power_cap_raw: >-
+  {{ (
+       (power_budget_watts | float) * (1 - power_safety_margin) * (1 - power_psu_derate)
+       - (cpu_tdp_watts * cpus_per_node * (groups['compute'] | length))
+       - power_platform_reserve_watts
+     ) / (gpus_per_node * (groups['gpu'] | length)) }}
+gpu_power_cap: "{{ [[gpu_power_cap_raw | float, gpu_min_watts | float] | max, gpu_max_watts | float] | min | round | int }}"

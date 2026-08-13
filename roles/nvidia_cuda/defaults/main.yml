@@ -1,0 +1,6 @@
+---
+nvidia_cuda_packages:
+  - cuda-toolkit
+  - libnccl
+  - libnccl-devel
+  - datacenter-gpu-manager

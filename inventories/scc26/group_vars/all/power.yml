@@ -17,3 +17,16 @@ cpus_per_node: 2
 gpus_per_node: 4
 gpu_max_watts: 600
 gpu_min_watts: 200
+
+# gpu_power_cap = (budget * (1-margin) * (1-derate) - cpu_total - platform_reserve) / gpu_count
+# cpu_total scales by every node in `compute` (every node draws CPU power);
+# platform_reserve_watts does not scale by node count, it's a cluster-wide
+# constant. Verified numerically against the worked example in PLAN.md:
+# (10000*0.90*0.94 - 1260 - 1400) / 12 = 483.33 -> 483, before clamping.
+gpu_power_cap_raw: >-
+  {{ (
+       (power_budget_watts | float) * (1 - power_safety_margin) * (1 - power_psu_derate)
+       - (cpu_tdp_watts * cpus_per_node * (groups['compute'] | length))
+       - power_platform_reserve_watts
+     ) / (gpus_per_node * (groups['gpu'] | length)) }}
+gpu_power_cap: "{{ [[gpu_power_cap_raw | float, gpu_min_watts | float] | max, gpu_max_watts | float] | min | round | int }}"

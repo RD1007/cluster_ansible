@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Managed by Ansible (roles/power_management) — do not edit by hand.
+set -euo pipefail
+nvidia-smi -pm 1
+nvidia-smi -pl {{ gpu_power_cap }}
+echo "$(date -Iseconds) applied {{ gpu_power_cap }}W cap" >> {{ power_management_log }}
