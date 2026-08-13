@@ -5,6 +5,13 @@ phases ship or it becomes the stale doc that misleads the next reader. A mirror 
 outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-ansible.md`
 (that copy is the historical original; this one is authoritative going forward).
 
+**Pushed to `git@github.com:RD1007/cluster_ansible.git` (main) on 2026-08-13.**
+The original plan's "do not push" was specifically about not knowing which local
+SSH key was RD1007's — resolved, not worked around: `ssh -T git@github.com` (no
+alias, no `IdentitiesOnly` override) authenticates as RD1007 via the 1Password
+SSH agent already set as the catch-all `IdentityAgent` for `Host *`. Confirmed
+before pushing, not assumed.
+
 ## Build status
 
 | Phase | What | Status |
@@ -559,11 +566,15 @@ git config core.hooksPath .githooks
 git remote add origin git@github.com:RD1007/cluster_ansible.git
 ```
 
-**No `Co-Authored-By` trailer on any commit.** Commit locally per phase; **do not push** —
-`~/.ssh/config` defines only `github-commercial` and `github-enterprise` with
-`IdentitiesOnly yes`, and neither is known to hold the RD1007 key, so a push would fail or
-authenticate as the wrong account. `docs/` records the one-line fix (a `Host github-rd1007`
-alias, or repo-local `core.sshCommand`) once you say which key is RD1007's.
+**No `Co-Authored-By` trailer on any commit.** Commit locally per phase — this held for
+all 11 phases (0–10).
+
+**Pushed 2026-08-13, once asked to.** `~/.ssh/config` defines named aliases
+`github-commercial`/`github-enterprise` with `IdentitiesOnly yes`, neither confirmed to
+hold the RD1007 key — but plain `git@github.com` (no alias) doesn't hit either of those
+`Host` blocks, and falls through to the catch-all `Host *` rule pointing `IdentityAgent`
+at 1Password. `ssh -T git@github.com` before ever pushing confirmed that resolves to
+RD1007, not guessed at or worked around with a new alias.
 
 ## Stated limits
 
@@ -581,7 +592,10 @@ alias, or repo-local `core.sshCommand`) once you say which key is RD1007's.
 - **No `CODEOWNERS`.** The standing personal rule assigns a Datadog team handle to new files,
   but that handle does not resolve in a personal GitHub repo. Omitted deliberately.
 - **No Datadog API calls** unless `dd_manage_monitors` is flipped.
-- **No push.** The repo is built and committed locally only.
+- **Pushed to GitHub, but never run against real infrastructure.** Every phase was built
+  and verified locally (`make check`, ad-hoc Jinja/template rendering, synthetic-data
+  tests for anything API-shaped); pushing the result is not the same as having exercised
+  any of it against actual nodes.
 
 ## Verification
 
