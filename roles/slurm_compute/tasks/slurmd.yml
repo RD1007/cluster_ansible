@@ -1,0 +1,37 @@
+---
+- name: Create Slurm spool/log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  loop:
+    - /var/spool/slurmd
+    - /var/log/slurm
+  become: true
+
+- name: Create the slurmd systemd drop-in directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/slurmd.service.d
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Configure slurmd for configless mode
+  # The equivalent of `systemctl edit slurmd` — that command is interactive
+  # and pastes this exact override in by hand; this writes the same file.
+  ansible.builtin.template:
+    src: slurmd-override.conf.j2
+    dest: /etc/systemd/system/slurmd.service.d/override.conf
+    mode: "0644"
+  become: true
+  notify: Restart slurmd
+
+- name: Enable and start slurmd
+  ansible.builtin.systemd_service:
+    name: slurmd
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

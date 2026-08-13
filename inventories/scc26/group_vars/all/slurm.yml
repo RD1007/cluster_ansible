@@ -1,0 +1,17 @@
+---
+# Whichever node in `gpu` builds Slurm, falling back to `head` if there are
+# no GPU nodes. Slurm's build auto-detects NVML at build time (needed for
+# gres.conf's AutoDetect=nvml), and nvidia_cuda only installs NVML on GPU
+# nodes (Phase 5). On scc26 head IS a GPU node, so this resolves to head
+# anyway; group_vars/all/slurm.yml on Pho is the case where it matters.
+slurm_build_host: "{{ groups['gpu'][0] if (groups['gpu'] | length > 0) else groups['head'][0] }}"
+
+slurm_partition_name: cpu
+
+# The default sacctmgr account every `make adduser` association attaches
+# to, and the QOS tiers that give the scheduler half of CORE something to
+# show (`sacctmgr show assoc`, `sinfo`).
+slurm_cluster_account: scc26
+slurm_qos:
+  - {name: normal, priority: 100}
+  - {name: high, priority: 500}

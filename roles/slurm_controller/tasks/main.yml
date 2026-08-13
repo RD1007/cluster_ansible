@@ -1,0 +1,16 @@
+---
+- name: Only slurmctld runs on the head node
+  ansible.builtin.meta: end_host
+  when: inventory_hostname not in groups['head']
+
+- name: Install Slurm
+  ansible.builtin.include_tasks: install.yml
+
+- name: Deploy Slurm configuration
+  ansible.builtin.include_tasks: config.yml
+
+- name: Enable and start slurmctld
+  ansible.builtin.include_tasks: service.yml
+
+- name: Provision accounts, QOS, and fairshare
+  ansible.builtin.include_tasks: accounting.yml

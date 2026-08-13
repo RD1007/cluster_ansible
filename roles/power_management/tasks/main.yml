@@ -1,8 +1,10 @@
 ---
-- name: Skip on nodes with no GPU
-  ansible.builtin.meta: end_host
-  when: not (has_gpu | default(false))
-
+# Every node draws CPU power against the same 10kW budget, GPU or not, so
+# only gpu_cap.yml (the part that actually calls nvidia-smi) is gated on
+# has_gpu — bios_report, cpupower, and the prolog/epilog scripts (which
+# guard themselves internally) apply cluster-wide. playbooks/gpu.yml
+# targets `hosts: all` for exactly this reason; nvidia_driver/nvidia_cuda
+# still no-op on their own for nodes with no GPU.
 - name: BIOS/firmware power settings (verify only — Ansible cannot set these)
   ansible.builtin.include_tasks: bios_report.yml
 
@@ -12,6 +14,7 @@
 - name: Apply and persist the derived GPU power cap
   ansible.builtin.include_tasks: gpu_cap.yml
   tags: [power]
+  when: has_gpu | default(false)
 
 - name: Slurm prolog/epilog scripts (wired into slurm.conf in Phase 7)
   ansible.builtin.include_tasks: slurm_scripts.yml

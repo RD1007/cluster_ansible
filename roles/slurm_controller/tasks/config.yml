@@ -1,0 +1,42 @@
+---
+- name: Create Slurm state/spool/log directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  loop:
+    - /var/spool/slurmctld
+    - /var/log/slurm
+  become: true
+
+- name: Deploy slurm.conf
+  ansible.builtin.template:
+    src: slurm.conf.j2
+    dest: /etc/slurm/slurm.conf
+    owner: slurm
+    group: slurm
+    mode: "0600"
+  become: true
+  notify: Restart slurmctld
+
+- name: Deploy cgroup.conf
+  ansible.builtin.template:
+    src: cgroup.conf.j2
+    dest: /etc/slurm/cgroup.conf
+    owner: slurm
+    group: slurm
+    mode: "0644"
+  become: true
+  notify: Restart slurmctld
+
+- name: Deploy gres.conf
+  ansible.builtin.template:
+    src: gres.conf.j2
+    dest: /etc/slurm/gres.conf
+    owner: slurm
+    group: slurm
+    mode: "0644"
+  become: true
+  notify: Restart slurmctld

@@ -1,0 +1,92 @@
+---
+- name: Only slurmdbd runs on the head node
+  ansible.builtin.meta: end_host
+  when: inventory_hostname not in groups['head']
+
+- name: Install MariaDB
+  ansible.builtin.dnf:
+    name:
+      - mariadb-server
+      - mariadb-devel
+    state: present
+  become: true
+
+- name: Deploy innodb tuning
+  # Reused verbatim from build-a-cluster/files/slurm/innodb.cnf.
+  ansible.builtin.copy:
+    dest: /etc/my.cnf.d/innodb.cnf
+    content: |
+      # Managed by Ansible (roles/slurm_dbd) — do not edit by hand.
+      [mysqld]
+      innodb_buffer_pool_size=1024M
+      innodb_log_file_size=64M
+      innodb_lock_wait_timeout=900
+    owner: root
+    group: root
+    mode: "0644"
+  become: true
+  notify: Restart mariadb
+
+- name: Enable and start MariaDB
+  ansible.builtin.systemd_service:
+    name: mariadb
+    enabled: true
+    state: started
+  become: true
+
+- name: Check whether the Slurm accounting database already exists
+  ansible.builtin.command: mysql -N -e "SHOW DATABASES LIKE 'slurm_acct_db'"
+  register: slurm_dbd_db_check
+  changed_when: false
+  become: true
+
+- name: Create the Slurm accounting database and grant
+  when: slurm_dbd_db_check.stdout | trim == ''
+  become: true
+  block:
+    - name: Create the database
+      ansible.builtin.command: mysql -e "CREATE DATABASE slurm_acct_db;"
+      changed_when: true
+
+    - name: Grant the slurm user access
+      ansible.builtin.command: >-
+        mysql -e "GRANT ALL ON slurm_acct_db.* TO 'slurm'@'localhost'
+        IDENTIFIED BY '{{ slurm_db_password }}' WITH GRANT OPTION;"
+      no_log: true
+      changed_when: true
+
+- name: Install the slurmdbd RPMs from the shared build output
+  ansible.builtin.dnf:
+    name:
+      - "{{ slurm_build_rpm_dir }}/slurm-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+      - "{{ slurm_build_rpm_dir }}/slurm-perlapi-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+      - "{{ slurm_build_rpm_dir }}/slurm-slurmdbd-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+    state: present
+    disable_gpg_check: true
+  become: true
+
+- name: Deploy slurmdbd.conf
+  ansible.builtin.template:
+    src: slurmdbd.conf.j2
+    dest: /etc/slurm/slurmdbd.conf
+    owner: slurm
+    group: slurm
+    mode: "0600"
+  become: true
+  notify: Restart slurmdbd
+
+- name: Create the slurmdbd log directory
+  ansible.builtin.file:
+    path: /var/log/slurm
+    state: directory
+    owner: slurm
+    group: slurm
+    mode: "0755"
+  become: true
+
+- name: Enable and start slurmdbd
+  ansible.builtin.systemd_service:
+    name: slurmdbd
+    enabled: true
+    state: started
+  become: true

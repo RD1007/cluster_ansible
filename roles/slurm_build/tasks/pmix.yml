@@ -1,0 +1,41 @@
+---
+- name: Check whether pmix is already built at the pinned version
+  ansible.builtin.stat:
+    path: "{{ slurm_build_pmix_prefix }}/bin/pmix_info"
+  register: slurm_build_pmix_stat
+
+- name: Download, build, and install pmix
+  when: not slurm_build_pmix_stat.stat.exists
+  become: true
+  block:
+    - name: Download the pmix source tarball
+      ansible.builtin.get_url:
+        url: "{{ sw.pmix.url }}"
+        dest: "/tmp/pmix-{{ sw.pmix.version }}.tar.bz2"
+        checksum: "{{ ('sha256:' + sw.pmix.sha256) if (sw.pmix.sha256 | length > 0) else omit }}"
+        mode: "0644"
+
+    - name: Extract pmix
+      ansible.builtin.unarchive:
+        src: "/tmp/pmix-{{ sw.pmix.version }}.tar.bz2"
+        dest: /tmp
+        remote_src: true
+        creates: "/tmp/pmix-{{ sw.pmix.version }}/configure"
+
+    - name: Configure pmix
+      ansible.builtin.command: "./configure --prefix={{ slurm_build_pmix_prefix }}"
+      args:
+        chdir: "/tmp/pmix-{{ sw.pmix.version }}"
+        creates: "/tmp/pmix-{{ sw.pmix.version }}/Makefile"
+
+    - name: Build pmix
+      ansible.builtin.command: "make -j{{ ansible_processor_vcpus | default(4) }}"
+      args:
+        chdir: "/tmp/pmix-{{ sw.pmix.version }}"
+      changed_when: true
+
+    - name: Install pmix
+      ansible.builtin.command: make install
+      args:
+        chdir: "/tmp/pmix-{{ sw.pmix.version }}"
+      changed_when: true

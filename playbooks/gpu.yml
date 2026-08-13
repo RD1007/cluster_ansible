@@ -1,6 +1,11 @@
 ---
+# hosts: all, not hosts: gpu — power_management's cpupower/BIOS-report/
+# prolog-script tasks apply cluster-wide (every node draws CPU power
+# against the same budget); nvidia_driver and nvidia_cuda still no-op on
+# their own for any node with no GPU, and power_management gates its own
+# nvidia-smi-calling tasks on has_gpu internally.
 - name: GPU driver, CUDA/NCCL/DCGM, and power cap
-  hosts: gpu
+  hosts: all
   become: true
   roles:
     - nvidia_driver

@@ -1,0 +1,30 @@
+---
+# Idempotent by checking existing state first — sacctmgr has no
+# create-if-missing flag of its own, and re-running `add` on something
+# that already exists is an error, not a no-op.
+- name: Check existing sacctmgr accounts
+  ansible.builtin.command: sacctmgr -n -P list account format=account
+  register: slurm_controller_existing_accounts
+  changed_when: false
+  become: true
+
+- name: Create the default cluster account
+  ansible.builtin.command: "sacctmgr -i add account {{ slurm_cluster_account }} Description='{{ cluster_name }} default account'"
+  when: slurm_cluster_account not in slurm_controller_existing_accounts.stdout_lines
+  changed_when: true
+  become: true
+
+- name: Check existing QOS
+  ansible.builtin.command: sacctmgr -n -P list qos format=name
+  register: slurm_controller_existing_qos
+  changed_when: false
+  become: true
+
+- name: Create each QOS tier
+  ansible.builtin.command: "sacctmgr -i add qos {{ item.name }} Priority={{ item.priority }}"
+  loop: "{{ slurm_qos }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: item.name not in slurm_controller_existing_qos.stdout_lines
+  changed_when: true
+  become: true

@@ -1,0 +1,10 @@
+---
+- name: Install the compute-only Slurm RPMs (slurm, slurm-perlapi, slurm-slurmd)
+  ansible.builtin.dnf:
+    name:
+      - "{{ slurm_build_rpm_dir }}/slurm-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+      - "{{ slurm_build_rpm_dir }}/slurm-perlapi-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+      - "{{ slurm_build_rpm_dir }}/slurm-slurmd-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+    state: present
+    disable_gpg_check: true
+  become: true

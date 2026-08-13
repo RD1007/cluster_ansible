@@ -1,0 +1,47 @@
+---
+# munge -> slurm_build -> slurm_dbd -> slurm_controller -> slurm_compute.
+# Each role after munge guards its own host scope internally (see each
+# role's tasks/main.yml) — this file targets `hosts: all` throughout except
+# for slurm_compute, which is genuinely compute-group-scoped.
+- name: Gather facts and CXL detection for every node (slurm.conf's NodeName lines need both)
+  hosts: all
+  tasks:
+    - name: Read this node's CXL detection marker
+      ansible.builtin.slurp:
+        src: /etc/scc26-cxl-detected
+      register: slurm_cxl_marker_slurp
+      failed_when: false
+
+    - name: Expose it as a fact slurm_controller can read via hostvars
+      ansible.builtin.set_fact:
+        node_cxl_detected: "{{ (slurm_cxl_marker_slurp.content | b64decode | trim == 'true') if (slurm_cxl_marker_slurp.content is defined) else false }}"
+
+- name: Munge
+  hosts: all
+  become: true
+  roles:
+    - munge
+
+- name: Build Slurm
+  hosts: all
+  become: true
+  roles:
+    - slurm_build
+
+- name: Slurm accounting database
+  hosts: all
+  become: true
+  roles:
+    - slurm_dbd
+
+- name: Slurm controller
+  hosts: all
+  become: true
+  roles:
+    - slurm_controller
+
+- name: Slurm compute
+  hosts: compute
+  become: true
+  roles:
+    - slurm_compute

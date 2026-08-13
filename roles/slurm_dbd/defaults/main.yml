@@ -1,0 +1,4 @@
+---
+# Nothing here — the RPM filenames are spelled out directly in
+# tasks/main.yml. Three explicit paths read more clearly than a generic
+# list-plus-regex trick for building them.

@@ -1,0 +1,40 @@
+---
+- name: Download the Slurm source tarball
+  ansible.builtin.get_url:
+    url: "{{ sw.slurm.url }}"
+    dest: "/tmp/slurm-{{ sw.slurm.version }}.tar.bz2"
+    checksum: "{{ ('sha256:' + sw.slurm.sha256) if (sw.slurm.sha256 | length > 0) else omit }}"
+    mode: "0644"
+
+- name: Build the Slurm RPMs (with pmix support)
+  ansible.builtin.command: >-
+    rpmbuild --define '_with_pmix --with-pmix={{ slurm_build_pmix_prefix }}'
+    -ta /tmp/slurm-{{ sw.slurm.version }}.tar.bz2
+  args:
+    creates: "/root/rpmbuild/RPMS/x86_64/slurm-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+  become: true
+
+- name: Create the shared RPM output directory under /apps
+  ansible.builtin.file:
+    path: "{{ slurm_build_rpm_dir }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Find the built RPMs
+  ansible.builtin.find:
+    paths: /root/rpmbuild/RPMS/x86_64/
+    patterns: "slurm-*.rpm"
+  register: slurm_build_rpm_files
+  become: true
+
+- name: Copy built RPMs to the shared /apps path every node installs from
+  ansible.builtin.copy:
+    src: "{{ item.path }}"
+    dest: "{{ slurm_build_rpm_dir }}/"
+    remote_src: true
+    mode: "0644"
+  loop: "{{ slurm_build_rpm_files.files }}"
+  loop_control:
+    label: "{{ item.path | basename }}"
+  become: true

@@ -16,7 +16,7 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | 4 | `network_fabric` | **Done** |
 | 5 | `nvidia_driver` + `nvidia_cuda` + `power_management` | **Done** |
 | 6 | `cxl_memory` | **Done** |
-| 7 | Slurm (`munge`, `slurm_build`, `slurm_dbd`, `slurm_controller`, `slurm_compute`) | Not started |
+| 7 | Slurm (`munge`, `slurm_build`, `slurm_dbd`, `slurm_controller`, `slurm_compute`) | **Done** |
 | 8 | Software environment (`lmod`, `apptainer`, `nvidia_hpc_sdk`, `amd_toolchain`, `spack`) | Not started |
 | 9 | Monitoring (Datadog GPU, PDU SNMP, monitors, dashboards) | Not started |
 | 10 | Apps, manifest, runbook, docs | Not started |
@@ -39,6 +39,21 @@ Known deviations from the original spec, recorded as they happen:
   written to the same standard as everything else here (see its own
   comments for the systemd-in-container reasoning) but has not been run
   end to end. Confirm it works before relying on it.
+- **`playbooks/gpu.yml` targets `hosts: all`, not `hosts: gpu`.** Found
+  while wiring Slurm's Prolog/Epilog in Phase 7: those scripts (deployed by
+  `power_management`, Phase 5) run on every node Slurm allocates to a job,
+  not just GPU ones, so cpupower/BIOS-report/prolog-script deployment need
+  to reach every node too. Only `power_management`'s `gpu_cap.yml` (the
+  part that calls `nvidia-smi`) is gated on `has_gpu` now.
+- **`hostvars[other_host].ansible_<fact>` doesn't work — confirmed
+  empirically, twice, while building `slurm.conf`'s templated `NodeName`
+  lines.** The bare top-level `ansible_*` shortcut only auto-injects for
+  the *current* host; across `hostvars` you need `ansible_facts['x']` —
+  and even then, `dict.missing_key` used as a `default()` filter's
+  *argument* still raises (default() only guards the value piped into it,
+  not sub-expressions inside its own arguments). `.get(key, fallback)` on
+  the `ansible_facts` dict sidesteps both problems. See
+  `roles/slurm_controller/templates/slurm.conf.j2`.
 
 ## Context
 

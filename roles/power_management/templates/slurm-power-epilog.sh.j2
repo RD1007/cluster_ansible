@@ -1,5 +1,9 @@
 #!/usr/bin/env bash
 # Managed by Ansible (roles/power_management) — do not edit by hand.
 # Wired in via slurm.conf's Epilog= directive once slurm_controller (Phase 7) lands.
+# Prolog/Epilog run on every node allocated to a job, GPU or not — exit
+# clean on nodes with no nvidia-smi rather than failing every job that
+# lands partly on a non-GPU node.
 set -euo pipefail
+command -v nvidia-smi >/dev/null 2>&1 || exit 0
 echo "$(date -Iseconds) job ${SLURM_JOB_ID:-unknown} epilog power=$(nvidia-smi --query-gpu=power.draw --format=csv,noheader,nounits | paste -sd, -)" >> {{ power_management_log }}

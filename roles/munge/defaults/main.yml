@@ -1,0 +1,8 @@
+---
+munge_key_path: /etc/munge/munge.key
+
+munge_dirs:
+  - {path: /etc/munge, mode: "0700"}
+  - {path: /var/log/munge, mode: "0700"}
+  - {path: /var/lib/munge, mode: "0700"}
+  - {path: /run/munge, mode: "0711"}   # +x for other so callers can reach the socket inside

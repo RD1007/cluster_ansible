@@ -1,0 +1,22 @@
+---
+slurm_build_rpm_dir: /apps/build/slurm-rpms
+slurm_build_pmix_prefix: "/apps/pmix/{{ sw.pmix.version }}"
+
+slurm_build_dependencies:
+  - openssl-devel
+  - pam-devel
+  - rpm-build
+  - numactl
+  - numactl-devel
+  - hwloc
+  - hwloc-devel
+  - lua
+  - lua-devel
+  - readline-devel
+  - ncurses-devel
+  - perl-ExtUtils-MakeMaker
+  - dbus-devel
+  - python3
+  - rrdtool-devel
+  - libevent-devel
+  - mariadb-devel

@@ -18,3 +18,6 @@
 
 - name: CXL phase
   ansible.builtin.import_playbook: cxl.yml
+
+- name: Slurm phase
+  ansible.builtin.import_playbook: slurm.yml

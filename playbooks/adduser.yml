@@ -29,12 +29,15 @@
   hosts: head
   become: true
   tasks:
-    # slurm_controller lands in Phase 7 (see PLAN.md) — until then, this is
-    # the one manual step `make adduser` doesn't cover end to end.
-    - name: Slurm association is not wired up yet
-      ansible.builtin.debug:
-        msg: >-
-          {{ target_user }} has an account, home, and inter-node keys.
-          slurm_controller (Phase 7) isn't built yet, so run
-          `sacctmgr add user {{ target_user }} account=<account>` by hand
-          for now.
+    - name: Check whether this user already has a Slurm association
+      ansible.builtin.command: "sacctmgr -n -P list assoc user={{ target_user }} format=user"
+      register: adduser_existing_assoc
+      changed_when: false
+
+    - name: Add the Slurm association
+      ansible.builtin.command: >-
+        sacctmgr -i add user {{ target_user }}
+        account={{ slurm_cluster_account }}
+        cluster={{ slurm_cluster_name }}
+      when: adduser_existing_assoc.stdout | trim == ''
+      changed_when: true

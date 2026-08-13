@@ -1,0 +1,4 @@
+# Managed by Ansible (roles/slurm_compute) — do not edit by hand.
+[Service]
+ExecStart=
+ExecStart=/usr/sbin/slurmd --systemd --conf-server {{ groups['head'][0] }} -D $SLURMD_OPTIONS
