@@ -1,0 +1,52 @@
+---
+- name: Require newapp_name
+  ansible.builtin.assert:
+    that:
+      - newapp_name is defined
+      - (newapp_name | length) > 0
+    fail_msg: "usage: make newapp NAME=x"
+  delegate_to: localhost
+  run_once: true
+
+- name: Create the app's build directory
+  ansible.builtin.file:
+    path: "{{ newapp_base_dir }}/{{ newapp_name }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Scaffold the build recipe, Apptainer def, and sbatch template
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ newapp_base_dir }}/{{ newapp_name }}/{{ item.dest }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {src: build.sh.j2, dest: build.sh, mode: "0755"}
+    - {src: app.def.j2, dest: "{{ newapp_name }}.def", mode: "0644"}
+    - {src: app.sbatch.j2, dest: "{{ newapp_name }}.sbatch", mode: "0644"}
+  loop_control:
+    label: "{{ item.dest }}"
+  become: true
+
+- name: Create the app's modulefile directory
+  ansible.builtin.file:
+    path: "{{ newapp_modulefiles_dir }}/{{ newapp_name }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Scaffold the modulefile
+  ansible.builtin.template:
+    src: app.lua.j2
+    dest: "{{ newapp_modulefiles_dir }}/{{ newapp_name }}/{{ newapp_module_version }}.lua"
+    mode: "0644"
+  become: true
+
+- name: Report where everything landed
+  ansible.builtin.debug:
+    msg: >-
+      Scaffolded {{ newapp_name }} under
+      {{ newapp_base_dir }}/{{ newapp_name }}
+      (module: {{ newapp_name }}/{{ newapp_module_version }})
+  delegate_to: localhost
+  run_once: true

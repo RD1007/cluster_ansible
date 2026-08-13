@@ -6,6 +6,13 @@
 # anyway; group_vars/all/slurm.yml on Pho is the case where it matters.
 slurm_build_host: "{{ groups['gpu'][0] if (groups['gpu'] | length > 0) else groups['head'][0] }}"
 
+# A global constant, not a slurm_build role default — gcc_openmpi (Phase 8)
+# needs this too, and role defaults from one playbook run don't reliably
+# carry over into a different playbook's separate ansible-playbook
+# invocation (e.g. `make software` run standalone, without `make slurm`
+# having run first in the same process).
+pmix_prefix: "/apps/pmix/{{ sw.pmix.version }}"
+
 slurm_partition_name: cpu
 
 # The default sacctmgr account every `make adduser` association attaches

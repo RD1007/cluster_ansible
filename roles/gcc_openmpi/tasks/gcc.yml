@@ -1,0 +1,43 @@
+---
+- name: Check whether GCC is already built at the pinned version
+  ansible.builtin.stat:
+    path: "{{ gcc_openmpi_gcc_prefix }}/bin/gcc"
+  register: gcc_openmpi_gcc_stat
+
+- name: Clone, build, and install GCC
+  when: not gcc_openmpi_gcc_stat.stat.exists
+  become: true
+  block:
+    # sw.gcc.commit is the peeled commit the releases/gcc-13.4.0 *tag*
+    # points to (see group_vars/all/versions.yml) — never a branch.
+    - name: Clone GCC at the pinned commit
+      ansible.builtin.git:
+        repo: "{{ sw.gcc.git }}"
+        dest: /tmp/gcc-src
+        version: "{{ sw.gcc.commit }}"
+
+    - name: Download GCC's build prerequisites (gmp, mpfr, mpc, isl)
+      ansible.builtin.command: ./contrib/download_prerequisites --directory=build
+      args:
+        chdir: /tmp/gcc-src
+        creates: /tmp/gcc-src/build
+
+    - name: Configure GCC
+      ansible.builtin.command: >-
+        ../configure --prefix={{ gcc_openmpi_gcc_prefix }} --disable-multilib
+        --with-system-zlib --enable-languages=c,c++,fortran,go
+      args:
+        chdir: /tmp/gcc-src/build
+        creates: /tmp/gcc-src/build/Makefile
+
+    - name: Build GCC — genuinely slow, hours not minutes
+      ansible.builtin.command: "make -j{{ ansible_processor_vcpus | default(4) }}"
+      args:
+        chdir: /tmp/gcc-src/build
+      changed_when: true
+
+    - name: Install GCC
+      ansible.builtin.command: make install
+      args:
+        chdir: /tmp/gcc-src/build
+      changed_when: true

@@ -1,0 +1,2 @@
+---
+apptainer_rpm_dest: "/tmp/apptainer-{{ sw.apptainer.version }}.rpm"

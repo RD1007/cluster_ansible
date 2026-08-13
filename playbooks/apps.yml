@@ -1,0 +1,10 @@
+---
+# make newapp (Phase 8) today; make bench joins this file in Phase 10 once
+# roles/benchmarks exists. /apps is NFS-shared (storage_nfs, Phase 3), so
+# scaffolding on head alone is enough for every node to see it.
+- name: Scaffold a new app
+  hosts: head
+  become: true
+  tags: [newapp]
+  roles:
+    - newapp

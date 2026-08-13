@@ -1,0 +1,4 @@
+---
+newapp_base_dir: /apps/build/apps
+newapp_modulefiles_dir: "{{ lmod_modulefiles_dir | default('/apps/modulefiles') }}"
+newapp_module_version: "1.0"

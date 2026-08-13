@@ -7,6 +7,13 @@
 # path every node installs from regardless of who built them.
 slurm_build_host: "{{ groups['gpu'][0] if (groups['gpu'] | length > 0) else groups['head'][0] }}"
 
+# A global constant, not a slurm_build role default — gcc_openmpi (Phase 8)
+# needs this too, and role defaults from one playbook run don't reliably
+# carry over into a different playbook's separate ansible-playbook
+# invocation (e.g. `make software` run standalone, without `make slurm`
+# having run first in the same process).
+pmix_prefix: "/apps/pmix/{{ sw.pmix.version }}"
+
 slurm_partition_name: cpu
 
 slurm_cluster_account: pho

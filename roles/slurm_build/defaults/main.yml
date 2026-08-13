@@ -1,6 +1,9 @@
 ---
 slurm_build_rpm_dir: /apps/build/slurm-rpms
-slurm_build_pmix_prefix: "/apps/pmix/{{ sw.pmix.version }}"
+# pmix_prefix is a global (group_vars/all/slurm.yml) — gcc_openmpi (Phase 8)
+# needs it too and can't reliably see a slurm_build role default from a
+# separate playbook run. This is just this role's own name for it.
+slurm_build_pmix_prefix: "{{ pmix_prefix }}"
 
 slurm_build_dependencies:
   - openssl-devel

@@ -1,0 +1,24 @@
+---
+- name: Software environment — toolchains, modules, containers, long-tail deps
+  hosts: all
+  become: true
+  roles:
+    - gcc_openmpi
+    - lmod
+    - apptainer
+    - nvidia_hpc_sdk
+    - amd_toolchain
+    - spack
+
+# /apps is NFS-shared (storage_nfs, Phase 3) — one node writing to it is
+# enough for every node to see the result, so this runs on head only
+# rather than redundantly on the whole cluster. `make newapp` is a
+# separate playbook (playbooks/apps.yml) — it's an app-scaffolding
+# concern, not a software-environment one, and Phase 10's `make bench`
+# joins it there too.
+- name: Cache sources — pre-download tarballs, checksum, record provenance
+  hosts: head
+  become: true
+  tags: [cache-sources]
+  roles:
+    - cache_sources

@@ -3,11 +3,14 @@
 # for source checkouts, {ref, digest} for containers — never a branch. This
 # is a judged provenance artifact and lives in git history, not `.env`.
 #
-# Empty sha256/commit/digest are placeholders; `make cache-sources` downloads
-# each artifact, computes the hash, and writes it back (see docs/07-applications.md).
-# Entries marked TBD below are seeded from the old build-a-cluster/README.md
-# runbook where it names a concrete version; the rest fill in across
-# Phase 8 (toolchains) and Phase 10 (benchmarks) as those roles land.
+# Empty sha256 is a placeholder; `make cache-sources` downloads each
+# tarball, computes the hash, and writes it back (see
+# roles/cache_sources/README.md). Versions/commits/tags were resolved for
+# real with `git ls-remote`/the GitHub releases API where a public
+# git repo or API exists to check against — not guessed. TBD entries are
+# for sources with neither (AOCC/AOCL are direct downloads from AMD's
+# developer portal) or that land in a later phase (HPL/HPL-MxP containers,
+# Phase 10).
 sw:
   slurm:
     version: "25.11.1"
@@ -20,13 +23,28 @@ sw:
   gcc:
     version: "13.4.0"
     git: "git://gcc.gnu.org/git/gcc.git"
-    commit: "releases/gcc-13.4.0"
+    # releases/gcc-13.4.0 is a tag, not a branch (releases/gcc-13 is the
+    # branch) — resolved with `git ls-remote --tags`, using the peeled
+    # (^{}) value: the commit the tag object points to, not the tag itself.
+    commit: "99677969d463d75a562f94460ea75e9f6a016b4f"
   openmpi:
     version: "5.0.8"
     url: "https://download.open-mpi.org/release/open-mpi/v5.0/openmpi-5.0.8.tar.bz2"
     sha256: ""
   apptainer:
-    version: "TBD"      # confirm current release at https://github.com/apptainer/apptainer/releases
+    version: "1.5.3"
+    url: "https://github.com/apptainer/apptainer/releases/download/v1.5.3/apptainer-1.5.3-1.x86_64.rpm"
+    sha256: ""
+  spack:
+    version: "1.2.2"
+    git: "https://github.com/spack/spack.git"
+    commit: "3e19345b6e12f5ff1b874f4059622fc6a1fd804a"   # tag v1.2.2
+  aocc:
+    version: "TBD"      # confirm current release at https://www.amd.com/en/developer/aocc.html (no public git/API to verify against)
+    url: "TBD"
+    sha256: ""
+  aocl:
+    version: "TBD"      # confirm current release at https://www.amd.com/en/developer/aocl.html
     url: "TBD"
     sha256: ""
 

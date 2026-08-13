@@ -1,0 +1,21 @@
+---
+# Runs on one node (playbooks/software.yml targets `head`) but writes the
+# checksum back to the control machine's own copy of versions.yml —
+# delegate_to: localhost on the write-back task is deliberate, not a
+# mistake. Skips anything that already has a checksum recorded, so a
+# second run is a no-op (see docs/07-applications.md's cache-sources
+# round-trip check).
+#
+# git-ref-shaped entries (gcc) are NOT handled here — tag/branch naming
+# isn't standardized enough across projects to resolve generically (gcc's
+# own "releases/gcc-13.4.0" is a tag, not the "releases/gcc-13" branch you'd
+# guess from the version number). Resolve those by hand with
+# `git ls-remote --tags <repo> '*<version>*'` and record the peeled (^{})
+# commit, the way group_vars/all/versions.yml's gcc entry already is.
+- name: Cache each tarball-shaped component and record its checksum
+  ansible.builtin.include_tasks: cache_one_tarball.yml
+  loop: "{{ sw | dict2items | selectattr('value.url', 'defined') | rejectattr('value.url', 'equalto', 'TBD') | list }}"
+  loop_control:
+    label: "{{ item.key }}"
+    loop_var: item
+  when: item.value.sha256 | length == 0

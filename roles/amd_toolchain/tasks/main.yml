@@ -1,0 +1,23 @@
+---
+# AOCC/AOCL are direct downloads from AMD's developer portal — no public
+# git repo or release API to resolve a real version against the way
+# gcc/spack/apptainer were (see group_vars/all/versions.yml). Both stay
+# TBD until someone fills in the real URL by hand; each half no-ops on its
+# own until then, rather than failing the whole role.
+- name: AOCC
+  ansible.builtin.include_tasks: aocc.yml
+  when: sw.aocc.url != 'TBD'
+
+- name: AOCL
+  ansible.builtin.include_tasks: aocl.yml
+  when: sw.aocl.url != 'TBD'
+
+- name: Report what's still unconfigured
+  ansible.builtin.debug:
+    msg: >-
+      {{ 'AOCC' if sw.aocc.url == 'TBD' else '' }}
+      {{ 'AOCL' if sw.aocl.url == 'TBD' else '' }}
+      still TBD in group_vars/all/versions.yml — fill in the real URL from
+      https://www.amd.com/en/developer/aocc.html /
+      https://www.amd.com/en/developer/aocl.html and re-run.
+  when: sw.aocc.url == 'TBD' or sw.aocl.url == 'TBD'

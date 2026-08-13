@@ -1,0 +1,47 @@
+---
+- name: Check whether OpenMPI is already built at the pinned version
+  ansible.builtin.stat:
+    path: "{{ gcc_openmpi_openmpi_prefix }}/bin/mpirun"
+  register: gcc_openmpi_openmpi_stat
+
+- name: Download, build, and install OpenMPI
+  when: not gcc_openmpi_openmpi_stat.stat.exists
+  become: true
+  block:
+    - name: Download the OpenMPI source tarball
+      ansible.builtin.get_url:
+        url: "{{ sw.openmpi.url }}"
+        dest: "/tmp/openmpi-{{ sw.openmpi.version }}.tar.bz2"
+        checksum: "{{ ('sha256:' + sw.openmpi.sha256) if (sw.openmpi.sha256 | length > 0) else omit }}"
+        mode: "0644"
+
+    - name: Extract OpenMPI
+      ansible.builtin.unarchive:
+        src: "/tmp/openmpi-{{ sw.openmpi.version }}.tar.bz2"
+        dest: /tmp
+        remote_src: true
+        creates: "/tmp/openmpi-{{ sw.openmpi.version }}/configure"
+
+    - name: Configure OpenMPI against the freshly built GCC and slurm_build's pmix
+      ansible.builtin.command: >-
+        ./configure --prefix={{ gcc_openmpi_openmpi_prefix }}
+        --with-slurm
+        --with-pmix={{ pmix_prefix }}
+        CC={{ gcc_openmpi_gcc_prefix }}/bin/gcc
+        CXX={{ gcc_openmpi_gcc_prefix }}/bin/g++
+        FC={{ gcc_openmpi_gcc_prefix }}/bin/gfortran
+      args:
+        chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+        creates: "/tmp/openmpi-{{ sw.openmpi.version }}/Makefile"
+
+    - name: Build OpenMPI
+      ansible.builtin.command: "make -j{{ ansible_processor_vcpus | default(4) }}"
+      args:
+        chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+      changed_when: true
+
+    - name: Install OpenMPI
+      ansible.builtin.command: make install
+      args:
+        chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+      changed_when: true

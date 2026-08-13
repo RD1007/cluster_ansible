@@ -1,0 +1,28 @@
+---
+- name: Skip on nodes with no GPU
+  ansible.builtin.meta: end_host
+  when: not (has_gpu | default(false))
+
+- name: Add the NVIDIA HPC SDK repo
+  ansible.builtin.get_url:
+    url: "{{ nvidia_hpc_sdk_repo_url }}"
+    dest: /etc/yum.repos.d/nvhpc.repo
+    mode: "0644"
+  become: true
+
+- name: Install the NVIDIA HPC SDK (includes HPC-X)
+  ansible.builtin.dnf:
+    name: "{{ nvidia_hpc_sdk_package }}"
+    state: present
+  become: true
+
+- name: Add the HPC SDK's own modulefiles to Lmod's search path
+  # The SDK ships its own Lmod-compatible modulefiles — no need to
+  # hand-write one the way gcc_openmpi's build does.
+  ansible.builtin.copy:
+    dest: /etc/profile.d/z01-scc26-nvhpc-modulepath.sh
+    content: |
+      # Managed by Ansible (roles/nvidia_hpc_sdk) — do not edit by hand.
+      module use {{ nvidia_hpc_sdk_modulefiles_dir }}
+    mode: "0644"
+  become: true

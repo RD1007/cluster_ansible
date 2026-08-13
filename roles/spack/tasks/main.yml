@@ -1,0 +1,33 @@
+---
+# Built once, on the head node, into the NFS-shared /apps — same reasoning
+# as gcc_openmpi and slurm_build.
+- name: Only set up Spack on the head node
+  ansible.builtin.meta: end_host
+  when: inventory_hostname not in groups['head']
+
+- name: Clone Spack at the pinned tag
+  ansible.builtin.git:
+    repo: "{{ sw.spack.git }}"
+    dest: "{{ spack_prefix }}"
+    version: "{{ sw.spack.commit }}"
+  become: true
+
+- name: Point the shell environment at Spack's setup script
+  ansible.builtin.copy:
+    dest: /etc/profile.d/z02-scc26-spack.sh
+    content: |
+      # Managed by Ansible (roles/spack) — do not edit by hand.
+      source {{ spack_prefix }}/share/spack/setup-env.sh
+    mode: "0644"
+  become: true
+
+- name: Install the pre-staged long-tail dependency set
+  # Genuinely slow — each of these is a from-source build, and several
+  # depend on each other (netcdf-fortran needs netcdf-c, etc.). Spack
+  # resolves that graph; nothing here needs to sequence it by hand.
+  ansible.builtin.command: "{{ spack_prefix }}/bin/spack install {{ item }}"
+  loop: "{{ spack_packages }}"
+  loop_control:
+    label: "{{ item }}"
+  become: true
+  changed_when: true

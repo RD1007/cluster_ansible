@@ -1,0 +1,3 @@
+---
+gcc_openmpi_gcc_prefix: "/apps/gcc-{{ sw.gcc.version }}"
+gcc_openmpi_openmpi_prefix: "/apps/openmpi/{{ sw.openmpi.version }}"

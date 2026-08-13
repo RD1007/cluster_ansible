@@ -1,0 +1,11 @@
+# Scaffolded by `make newapp NAME={{ newapp_name }}` — edit freely, this is
+# a starting point, not a managed file.
+Bootstrap: docker
+From: rockylinux:9
+
+%post
+    dnf install -y gcc gcc-c++ gcc-gfortran make
+    # TODO: build {{ newapp_name }} here
+
+%runscript
+    exec /apps/{{ newapp_name }}/{{ newapp_module_version }}/bin/{{ newapp_name }} "$@"

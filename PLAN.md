@@ -17,7 +17,7 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | 5 | `nvidia_driver` + `nvidia_cuda` + `power_management` | **Done** |
 | 6 | `cxl_memory` | **Done** |
 | 7 | Slurm (`munge`, `slurm_build`, `slurm_dbd`, `slurm_controller`, `slurm_compute`) | **Done** |
-| 8 | Software environment (`lmod`, `apptainer`, `nvidia_hpc_sdk`, `amd_toolchain`, `spack`) | Not started |
+| 8 | Software environment (`lmod`, `apptainer`, `nvidia_hpc_sdk`, `amd_toolchain`, `spack`) | **Done** |
 | 9 | Monitoring (Datadog GPU, PDU SNMP, monitors, dashboards) | Not started |
 | 10 | Apps, manifest, runbook, docs | Not started |
 
@@ -54,6 +54,20 @@ Known deviations from the original spec, recorded as they happen:
   not sub-expressions inside its own arguments). `.get(key, fallback)` on
   the `ansible_facts` dict sidesteps both problems. See
   `roles/slurm_controller/templates/slurm.conf.j2`.
+- **Three roles beyond the five Phase 8 names by name: `gcc_openmpi`,
+  `cache_sources`, `newapp`.** `versions.yml` already pinned exact
+  `gcc`/`openmpi` versions in Phase 1 and nothing installed them —
+  `gcc_openmpi` builds both from source, the same process
+  `build-a-cluster/README.md` describes by hand. `cache_sources` and
+  `newapp` are the implementations behind `make cache-sources` and
+  `make newapp`, which PLAN.md's Phase 8 verify line names directly but
+  doesn't assign to a specific role.
+- **Resolved real versions for `apptainer` and added `spack` to
+  `versions.yml`, both verified against a live source (GitHub releases
+  API / `git ls-remote --tags`), not guessed** — `apptainer` was `TBD`
+  before Phase 8; `spack` didn't have an entry at all. `aocc`/`aocl` stay
+  `TBD` — no public git repo or release API to check against, only AMD's
+  own developer portal.
 
 ## Context
 

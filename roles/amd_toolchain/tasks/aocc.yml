@@ -1,0 +1,29 @@
+---
+- name: Check whether AOCC is already installed at the pinned version
+  ansible.builtin.stat:
+    path: "{{ amd_toolchain_aocc_prefix }}/bin/clang"
+  register: amd_toolchain_aocc_stat
+
+- name: Download and extract AOCC
+  when: not amd_toolchain_aocc_stat.stat.exists
+  become: true
+  block:
+    - name: Download the AOCC tarball
+      ansible.builtin.get_url:
+        url: "{{ sw.aocc.url }}"
+        dest: "/tmp/aocc-{{ sw.aocc.version }}.tar"
+        checksum: "{{ ('sha256:' + sw.aocc.sha256) if (sw.aocc.sha256 | length > 0) else omit }}"
+        mode: "0644"
+
+    - name: Create the install prefix
+      ansible.builtin.file:
+        path: "{{ amd_toolchain_aocc_prefix }}"
+        state: directory
+        mode: "0755"
+
+    - name: Extract AOCC
+      ansible.builtin.unarchive:
+        src: "/tmp/aocc-{{ sw.aocc.version }}.tar"
+        dest: "{{ amd_toolchain_aocc_prefix }}"
+        remote_src: true
+        extra_opts: ["--strip-components=1"]

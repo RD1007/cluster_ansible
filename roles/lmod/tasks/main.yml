@@ -1,0 +1,39 @@
+---
+- name: Install Lmod
+  ansible.builtin.dnf:
+    name: Lmod
+    state: present
+  become: true
+
+- name: Create the shared custom modulefiles directories
+  ansible.builtin.file:
+    path: "{{ lmod_modulefiles_dir }}/{{ item }}"
+    state: directory
+    mode: "0755"
+  loop:
+    - gcc
+    - openmpi
+  become: true
+
+- name: Point Lmod at the shared custom modulefiles directory
+  ansible.builtin.copy:
+    dest: /etc/profile.d/z00-scc26-modulepath.sh
+    content: |
+      # Managed by Ansible (roles/lmod) — do not edit by hand.
+      module use {{ lmod_modulefiles_dir }}
+    mode: "0644"
+  become: true
+
+- name: Deploy the GCC modulefile
+  ansible.builtin.template:
+    src: gcc.lua.j2
+    dest: "{{ lmod_modulefiles_dir }}/gcc/{{ sw.gcc.version }}.lua"
+    mode: "0644"
+  become: true
+
+- name: Deploy the OpenMPI modulefile
+  ansible.builtin.template:
+    src: openmpi.lua.j2
+    dest: "{{ lmod_modulefiles_dir }}/openmpi/{{ sw.openmpi.version }}.lua"
+    mode: "0644"
+  become: true

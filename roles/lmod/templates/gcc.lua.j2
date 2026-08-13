@@ -1,0 +1,7 @@
+-- Managed by Ansible (roles/lmod) — do not edit by hand.
+help([[GCC {{ sw.gcc.version }}, built from source at the pinned commit — see group_vars/all/versions.yml.]])
+whatis("Description: GCC {{ sw.gcc.version }}")
+
+local prefix = "/apps/gcc-{{ sw.gcc.version }}"
+prepend_path("PATH", pathJoin(prefix, "bin"))
+prepend_path("LD_LIBRARY_PATH", pathJoin(prefix, "lib64"))

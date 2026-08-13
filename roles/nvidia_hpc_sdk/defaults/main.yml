@@ -1,0 +1,4 @@
+---
+nvidia_hpc_sdk_repo_url: https://developer.download.nvidia.com/hpc-sdk/rhel/nvhpc.repo
+nvidia_hpc_sdk_package: nvhpc
+nvidia_hpc_sdk_modulefiles_dir: /opt/nvidia/hpc_sdk/modulefiles

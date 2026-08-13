@@ -1,0 +1,29 @@
+---
+- name: Check whether AOCL is already installed at the pinned version
+  ansible.builtin.stat:
+    path: "{{ amd_toolchain_aocl_prefix }}/lib"
+  register: amd_toolchain_aocl_stat
+
+- name: Download and extract AOCL
+  when: not amd_toolchain_aocl_stat.stat.exists
+  become: true
+  block:
+    - name: Download the AOCL tarball
+      ansible.builtin.get_url:
+        url: "{{ sw.aocl.url }}"
+        dest: "/tmp/aocl-{{ sw.aocl.version }}.tar"
+        checksum: "{{ ('sha256:' + sw.aocl.sha256) if (sw.aocl.sha256 | length > 0) else omit }}"
+        mode: "0644"
+
+    - name: Create the install prefix
+      ansible.builtin.file:
+        path: "{{ amd_toolchain_aocl_prefix }}"
+        state: directory
+        mode: "0755"
+
+    - name: Extract AOCL
+      ansible.builtin.unarchive:
+        src: "/tmp/aocl-{{ sw.aocl.version }}.tar"
+        dest: "{{ amd_toolchain_aocl_prefix }}"
+        remote_src: true
+        extra_opts: ["--strip-components=1"]

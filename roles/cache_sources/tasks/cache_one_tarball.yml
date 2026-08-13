@@ -1,0 +1,22 @@
+---
+- name: "Download {{ item.key }}"
+  ansible.builtin.get_url:
+    url: "{{ item.value.url }}"
+    dest: "/apps/cache/{{ item.value.url | basename }}"
+    mode: "0644"
+  become: true
+  register: cache_sources_download
+
+- name: "Compute the sha256 of {{ item.key }}"
+  ansible.builtin.stat:
+    path: "{{ cache_sources_download.dest }}"
+    checksum_algorithm: sha256
+  become: true
+  register: cache_sources_stat
+
+- name: "Write the checksum back into versions.yml for {{ item.key }}"
+  ansible.builtin.replace:
+    path: "{{ inventory_dir }}/group_vars/all/versions.yml"
+    regexp: "(\n  {{ item.key }}:\n(?:.*\n)*?    sha256: )\"\""
+    replace: '\1"{{ cache_sources_stat.stat.checksum }}"'
+  delegate_to: localhost

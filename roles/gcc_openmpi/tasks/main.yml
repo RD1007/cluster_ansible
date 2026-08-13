@@ -1,0 +1,13 @@
+---
+# Built once, on the head node, into /apps — every other node picks it up
+# from the shared NFS mount (storage_nfs, Phase 3) with no separate
+# distribution step, same as slurm_build's RPMs.
+- name: Only build on the head node
+  ansible.builtin.meta: end_host
+  when: inventory_hostname not in groups['head']
+
+- name: Build GCC (RHEL9's stock GCC 11 bootstraps it)
+  ansible.builtin.include_tasks: gcc.yml
+
+- name: Build OpenMPI against that GCC and the pmix slurm_build already installed
+  ansible.builtin.include_tasks: openmpi.yml

@@ -21,3 +21,6 @@
 
 - name: Slurm phase
   ansible.builtin.import_playbook: slurm.yml
+
+- name: Software phase
+  ansible.builtin.import_playbook: software.yml

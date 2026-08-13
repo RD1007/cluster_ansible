@@ -1,0 +1,14 @@
+#!/bin/bash
+# Scaffolded by `make newapp NAME={{ newapp_name }}` — edit freely, this is
+# a starting point, not a managed file.
+#SBATCH -J {{ newapp_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -N 1
+#SBATCH -t 15
+#SBATCH -o Report-%j.out
+#SBATCH -e Report-%j.err
+
+module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
+module load {{ newapp_name }}/{{ newapp_module_version }}
+
+srun {{ newapp_name }}

@@ -1,0 +1,9 @@
+-- Managed by Ansible (roles/lmod) — do not edit by hand.
+help([[OpenMPI {{ sw.openmpi.version }}, built against gcc/{{ sw.gcc.version }} and pmix — see group_vars/all/versions.yml.]])
+whatis("Description: OpenMPI {{ sw.openmpi.version }}")
+
+depends_on("gcc/{{ sw.gcc.version }}")
+
+local prefix = "/apps/openmpi/{{ sw.openmpi.version }}"
+prepend_path("PATH", pathJoin(prefix, "bin"))
+prepend_path("LD_LIBRARY_PATH", pathJoin(prefix, "lib"))

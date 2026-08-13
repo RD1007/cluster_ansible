@@ -1,0 +1,8 @@
+-- Scaffolded by `make newapp NAME={{ newapp_name }}` — edit freely, this
+-- is a starting point, not a managed file.
+help([[{{ newapp_name }} — TODO: describe it.]])
+whatis("Description: {{ newapp_name }}")
+
+local prefix = "/apps/{{ newapp_name }}/{{ newapp_module_version }}"
+prepend_path("PATH", pathJoin(prefix, "bin"))
+prepend_path("LD_LIBRARY_PATH", pathJoin(prefix, "lib"))
