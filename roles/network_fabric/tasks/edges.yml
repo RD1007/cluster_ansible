@@ -1,0 +1,16 @@
+---
+- name: Configure the NetworkManager connection for each edge, with the route to that peer's loopback
+  community.general.nmcli:
+    type: ethernet
+    conn_name: "fabric-{{ item.my_if }}"
+    ifname: "{{ item.my_if }}"
+    ip4: "{{ item.my_ip }}/{{ item.prefix }}"
+    mtu: "{{ fabric_mtu }}"
+    method4: manual
+    routes4:
+      - "{{ fabric_nodes[item.peer].loopback }}/32 {{ item.peer_ip }}"
+    state: present
+  loop: "{{ network_fabric_my_edges }}"
+  loop_control:
+    label: "{{ item.my_if }} -> {{ item.peer }}"
+  become: true

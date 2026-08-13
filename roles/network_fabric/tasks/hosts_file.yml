@@ -1,0 +1,16 @@
+---
+# A "-fabric" alias, not the plain hostname — the plain hostname keeps
+# resolving however it already does (DNS, /etc/hosts from elsewhere) for
+# SSH/management traffic. Only something that opts into "{{ x }}-fabric"
+# (an MPI hostfile, NCCL_SOCKET_IFNAME lookups) gets routed over the triangle.
+- name: Map every fabric node's hostname to a stable -fabric alias for its loopback
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    regexp: "\\s{{ item.key }}-fabric$"
+    line: "{{ item.value.loopback }} {{ item.key }}-fabric"
+    create: true
+    mode: "0644"
+  loop: "{{ fabric_nodes | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  become: true

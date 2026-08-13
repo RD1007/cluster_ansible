@@ -1,0 +1,9 @@
+---
+- name: Write MPI/NCCL environment for the fabric
+  ansible.builtin.template:
+    src: scc26-fabric.sh.j2
+    dest: "{{ network_fabric_env_profile }}"
+    owner: root
+    group: root
+    mode: "0644"
+  become: true

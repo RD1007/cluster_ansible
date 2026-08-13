@@ -1,0 +1,21 @@
+---
+# Ansible's Jinja doesn't support Python-style list comprehensions (tried,
+# confirmed empirically) — this is the standard accumulate-via-set_fact
+# idiom instead. Confirmed this produces a real list, not a stringified
+# one: `| default([]) + [...]` inside a single `{{ }}` expression keeps
+# Ansible's native-type templating rather than falling back to text
+# concatenation.
+- name: Compute this node's own fabric edges
+  ansible.builtin.set_fact:
+    network_fabric_my_edges: >-
+      {{ network_fabric_my_edges | default([]) +
+         [{'my_if': my_if, 'my_ip': my_ip, 'peer': peer, 'peer_ip': peer_ip, 'prefix': item.prefix}] }}
+  vars:
+    my_if: "{{ item.a_if if item.a == inventory_hostname else item.b_if }}"
+    my_ip: "{{ item.a_ip if item.a == inventory_hostname else item.b_ip }}"
+    peer: "{{ item.b if item.a == inventory_hostname else item.a }}"
+    peer_ip: "{{ item.b_ip if item.a == inventory_hostname else item.a_ip }}"
+  loop: "{{ fabric_edges }}"
+  loop_control:
+    label: "{{ item.a }}<->{{ item.b }}"
+  when: item.a == inventory_hostname or item.b == inventory_hostname

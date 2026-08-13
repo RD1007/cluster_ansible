@@ -1,0 +1,20 @@
+---
+- name: Compute the 8-priority PFC bitmap
+  ansible.builtin.set_fact:
+    network_fabric_pfc_bitmap: >-
+      {% for i in range(8) %}{{ '1' if i == fabric_roce_pfc_priority else '0' }}{% if not loop.last %},{% endif %}{% endfor %}
+
+- name: Apply PFC priority via mlnx_qos
+  ansible.builtin.command:
+    cmd: "mlnx_qos -i {{ item.my_if }} --trust pcp --pfc {{ network_fabric_pfc_bitmap }}"
+  loop: "{{ network_fabric_my_edges }}"
+  loop_control:
+    label: "{{ item.my_if }}"
+  become: true
+  changed_when: true
+
+# ECN/DCQCN congestion marking on a switchless link is adapter-side (no
+# switch to mark packets) and set through mlxconfig firmware parameters
+# (e.g. CNP_802P_PRIO, ROCE_CC_PRIO_MASK), not mlnx_qos — needs the
+# physical ConnectX-7s to get right. Not implemented here; see
+# docs/03-network-triangle.md.

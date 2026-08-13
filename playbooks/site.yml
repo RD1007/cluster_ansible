@@ -9,3 +9,6 @@
 
 - name: Security phase
   ansible.builtin.import_playbook: security.yml
+
+- name: Network phase
+  ansible.builtin.import_playbook: network.yml

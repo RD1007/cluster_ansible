@@ -1,0 +1,23 @@
+---
+- name: Configure the fabric triangle
+  hosts: all
+  become: true
+  roles:
+    - network_fabric
+
+# Separate play, tagged so `--tags net-check` runs only this — a read-only
+# verification pass, not a re-application of the role.
+- name: Net-check — verify every peer loopback is reachable at full MTU
+  hosts: all
+  gather_facts: false
+  tags: [net-check]
+  tasks:
+    - name: Skip when there is no fabric
+      ansible.builtin.meta: end_host
+      when: fabric_mode == 'none'
+
+    - name: Ping every peer's loopback with a full jumbo, unfragmented payload
+      ansible.builtin.command:
+        cmd: "ping -M do -s {{ fabric_mtu - 28 }} -c 2 {{ fabric_nodes[item].loopback }}"
+      loop: "{{ fabric_nodes.keys() | reject('equalto', inventory_hostname) | list }}"
+      changed_when: false

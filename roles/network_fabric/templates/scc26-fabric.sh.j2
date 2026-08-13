@@ -1,0 +1,8 @@
+# Managed by Ansible (roles/network_fabric) — do not edit by hand.
+# Superseded by a proper modulefile once roles/lmod lands (Phase 8); this
+# profile.d script is what's available until then.
+export NCCL_SOCKET_IFNAME={{ network_fabric_my_edges | map(attribute='my_if') | join(',') }}
+export NCCL_IB_HCA={{ network_fabric_my_edges | map(attribute='my_if') | join(',') }}
+export NCCL_IB_GID_INDEX=3
+export UCX_NET_DEVICES={{ network_fabric_my_edges | map(attribute='my_if') | join(',') }}
+export OMPI_MCA_pml=ucx

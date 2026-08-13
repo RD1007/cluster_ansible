@@ -1,0 +1,26 @@
+---
+- name: Skip entirely when there is no fabric to configure
+  ansible.builtin.meta: end_host
+  when: fabric_mode == 'none'
+
+- name: RDMA/RoCE userspace tools
+  ansible.builtin.include_tasks: packages.yml
+
+- name: Compute this node's own fabric edges
+  ansible.builtin.include_tasks: my_edges.yml
+
+- name: Stable per-node loopback identity
+  ansible.builtin.include_tasks: loopback.yml
+
+- name: Physical edge interfaces, with the route to each peer's loopback
+  ansible.builtin.include_tasks: edges.yml
+
+- name: /etc/hosts entries for every fabric node
+  ansible.builtin.include_tasks: hosts_file.yml
+
+- name: RoCE-specific PFC tuning
+  ansible.builtin.include_tasks: roce.yml
+  when: fabric_mode == 'ethernet_roce'
+
+- name: MPI/NCCL environment
+  ansible.builtin.include_tasks: mpi_env.yml

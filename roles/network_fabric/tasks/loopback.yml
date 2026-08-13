@@ -1,0 +1,10 @@
+---
+- name: Create the stable per-node loopback dummy interface
+  community.general.nmcli:
+    type: dummy
+    conn_name: "{{ network_fabric_loopback_if }}"
+    ifname: "{{ network_fabric_loopback_if }}"
+    ip4: "{{ fabric_nodes[inventory_hostname].loopback }}/32"
+    method4: manual
+    state: present
+  become: true
