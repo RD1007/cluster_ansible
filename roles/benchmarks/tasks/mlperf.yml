@@ -1,0 +1,24 @@
+---
+- name: Create the MLPerf Training benchmark directory
+  ansible.builtin.file:
+    path: "{{ benchmarks_dir }}/mlperf_training"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Pull the MLPerf Training container
+  ansible.builtin.command: >-
+    apptainer pull {{ benchmarks_dir }}/mlperf_training/mlperf_training.sif
+    docker://{{ containers.mlperf_training.ref }}
+  args:
+    creates: "{{ benchmarks_dir }}/mlperf_training/mlperf_training.sif"
+  become: true
+  when: containers.mlperf_training.ref != 'TBD'
+
+- name: Report that the container ref is still TBD
+  ansible.builtin.debug:
+    msg: >-
+      containers.mlperf_training.ref is still TBD in
+      group_vars/all/versions.yml — NGC needs an authenticated account to
+      resolve. Nothing pulled.
+  when: containers.mlperf_training.ref == 'TBD'

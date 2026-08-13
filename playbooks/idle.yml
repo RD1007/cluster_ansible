@@ -1,0 +1,22 @@
+---
+# Sleep states are legal under the competition rules; power-off and
+# hibernation are not (PLAN.md). Drains Slurm first so no new job lands
+# mid-suspend, then suspends async/fire-and-forget — a real suspend cuts
+# the SSH session before the command could ever report "completed".
+#
+# Known limit: whether S3 suspend-to-RAM actually works is unconfirmed on
+# server-class hardware — a lot of datacenter BIOS configs only support
+# S5 (off), which the rules forbid. No hardware to test against yet.
+- name: Park the cluster in a low-power state between runs
+  hosts: compute
+  become: true
+  tasks:
+    - name: Drain this node in Slurm first
+      ansible.builtin.command: "scontrol update nodename={{ inventory_hostname }} state=drain reason=idle"
+      delegate_to: "{{ groups['head'][0] }}"
+      changed_when: true
+
+    - name: Suspend (async, fire-and-forget)
+      ansible.builtin.shell: "sleep 2 && systemctl suspend"
+      async: 5
+      poll: 0

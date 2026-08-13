@@ -1,0 +1,11 @@
+#!/bin/bash
+# Scaffolded by roles/benchmarks — edit freely, this is a starting point.
+#SBATCH -J hpl-mxp-{{ cluster_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -N 1 --gres=gpu:{{ gpus_per_node | default(0) }}
+#SBATCH -t 1:00:00
+#SBATCH -o hpl-mxp-%j.out
+#SBATCH -e hpl-mxp-%j.err
+
+cd $SLURM_SUBMIT_DIR
+apptainer run --nv "{{ benchmarks_dir }}/hpl_mxp/hpl_mxp.sif"

@@ -8,9 +8,12 @@
 # roles/cache_sources/README.md). Versions/commits/tags were resolved for
 # real with `git ls-remote`/the GitHub releases API where a public
 # git repo or API exists to check against — not guessed. TBD entries are
-# for sources with neither (AOCC/AOCL are direct downloads from AMD's
-# developer portal) or that land in a later phase (HPL/HPL-MxP containers,
-# Phase 10).
+# for sources with neither: AOCC/AOCL are direct downloads from AMD's
+# developer portal, and the NGC container refs (HPL/HPL-MxP/dcgm-exporter)
+# hit a real access wall, not just an unchecked assumption — nvcr.io
+# requires an authenticated NGC API key even to list tags for a public
+# image; both the plain registry v2 API and an anonymous pull token were
+# tried and both came back 401.
 sw:
   slurm:
     version: "25.11.1"
@@ -47,6 +50,14 @@ sw:
     version: "TBD"      # confirm current release at https://www.amd.com/en/developer/aocl.html
     url: "TBD"
     sha256: ""
+  wrf:
+    version: "4.8.0"
+    git: "https://github.com/wrf-model/WRF.git"
+    commit: "79a39e4f2c8eacb12cbe4f1c9c5546ea25ecbd32"   # tag v4.8.0
+  mfc:
+    version: "5.6.1"
+    git: "https://github.com/MFlowCode/MFC.git"
+    commit: "ab93016d05a04ca882c05952f80ac0aa12a7cd0f"   # tag v5.6.1
 
 containers:
   hpl:
@@ -54,6 +65,9 @@ containers:
     digest: ""
   hpl_mxp:
     ref: "TBD"
+    digest: ""
+  mlperf_training:
+    ref: "TBD"           # nvcr.io/nvidia/mlperf-training:<tag> — confirm current tag on NGC
     digest: ""
   dcgm_exporter:
     ref: "TBD"           # nvcr.io/nvidia/k8s/dcgm-exporter:<tag> — confirm current tag on NGC; opt-in/legacy path (datadog_gpu_backend: dcgm|both)

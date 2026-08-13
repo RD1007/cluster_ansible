@@ -1,0 +1,26 @@
+---
+# Scaffolding, not built/run/tuned here (PLAN.md's stated limits). Every
+# host that runs this needs /apps/benchmarks; one node is enough since
+# /apps is NFS-shared (storage_nfs, Phase 3) — playbooks/apps.yml runs
+# this on head only, same as newapp/cache_sources.
+- name: Create the shared benchmarks directory
+  ansible.builtin.file:
+    path: "{{ benchmarks_dir }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: HPL (container, vendor channel)
+  ansible.builtin.include_tasks: hpl.yml
+
+- name: HPL-MxP (container, vendor channel)
+  ansible.builtin.include_tasks: hpl_mxp.yml
+
+- name: MLPerf Training (container, vendor channel)
+  ansible.builtin.include_tasks: mlperf.yml
+
+- name: WRF (source, pinned commit)
+  ansible.builtin.include_tasks: wrf.yml
+
+- name: MFC (source, pinned commit — Spencer Bryngelson at Georgia Tech supports this one)
+  ansible.builtin.include_tasks: mfc.yml

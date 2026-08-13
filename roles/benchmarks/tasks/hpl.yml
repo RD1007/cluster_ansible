@@ -1,0 +1,36 @@
+---
+- name: Create the HPL benchmark directory
+  ansible.builtin.file:
+    path: "{{ benchmarks_dir }}/hpl"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Pull the HPL container
+  ansible.builtin.command: "apptainer pull {{ benchmarks_dir }}/hpl/hpl.sif docker://{{ containers.hpl.ref }}"
+  args:
+    creates: "{{ benchmarks_dir }}/hpl/hpl.sif"
+  become: true
+  when: containers.hpl.ref != 'TBD'
+
+- name: Report that the container ref is still TBD
+  ansible.builtin.debug:
+    msg: >-
+      containers.hpl.ref is still TBD in group_vars/all/versions.yml —
+      NGC needs an authenticated account to resolve (see that file's
+      header comment). Nothing pulled.
+  when: containers.hpl.ref == 'TBD'
+
+- name: Reuse the existing HPL.dat sweep generator rather than reinventing it
+  ansible.builtin.copy:
+    src: generate_hpl_dat_files.py
+    dest: "{{ benchmarks_dir }}/hpl/generate_hpl_dat_files.py"
+    mode: "0755"
+  become: true
+
+- name: Deploy the HPL sbatch template
+  ansible.builtin.template:
+    src: hpl.sbatch.j2
+    dest: "{{ benchmarks_dir }}/hpl/hpl.sbatch"
+    mode: "0644"
+  become: true

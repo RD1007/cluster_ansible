@@ -1,0 +1,28 @@
+---
+- name: Create the HPL-MxP benchmark directory
+  ansible.builtin.file:
+    path: "{{ benchmarks_dir }}/hpl_mxp"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Pull the HPL-MxP container
+  ansible.builtin.command: "apptainer pull {{ benchmarks_dir }}/hpl_mxp/hpl_mxp.sif docker://{{ containers.hpl_mxp.ref }}"
+  args:
+    creates: "{{ benchmarks_dir }}/hpl_mxp/hpl_mxp.sif"
+  become: true
+  when: containers.hpl_mxp.ref != 'TBD'
+
+- name: Report that the container ref is still TBD
+  ansible.builtin.debug:
+    msg: >-
+      containers.hpl_mxp.ref is still TBD in group_vars/all/versions.yml —
+      NGC needs an authenticated account to resolve. Nothing pulled.
+  when: containers.hpl_mxp.ref == 'TBD'
+
+- name: Deploy the HPL-MxP sbatch template
+  ansible.builtin.template:
+    src: hpl_mxp.sbatch.j2
+    dest: "{{ benchmarks_dir }}/hpl_mxp/hpl_mxp.sbatch"
+    mode: "0644"
+  become: true

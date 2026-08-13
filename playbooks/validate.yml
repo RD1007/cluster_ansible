@@ -1,0 +1,84 @@
+---
+# `make validate` (no tags) runs everything below — `make show-users` /
+# `make security-report` just isolate one part of the same suite via
+# --tags. Fails on any pending reboot; that's the one thing this refuses
+# to pass on, per the Makefile's own description of this target.
+- name: Acceptance suite
+  hosts: all
+  become: true
+  tasks:
+    - name: Check for a pending reboot
+      ansible.builtin.stat:
+        path: "{{ reboot_required_marker }}"
+      register: validate_reboot_marker
+
+    - name: Fail if a reboot is pending
+      ansible.builtin.assert:
+        that:
+          - not validate_reboot_marker.stat.exists
+        fail_msg: "{{ inventory_hostname }} has a reboot pending — see {{ reboot_required_marker }}."
+
+    - name: Check the installed GPU count
+      ansible.builtin.command: nvidia-smi -L
+      register: validate_gpu_list
+      changed_when: false
+      when: has_gpu | default(false)
+
+    - name: Assert the expected GPU count is present
+      ansible.builtin.assert:
+        that:
+          - (validate_gpu_list.stdout_lines | default([]) | length) == gpus_per_node
+        fail_msg: >-
+          {{ inventory_hostname }} reports {{ validate_gpu_list.stdout_lines | default([]) | length }}
+          GPUs, expected {{ gpus_per_node }} — a card may have dropped off the bus.
+      when: has_gpu | default(false)
+
+    - name: Verify munge round-trips
+      ansible.builtin.shell:
+        cmd: set -o pipefail && munge -n | unmunge
+      changed_when: false
+
+    - name: List cluster admin accounts
+      ansible.builtin.command: "getent group {{ security_admin_group | default('wheel') }}"
+      register: validate_admins
+      changed_when: false
+      tags: [show-users]
+
+    - name: Print admin group membership
+      ansible.builtin.debug:
+        msg: >-
+          {{ inventory_hostname }}: {{ validate_admins.stdout }}
+          (ldap_managed={{ users_ssh_ldap_managed }})
+      tags: [show-users]
+
+    - name: Gather SELinux status
+      ansible.builtin.command: getenforce
+      register: validate_selinux
+      changed_when: false
+      tags: [security-report]
+
+    - name: Gather firewalld active zones
+      ansible.builtin.command: firewall-cmd --get-active-zones
+      register: validate_firewalld
+      changed_when: false
+      tags: [security-report]
+
+    - name: Print the security report
+      ansible.builtin.debug:
+        msg:
+          selinux: "{{ validate_selinux.stdout }}"
+          firewalld_active_zones: "{{ validate_firewalld.stdout_lines }}"
+      tags: [security-report]
+
+- name: Sinfo (head only — one Slurm controller for the whole cluster)
+  hosts: head
+  become: false
+  tasks:
+    - name: Run sinfo
+      ansible.builtin.command: sinfo
+      register: validate_sinfo
+      changed_when: false
+
+    - name: Print sinfo
+      ansible.builtin.debug:
+        var: validate_sinfo.stdout_lines

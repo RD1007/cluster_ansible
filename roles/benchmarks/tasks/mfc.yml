@@ -1,0 +1,27 @@
+---
+# Scaffolded, not built — MFC's own ./mfc.sh build wrapper handles the
+# actual CPU+GPU Fortran build; the right flags for this hardware
+# (--gpu, MPI backend) need the real toolchain in front of you to pick
+# correctly, so build.sh documents the command instead of guessing the
+# flags. Spencer Bryngelson at Georgia Tech supports MFC — home advantage
+# worth using here.
+- name: Clone MFC at the pinned commit
+  ansible.builtin.git:
+    repo: "{{ sw.mfc.git }}"
+    dest: "{{ benchmarks_dir }}/mfc/src"
+    version: "{{ sw.mfc.commit }}"
+  become: true
+
+- name: Deploy the MFC build script
+  ansible.builtin.template:
+    src: mfc-build.sh.j2
+    dest: "{{ benchmarks_dir }}/mfc/build.sh"
+    mode: "0755"
+  become: true
+
+- name: Deploy the MFC sbatch template
+  ansible.builtin.template:
+    src: mfc.sbatch.j2
+    dest: "{{ benchmarks_dir }}/mfc/mfc.sbatch"
+    mode: "0644"
+  become: true

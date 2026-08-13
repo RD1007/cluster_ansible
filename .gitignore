@@ -9,6 +9,11 @@
 __pycache__/
 *.pyc
 
+# Generated — `make manifest` regenerates this from live facts +
+# versions.yml; a committed copy would go stale the moment either changes
+# without someone remembering to re-run and re-commit it.
+/MANIFEST.md
+
 # Editor / OS
 *.swp
 .DS_Store

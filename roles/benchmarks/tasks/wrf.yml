@@ -1,0 +1,25 @@
+---
+# Scaffolded, not built — WRF's ./configure is an interactive menu
+# (compiler + nesting option), not something to script blind without a
+# real build to test against. build.sh documents the manual steps instead
+# of pretending to automate them.
+- name: Clone WRF at the pinned commit
+  ansible.builtin.git:
+    repo: "{{ sw.wrf.git }}"
+    dest: "{{ benchmarks_dir }}/wrf/src"
+    version: "{{ sw.wrf.commit }}"
+  become: true
+
+- name: Deploy the WRF build script
+  ansible.builtin.template:
+    src: wrf-build.sh.j2
+    dest: "{{ benchmarks_dir }}/wrf/build.sh"
+    mode: "0755"
+  become: true
+
+- name: Deploy the WRF sbatch template
+  ansible.builtin.template:
+    src: wrf.sbatch.j2
+    dest: "{{ benchmarks_dir }}/wrf/wrf.sbatch"
+    mode: "0644"
+  become: true

@@ -1,0 +1,12 @@
+#!/bin/bash
+# Scaffolded by roles/benchmarks — edit freely, this is a starting point.
+#SBATCH -J mfc-{{ cluster_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -N 1 --gres=gpu:{{ gpus_per_node | default(0) }}
+#SBATCH -t 2:00:00
+#SBATCH -o mfc-%j.out
+#SBATCH -e mfc-%j.err
+
+cd $SLURM_SUBMIT_DIR
+module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
+"{{ benchmarks_dir }}/mfc/src/mfc.sh" run <case-dir> -j {{ ansible_processor_vcpus | default(4) }}

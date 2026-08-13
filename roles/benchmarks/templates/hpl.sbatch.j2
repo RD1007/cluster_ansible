@@ -1,0 +1,18 @@
+#!/bin/bash
+# Scaffolded by roles/benchmarks — edit freely, this is a starting point.
+# Structure mirrors hpl/examples/phoenix/hpl_example_phoenix.sbatch from
+# the old runbook, adapted to this cluster's own account/module names.
+#SBATCH -J hpl-{{ cluster_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -N 1 --gres=gpu:{{ gpus_per_node | default(0) }}
+#SBATCH -t 1:00:00
+#SBATCH -o hpl-%j.out
+#SBATCH -e hpl-%j.err
+
+cd $SLURM_SUBMIT_DIR
+
+# Generate the HPL.dat sweep first if you haven't:
+#   python3 {{ benchmarks_dir }}/hpl/generate_hpl_dat_files.py
+cp HPL.dat "{{ benchmarks_dir }}/hpl/HPL.dat" 2>/dev/null || true
+
+apptainer run --nv "{{ benchmarks_dir }}/hpl/hpl.sif"

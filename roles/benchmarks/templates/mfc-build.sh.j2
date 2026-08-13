@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# Scaffolded by roles/benchmarks — edit freely, this is a starting point,
+# not a working build. MFC's own ./mfc.sh build wrapper does the real
+# work; the right --gpu/MPI-backend flags need the real toolchain in front
+# of you to pick correctly.
+set -euo pipefail
+cd "$(dirname "$0")/src"
+
+module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
+./mfc.sh build   # add --gpu once nvidia_hpc_sdk's nvfortran is confirmed working

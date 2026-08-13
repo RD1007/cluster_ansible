@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Scaffolded by roles/benchmarks — edit freely, this is a starting point,
+# not a working build. WRF's ./configure is an interactive menu (compiler
+# option, then nesting option) — nobody has picked those two numbers yet,
+# and scripting a blind guess would be worse than leaving it manual.
+set -euo pipefail
+cd "$(dirname "$0")/src"
+
+module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
+
+# Once roles/spack (Phase 8) has actually built these:
+#   spack load netcdf-c netcdf-fortran hdf5
+# then fill these in from `spack location -i <package>`:
+export NETCDF=/apps/spack/TODO-netcdf-prefix
+export HDF5=/apps/spack/TODO-hdf5-prefix
+
+./configure           # pick the gfortran + distributed-memory option, and the "basic" nesting option
+./compile em_real 2>&1 | tee compile.log   # slow — hours, not minutes

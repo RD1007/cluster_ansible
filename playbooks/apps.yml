@@ -1,10 +1,30 @@
 ---
-# make newapp (Phase 8) today; make bench joins this file in Phase 10 once
-# roles/benchmarks exists. /apps is NFS-shared (storage_nfs, Phase 3), so
-# scaffolding on head alone is enough for every node to see it.
+# /apps is NFS-shared (storage_nfs, Phase 3), so deploying/scaffolding on
+# head alone is enough for every node to see the result.
 - name: Scaffold a new app
   hosts: head
   become: true
   tags: [newapp]
   roles:
     - newapp
+
+- name: Deploy and submit a benchmark
+  hosts: head
+  become: true
+  tags: [bench]
+  pre_tasks:
+    # pre_tasks, not tasks — runs before `roles:` below, so a bad BENCH=
+    # value fails fast instead of after redeploying all five benchmarks.
+    - name: Require bench_name
+      ansible.builtin.assert:
+        that:
+          - bench_name is defined
+          - (bench_name | length) > 0
+        fail_msg: "usage: make bench BENCH=hpl"
+  roles:
+    - benchmarks
+  tasks:
+    - name: Submit it
+      ansible.builtin.command: "sbatch {{ benchmarks_dir }}/{{ bench_name }}/{{ bench_name }}.sbatch"
+      changed_when: true
+      become: false

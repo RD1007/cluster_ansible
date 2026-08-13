@@ -19,7 +19,7 @@ outside the repo at `/Users/ryan.dillon/projects/claude-research/scc26-cluster-a
 | 7 | Slurm (`munge`, `slurm_build`, `slurm_dbd`, `slurm_controller`, `slurm_compute`) | **Done** |
 | 8 | Software environment (`lmod`, `apptainer`, `nvidia_hpc_sdk`, `amd_toolchain`, `spack`) | **Done** |
 | 9 | Monitoring (Datadog GPU, PDU SNMP, monitors, dashboards) | **Done** |
-| 10 | Apps, manifest, runbook, docs | Not started |
+| 10 | Apps, manifest, runbook, docs | **Done** |
 
 Known deviations from the original spec, recorded as they happen:
 - **Container smoke test targets Docker, not Podman.** This machine has Docker but no
@@ -96,6 +96,31 @@ Known deviations from the original spec, recorded as they happen:
   `datadog_agent`'s actual combine() chains against a GPU node and a
   non-GPU node, and `monitors.yml`/`dashboards.yml`'s actual Jinja against
   real `group_vars`, rather than trusting the design on paper.
+- **Resolved real commits for WRF (v4.8.0) and MFC (v5.6.1) via
+  `git ls-remote --tags`, added both to `versions.yml`** — neither had an
+  entry before Phase 10. Hit the *same* NGC access wall a second time for
+  the container refs (HPL/HPL-MxP/MLPerf Training all still `TBD`) —
+  confirmed again rather than assumed, same result: an authenticated NGC
+  account is required even to list tags for a public image.
+- **`benchmarks` builds nothing** — containers get a real `apptainer pull`
+  once their ref resolves; WRF/MFC get cloned at their pinned commit plus
+  a documented build-script *skeleton*, not an actual build. WRF's
+  `./configure` is an interactive menu and MFC's real GPU/MPI flags both
+  need a human with the real toolchain in front of them — scripting a
+  blind guess would be worse than leaving it manual, and PLAN.md's own
+  stated limits say benchmarks are scaffolding here, not tuned.
+- **`patches/` didn't exist until Phase 10** — empty (no source needed
+  modifying while building this repo), but present with a `README.md`
+  explaining the convention, and its index is generated: `make manifest`
+  lists every `*.patch` file found there rather than needing a separate
+  hand-maintained index, the same "generated, not hand-maintained" rule
+  `versions.yml`'s checksums already follow.
+- **`MANIFEST.md` is gitignored, not committed** — `make manifest`
+  regenerates it from live facts + `versions.yml` every time; a committed
+  copy would go stale the moment either changed without someone
+  remembering to re-run and re-commit it (rendered and inspected once to
+  confirm the template actually produces something correct, then
+  gitignored rather than left in the working tree implying it's tracked).
 
 ## Context
 

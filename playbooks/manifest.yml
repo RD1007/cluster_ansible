@@ -1,0 +1,23 @@
+---
+# Ansible already knows all of this (PLAN.md) — the manifest is generated
+# from live facts + versions.yml, not hand-maintained.
+- name: Gather facts for every node (the manifest describes all of them)
+  hosts: all
+  gather_facts: true
+  tasks: []
+
+- name: Render the public hardware/software manifest
+  hosts: head
+  gather_facts: false
+  tasks:
+    - name: Render MANIFEST.md at the repo root
+      ansible.builtin.template:
+        src: manifest.md.j2
+        dest: "{{ playbook_dir }}/../MANIFEST.md"
+        mode: "0644"
+      delegate_to: localhost
+
+    - name: Print where it landed
+      ansible.builtin.debug:
+        msg: "Manifest written to MANIFEST.md — booth-ready hardware/software list + provenance table."
+      delegate_to: localhost

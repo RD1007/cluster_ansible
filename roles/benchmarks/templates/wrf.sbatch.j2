@@ -1,0 +1,12 @@
+#!/bin/bash
+# Scaffolded by roles/benchmarks — edit freely, this is a starting point.
+#SBATCH -J wrf-{{ cluster_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -N 1
+#SBATCH -t 4:00:00
+#SBATCH -o wrf-%j.out
+#SBATCH -e wrf-%j.err
+
+cd $SLURM_SUBMIT_DIR
+module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
+srun "{{ benchmarks_dir }}/wrf/src/main/wrf.exe"

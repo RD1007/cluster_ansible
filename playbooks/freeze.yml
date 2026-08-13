@@ -1,0 +1,61 @@
+---
+# Pre-benchmark gate: after this, no hardware changes and no reboots
+# (PLAN.md's competition timeline). Refuses to pass while anything is
+# unconverged or reboot-pending, rather than finding out mid-benchmark.
+- name: Pre-benchmark freeze gate
+  hosts: all
+  become: true
+  tasks:
+    - name: Check for a pending reboot
+      ansible.builtin.stat:
+        path: "{{ reboot_required_marker }}"
+      register: freeze_reboot_marker
+
+    - name: Read it if present
+      ansible.builtin.slurp:
+        src: "{{ reboot_required_marker }}"
+      register: freeze_reboot_marker_content
+      when: freeze_reboot_marker.stat.exists
+
+    - name: Fail if a reboot is pending
+      ansible.builtin.assert:
+        that:
+          - not freeze_reboot_marker.stat.exists
+        fail_msg: >-
+          {{ inventory_hostname }} has a reboot pending:
+          {{ (freeze_reboot_marker_content.content | b64decode) if freeze_reboot_marker.stat.exists else '' }}
+          No hardware changes or reboots are allowed after the freeze —
+          reboot now, before benchmarking starts.
+
+    - name: Check core services
+      ansible.builtin.service_facts:
+
+    - name: Fail if munge isn't running
+      ansible.builtin.assert:
+        that:
+          - "'munge.service' in ansible_facts.services"
+          - ansible_facts.services['munge.service'].state == 'running'
+        fail_msg: "munge is not running on {{ inventory_hostname }} — auth would fail mid-benchmark."
+
+    - name: Fail if firewalld isn't running
+      ansible.builtin.assert:
+        that:
+          - "'firewalld.service' in ansible_facts.services"
+          - ansible_facts.services['firewalld.service'].state == 'running'
+        fail_msg: "firewalld is not running on {{ inventory_hostname }} — see PLAN.md's security rules."
+
+    - name: Fail if slurmd isn't running (compute nodes)
+      ansible.builtin.assert:
+        that:
+          - "'slurmd.service' in ansible_facts.services"
+          - ansible_facts.services['slurmd.service'].state == 'running'
+        fail_msg: "slurmd is not running on {{ inventory_hostname }}."
+      when: inventory_hostname in groups['compute']
+
+    - name: Fail if slurmctld isn't running (head node)
+      ansible.builtin.assert:
+        that:
+          - "'slurmctld.service' in ansible_facts.services"
+          - ansible_facts.services['slurmctld.service'].state == 'running'
+        fail_msg: "slurmctld is not running on {{ inventory_hostname }}."
+      when: inventory_hostname in groups['head']
