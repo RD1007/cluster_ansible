@@ -65,7 +65,7 @@ monitors:  # noqa: var-naming[no-role-prefix] — PLAN.md specifies this exact n
 
   - name: "[{{ dd_name_prefix }}] Low GPU utilization during an active job"
     type: metric alert
-    query: "avg(last_15m):avg:gpu.utilization{*} by {host,gpu_index} < 10"
+    query: "avg(last_15m):avg:gpu.sm_active{*} by {host,gpu_index} < 10"
     message: "A GPU is idle while its node has a running Slurm job — wasted watts under the cap. @slack-{{ dd_name_prefix }}"
     tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
     options:
@@ -74,7 +74,7 @@ monitors:  # noqa: var-naming[no-role-prefix] — PLAN.md specifies this exact n
 
   - name: "[{{ dd_name_prefix }}] GPU memory pressure"
     type: metric alert
-    query: "avg(last_5m):(avg:gpu.memory.used{*} by {host,gpu_index} / avg:gpu.memory.total{*} by {host,gpu_index}) * 100 > 95"
+    query: "avg(last_5m):100 - (avg:gpu.memory.free{*} by {host,gpu_index} / avg:gpu.memory.limit{*} by {host,gpu_index} * 100) > 95"
     message: "GPU memory is nearly exhausted. @slack-{{ dd_name_prefix }}"
     tags: ["managed_by:ansible", "{{ dd_name_prefix }}:gpu"]
     options:

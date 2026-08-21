@@ -129,6 +129,100 @@ Known deviations from the original spec, recorded as they happen:
   confirm the template actually produces something correct, then
   gitignored rather than left in the working tree implying it's tracked).
 
+## Correctness audit, 2026-08-21
+
+A full read-through of every role against the two things `make check` cannot
+see: whether a play would actually run, and whether it would do what its name
+says. `make check` was green before and after — none of the below was
+lint-visible. Fixed in this pass:
+
+**Would have failed on the first real run**
+- `slurm.conf.j2` referenced `power_management_*_script`, which only exist as
+  `roles/power_management` defaults. `playbooks/slurm.yml` never loads that
+  role, so `make slurm` died rendering `slurm.conf`. Both paths are now
+  globals in `group_vars/all/site.yml`, the same fix `pmix_prefix` already got.
+- `roles/datadog_monitors` read `monitors`/`dashboards` from `vars/monitors.yml`
+  and `vars/dashboards.yml`. Ansible auto-loads only `vars/main.yml`, and
+  nothing called `include_vars` — the whole monitors-as-code path crashed the
+  moment it was used. Now loaded explicitly.
+- `make booth` was a silent no-op: a tag on a dynamic include selects the
+  include, not the tasks inside it. Both includes now use `apply:`.
+- `/etc/profile.d/*-fabric.sh` exported `OMPI_MCA_pml=ucx`, but nothing
+  installed UCX and OpenMPI was not built with it, so every MPI job would
+  abort in `MPI_Init`. `gcc_openmpi` now installs `ucx`/`ucx-devel` and
+  configures `--with-ucx`.
+- `make newapp NAME=<existing>` silently overwrote a scaffolded app. It now
+  refuses unless `-e newapp_force=true`.
+- `epel-release` and `crb` are Rocky/Alma spellings; on subscribed RHEL 9 both
+  names are wrong. `roles/common` picks the right one per distribution.
+
+**Silently wrong rather than loud**
+- An unparseable `.env` number became `0`, because Jinja's `int`/`float`
+  filters do not raise. That *raised* the GPU cap (a bad
+  `POWER_PLATFORM_RESERVE_WATTS` took it to the 600 W ceiling, ~140 W under
+  the penalty line), and made `MUNGE_UID` root's 0 and `FABRIC_MTU` 0.
+  `preflight` now range-checks all seven numeric keys.
+- The cap formula divided by zero on a GPU-less inventory — the hardware
+  Plan B this repo is supposed to survive. Guarded, and every input is cast,
+  so `-e` overrides work for what-if math.
+- `slurm.conf` carried the slurmdbd password in `AccountingStoragePass`. Under
+  the slurmdbd plugin that field is a munge socket path, not a password; the
+  password belongs in `slurmdbd.conf`. Removed, and `slurm.conf` is 0644 as
+  Slurm requires (user commands read it).
+- Nothing ran `sacctmgr add cluster`, so associations had no cluster to attach
+  to. Added, idempotently.
+- `ThreadsPerCore` was the one topology field with no facts fallback, and the
+  others fell back to placeholders (2 CPUs, 8 GB) that Slurm accepts happily.
+  Facts are now used, and a missing-facts run fails instead of silently
+  scheduling a 128-thread node as a laptop.
+- `make idle` targeted `compute`, which contains the head node in **both**
+  inventories — it suspended slurmctld, NFS and the SSH way in, with no wake
+  path in this repo. Now `compute:!head`.
+- `make validate` asserted on two things and printed the rest, so a cluster
+  with SELinux permissive and firewalld down still exited 0. SELinux,
+  firewalld, sshd, auditd, the GPU power-cap unit and Slurm node state are now
+  assertions, and the munge check decodes on the head node instead of locally
+  (decoding your own credential proves nothing about peer trust).
+- Secrets: munge key material and the four Datadog API calls had no `no_log`.
+- Three Datadog GPU metrics did not exist (`gpu.utilization`,
+  `gpu.memory.used`, `gpu.memory.total`), so two monitors and both dashboards'
+  utilization widgets could never fire. Corrected against Datadog's published
+  metric list to `gpu.sm_active` and `gpu.memory.free`/`gpu.memory.limit`.
+- Play-level tags do not exclude a play from an untagged run, so plain
+  `make software` also ran `cache_sources`. Tagged `never`.
+- Also: SELinux disabled -> enforcing now arms `/.autorelabel`; fabric edges
+  declare `zone: trusted` (NetworkManager reasserts the default zone on every
+  activation) and honour `fabric_mode: infiniband`; the fabric edge
+  accumulator resets explicitly; CXL detection survives empty `cxl list`
+  output; NFS pins `vers=4` (only 2049 is opened); `make adduser` no longer
+  mistakes an ambient `$USER` for an argument.
+
+**New:** `scripts/test-power-math.sh` — verification item 6, which had never
+been built. Pins the derived cap against nine input cases with expectations
+re-derived from `docs/05-gpu-and-power.md`, and runs inside `make check`.
+
+### Still open after this pass
+
+- **The PDU SNMP profile ships `metrics: []`.** The monitor tied to the
+  disqualification line cannot fire until someone runs
+  `capture-pdu-oids.sh` against the real Geist unit. Highest-value open item.
+- **`make cache-sources` writes `/apps/cache` and nothing reads it.** Every
+  builder still downloads from the internet, so the venue-network
+  independence this repo claims is not real yet.
+- **Spack, AOCC and AOCL never get modulefiles**, so `module avail` will not
+  list them. `nvhpc` is installed unpinned with no `versions.yml` entry.
+- NFS `root_squash` vs. home-dir creation on every node is a race; cluster
+  users get no pinned UID, which NFS represents by number.
+- PFC/`mlnx_qos` does not survive a reboot and nothing checks it; `nmcli`
+  will not reactivate an interface after a topology edit; there is no wake
+  path after `make idle`; `validate` still cannot check fabric bandwidth or
+  PDU-watts-into-Datadog.
+- `HEAD_NODE`, `COMPUTE_NODES`, `FABRIC_BASE_SUBNET` and `CLUSTER_DOMAIN` are
+  asserted or documented but drive nothing.
+- `infiniband` mode remains largely decorative — no `mlxconfig` link-type
+  switch, no `opensm`.
+- `scripts/container-smoke.sh` is still unexercised; no container runtime here.
+
 ## Context
 
 Georgia Tech Team Phoenix is competing in the **SC26 Student Cluster Competition**,
@@ -578,8 +672,10 @@ RD1007, not guessed at or worked around with a new alias.
 
 ## Stated limits
 
-- **Benchmarks are scaffolding.** HPL, HPL-MxP, MLPerf, WRF, MFC get containers, modulefiles,
-  and sbatch templates — not built, run, or tuned here.
+- **Benchmarks are scaffolding.** HPL, HPL-MxP and MLPerf get a container pull (all three
+  refs still `TBD`); WRF and MFC get a source clone at a pinned commit plus a build-script
+  skeleton. Four of the five get an sbatch template — MLPerf has none. **None of them gets a
+  modulefile**; only `make newapp` generates those. Nothing here is built, run, or tuned.
 - **CXL is detection-driven.** Penguin MemoryAI specifics are proprietary and unavailable; the
   role no-ops without hardware and the doc marks where vendor guidance drops in.
 - **The PDU SNMP profile is a starter.** Exact Geist OIDs need the physical device; the

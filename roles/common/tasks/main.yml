@@ -1,12 +1,12 @@
 ---
 - name: Enable the CRB repo (needed for EPEL and several -devel packages later)
   community.general.dnf_config_manager:
-    name: crb
+    name: "{{ common_crb_repo }}"
     state: enabled
 
 - name: Install EPEL
   ansible.builtin.dnf:
-    name: epel-release
+    name: "{{ common_epel_release }}"
     state: present
 
 - name: Install the Development Tools group

@@ -36,7 +36,7 @@ dashboards:  # noqa: var-naming[no-role-prefix] — same PLAN.md-specified namin
           title: "Per-GPU utilization"
           type: timeseries
           requests:
-            - q: "avg:gpu.utilization{*} by {host,gpu_index}"
+            - q: "avg:gpu.sm_active{*} by {host,gpu_index}"
               display_type: line
       - definition:
           title: "Slurm jobs running / pending"
@@ -70,7 +70,7 @@ dashboards:  # noqa: var-naming[no-role-prefix] — same PLAN.md-specified namin
           title: "Per-GPU utilization"
           type: timeseries
           requests:
-            - q: "avg:gpu.utilization{*} by {host,gpu_index}"
+            - q: "avg:gpu.sm_active{*} by {host,gpu_index}"
               display_type: bars
       - definition:
           title: "Running Slurm jobs"

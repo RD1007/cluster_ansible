@@ -16,7 +16,7 @@
 
 - name: Record whether any CXL memory devices were detected
   ansible.builtin.set_fact:
-    cxl_memory_detected: "{{ (cxl_memory_list.stdout | default('[]') | from_json | length > 0) if cxl_memory_list.rc == 0 else false }}"
+    cxl_memory_detected: "{{ (cxl_memory_list.stdout | default('[]', true) | from_json | length > 0) if cxl_memory_list.rc == 0 else false }}"
 
 - name: Record detection for slurm_controller to consume in Phase 7
   # A marker file, not just a fact — slurm_controller runs in a separate

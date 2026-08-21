@@ -2,7 +2,9 @@
 power_management_cpu_governor: performance
 
 power_management_apply_script: /usr/local/sbin/scc26-gpu-power-cap.sh
-power_management_systemd_unit: scc26-gpu-power-cap.service
-power_management_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
-power_management_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
+power_management_systemd_unit: "{{ gpu_power_cap_unit }}"
+# Globals (group_vars/all/site.yml) — slurm_controller needs these paths
+# too, from a separate playbook run. These are just this role's names for them.
+power_management_prolog_script: "{{ slurm_power_prolog_script }}"
+power_management_epilog_script: "{{ slurm_power_epilog_script }}"
 power_management_log: /var/log/scc26-power.log

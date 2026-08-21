@@ -4,13 +4,33 @@
 # require dd_manage_monitors: true. Both gates matter — the plan is "no
 # Datadog API call happens during implementation or testing", not just
 # "you need one flag set".
+
+# Ansible auto-loads only vars/main.yml, so the split monitor/dashboard
+# definition files have to be pulled in by hand or every loop below is
+# undefined. `apply:` on the includes further down is what carries the
+# booth tag onto the tasks *inside* those files — a tag on a dynamic
+# include selects the include statement alone, not its contents.
+- name: Load monitor and dashboard definitions
+  ansible.builtin.include_vars:
+    file: "{{ item }}"
+  loop:
+    - monitors.yml
+    - dashboards.yml
+  tags: [always]
+
 - name: Apply monitors
   ansible.builtin.include_tasks: monitors.yml
 
 - name: Apply dashboards
-  ansible.builtin.include_tasks: dashboards.yml
+  ansible.builtin.include_tasks:
+    file: dashboards.yml
+    apply:
+      tags: [booth]
   tags: [booth]
 
 - name: Print the booth dashboard URL
-  ansible.builtin.include_tasks: booth.yml
+  ansible.builtin.include_tasks:
+    file: booth.yml
+    apply:
+      tags: [booth]
   tags: [booth]

@@ -12,7 +12,6 @@ AuthType=auth/munge
 
 AccountingStorageType=accounting_storage/slurmdbd
 AccountingStorageHost={{ groups['head'][0] }}
-AccountingStoragePass={{ slurm_db_password }}
 AccountingStorageUser=slurm
 AccountingStorageTRES=gres/gpu
 AccountingStorageEnforce=limits,qos
@@ -29,12 +28,12 @@ PriorityType=priority/multifactor
 {% set cpus = spec.cpus | default(facts.get('processor_vcpus', 2)) %}
 {% set sockets = spec.sockets | default(facts.get('processor_count', 1)) %}
 {% set cores_per_socket = spec.cores_per_socket | default(facts.get('processor_cores', 2)) %}
-{% set threads_per_core = spec.threads_per_core | default(1) %}
+{% set threads_per_core = spec.threads_per_core | default(facts.get('processor_threads_per_core', 1)) %}
 {% set real_memory = spec.real_memory_mb | default(facts.get('memtotal_mb', 8192)) %}
 NodeName={{ node }} CPUs={{ cpus }} Sockets={{ sockets }} CoresPerSocket={{ cores_per_socket }} ThreadsPerCore={{ threads_per_core }} RealMemory={{ real_memory }}{% if hostvars[node].has_gpu | default(false) %} Gres=gpu:{{ hostvars[node].gpus_per_node }}{% endif %}{% if hostvars[node].node_cxl_detected | default(false) %} Feature=cxl{% endif %} State=UNKNOWN
 {% endfor %}
 
 PartitionName={{ slurm_partition_name }} Nodes=ALL Default=YES MaxTime=INFINITE State=UP
 
-Prolog={{ power_management_prolog_script }}
-Epilog={{ power_management_epilog_script }}
+Prolog={{ slurm_power_prolog_script }}
+Epilog={{ slurm_power_epilog_script }}

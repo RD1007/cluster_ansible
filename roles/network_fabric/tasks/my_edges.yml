@@ -5,10 +5,14 @@
 # one: `| default([]) + [...]` inside a single `{{ }}` expression keeps
 # Ansible's native-type templating rather than falling back to text
 # concatenation.
+- name: Start from an empty edge list
+  ansible.builtin.set_fact:
+    network_fabric_my_edges: []
+
 - name: Compute this node's own fabric edges
   ansible.builtin.set_fact:
     network_fabric_my_edges: >-
-      {{ network_fabric_my_edges | default([]) +
+      {{ network_fabric_my_edges +
          [{'my_if': my_if, 'my_ip': my_ip, 'peer': peer, 'peer_ip': peer_ip, 'prefix': item.prefix}] }}
   vars:
     my_if: "{{ item.a_if if item.a == inventory_hostname else item.b_if }}"

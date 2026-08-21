@@ -11,13 +11,37 @@
     - /var/log/slurm
   become: true
 
+# slurm.conf's NodeName lines come from each compute node's facts (or a
+# slurm_node_spec host_var). If neither is available the template falls back
+# to placeholder values — 2 CPUs, 8 GB — which Slurm accepts happily and then
+# schedules a 128-thread, 768 GB node as if it were a laptop. Fail instead.
+- name: Assert every compute node has usable CPU/memory facts
+  ansible.builtin.assert:
+    that:
+      - hostvars[item].slurm_node_spec is defined
+        or (hostvars[item].ansible_facts.get('processor_vcpus', 0) | int) > 0
+    fail_msg: >-
+      No CPU/memory facts for {{ item }}, and no slurm_node_spec host_var to
+      fall back on. slurm.conf would be written with placeholder values and
+      the node would be scheduled far below its real capacity. Run this play
+      against all compute nodes at once (make slurm / make site), or pin the
+      topology in inventories/*/host_vars/{{ item }}.yml.
+  loop: "{{ groups['compute'] }}"
+  loop_control:
+    label: "{{ item }}"
+  delegate_to: localhost
+  run_once: true
+
 - name: Deploy slurm.conf
   ansible.builtin.template:
     src: slurm.conf.j2
     dest: /etc/slurm/slurm.conf
     owner: slurm
     group: slurm
-    mode: "0600"
+    # World-readable on purpose: sinfo/squeue/sbatch read this as the
+    # invoking user. The DB password lives in slurmdbd.conf (0600), which
+    # is why it is not templated in here.
+    mode: "0644"
   become: true
   notify: Restart slurmctld
 

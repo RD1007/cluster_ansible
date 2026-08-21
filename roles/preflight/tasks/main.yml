@@ -18,6 +18,23 @@
   delegate_to: localhost
   run_once: true
 
+- name: Assert numeric .env vars actually parse as numbers
+  ansible.builtin.assert:
+    that:
+      - (item.value | default('', true) | length == 0)
+        or (item.value | regex_search('^[0-9]*\.?[0-9]+$') is not none)
+    fail_msg: >-
+      {{ item.name }}="{{ item.value }}" is not a number. Ansible's int/float
+      filters silently turn that into 0 rather than failing, which for the
+      POWER_* keys *raises* the derived GPU power cap toward the 10,000 W
+      penalty line. Fix it in .env.
+    success_msg: "{{ item.name }} parses as a number."
+  loop: "{{ preflight_numeric_env_vars }}"
+  loop_control:
+    label: "{{ item.name }}"
+  delegate_to: localhost
+  run_once: true
+
 - name: Assert SSH_KEY points at a file that actually exists
   ansible.builtin.stat:
     path: "{{ ansible_ssh_private_key_file | expanduser }}"
@@ -48,6 +65,11 @@
       nfs: "{{ nfs_server }}:{{ nfs_export }}"
       fabric_mode: "{{ fabric_mode }}"
       power_budget_watts: "{{ power_budget_watts }}"
+      power_derived_gpu_cap_watts: "{{ gpu_power_cap }}"
+      power_derived_cluster_total_watts: >-
+        {{ (gpu_power_cap | int) * gpus_per_node * (groups['gpu'] | length)
+           + cpu_tdp_watts * cpus_per_node * (groups['compute'] | length)
+           + (power_platform_reserve_watts | int) }}
       dd_site: "{{ dd_site }}"
       dd_name_prefix: "{{ dd_name_prefix }}"
   delegate_to: localhost

@@ -17,5 +17,7 @@
     path: "{{ nfs_export }}"
     src: "{{ nfs_server }}:{{ nfs_export }}"
     fstype: nfs
-    opts: nofail,_netdev
+    # vers=4 explicitly: roles/security opens the `nfs` service only
+    # (2049), with no rpcbind/mountd/statd ports for a v3 fallback.
+    opts: nofail,_netdev,vers=4
     state: mounted

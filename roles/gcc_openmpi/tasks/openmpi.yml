@@ -1,4 +1,10 @@
 ---
+- name: Install UCX (the PML the fabric env selects)
+  ansible.builtin.dnf:
+    name: "{{ gcc_openmpi_ucx_packages }}"
+    state: present
+  become: true
+
 - name: Check whether OpenMPI is already built at the pinned version
   ansible.builtin.stat:
     path: "{{ gcc_openmpi_openmpi_prefix }}/bin/mpirun"
@@ -27,6 +33,7 @@
         ./configure --prefix={{ gcc_openmpi_openmpi_prefix }}
         --with-slurm
         --with-pmix={{ pmix_prefix }}
+        --with-ucx
         CC={{ gcc_openmpi_gcc_prefix }}/bin/gcc
         CXX={{ gcc_openmpi_gcc_prefix }}/bin/g++
         FC={{ gcc_openmpi_gcc_prefix }}/bin/gfortran

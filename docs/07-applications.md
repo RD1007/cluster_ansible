@@ -1,10 +1,15 @@
 # 07 — Applications
 
 `roles/benchmarks` (`playbooks/apps.yml`, `make bench BENCH=x`) and
-`roles/newapp` (`make newapp NAME=x`) are the same underlying pattern —
-build recipe + modulefile + sbatch template — applied two ways: `newapp`
-for the *unknown* mystery app (a blank, "edit freely" skeleton),
+`roles/newapp` (`make newapp NAME=x`) are two halves of the same idea:
+`newapp` for the *unknown* mystery app (a blank, "edit freely" skeleton),
 `benchmarks` for the *known* ones (real, pre-filled recipes).
+
+They are not the same scaffold, though. `newapp` emits the full set — build
+recipe, modulefile, sbatch template, Apptainer def. `benchmarks` emits a
+container pull or a source clone plus an sbatch template (MLPerf has no
+sbatch template yet), and **no modulefiles at all** — benchmark jobs
+`module load` the toolchains from `roles/lmod` and friends instead.
 
 ## Vendor channel vs. source, per PLAN.md's rules-driven rationale
 

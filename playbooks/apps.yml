@@ -4,14 +4,14 @@
 - name: Scaffold a new app
   hosts: head
   become: true
-  tags: [newapp]
+  tags: [never, newapp]
   roles:
     - newapp
 
 - name: Deploy and submit a benchmark
   hosts: head
   become: true
-  tags: [bench]
+  tags: [never, bench]
   pre_tasks:
     # pre_tasks, not tasks — runs before `roles:` below, so a bad BENCH=
     # value fails fast instead of after redeploying all five benchmarks.

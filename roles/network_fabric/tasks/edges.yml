@@ -1,12 +1,16 @@
 ---
 - name: Configure the NetworkManager connection for each edge, with the route to that peer's loopback
   community.general.nmcli:
-    type: ethernet
+    type: "{{ 'infiniband' if fabric_mode == 'infiniband' else 'ethernet' }}"
     conn_name: "fabric-{{ item.my_if }}"
     ifname: "{{ item.my_if }}"
     ip4: "{{ item.my_ip }}/{{ item.prefix }}"
     mtu: "{{ fabric_mtu }}"
     method4: manual
+    # NetworkManager asserts the default zone (public) on every
+    # activation of a connection that names none, which would undo
+    # roles/security's trusted-zone assignment on these interfaces.
+    zone: trusted
     routes4:
       - "{{ fabric_nodes[item.peer].loopback }}/32 {{ item.peer_ip }}"
     state: present

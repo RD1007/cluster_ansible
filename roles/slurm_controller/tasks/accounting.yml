@@ -2,6 +2,21 @@
 # Idempotent by checking existing state first — sacctmgr has no
 # create-if-missing flag of its own, and re-running `add` on something
 # that already exists is an error, not a no-op.
+- name: Check registered sacctmgr clusters
+  ansible.builtin.command: sacctmgr -n -P list cluster format=cluster
+  register: slurm_controller_existing_clusters
+  changed_when: false
+  become: true
+
+# Accounts, QOS and every `make adduser` association hang off the cluster
+# record, so it has to exist first or AccountingStorageEnforce=limits,qos
+# rejects the jobs it is supposed to be accounting for.
+- name: Register the cluster with slurmdbd
+  ansible.builtin.command: "sacctmgr -i add cluster {{ slurm_cluster_name }}"
+  when: slurm_cluster_name not in slurm_controller_existing_clusters.stdout_lines
+  changed_when: true
+  become: true
+
 - name: Check existing sacctmgr accounts
   ansible.builtin.command: sacctmgr -n -P list account format=account
   register: slurm_controller_existing_accounts

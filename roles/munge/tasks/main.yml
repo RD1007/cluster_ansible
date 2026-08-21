@@ -43,6 +43,7 @@
   register: munge_key_slurp
   when: inventory_hostname in groups['head']
   become: true
+  no_log: true
 
 - name: Distribute the munge key to every other node
   ansible.builtin.copy:
@@ -53,6 +54,7 @@
     mode: "0400"
   become: true
   when: inventory_hostname not in groups['head']
+  no_log: true
 
 - name: Fix ownership on the head node's own key too
   ansible.builtin.file:

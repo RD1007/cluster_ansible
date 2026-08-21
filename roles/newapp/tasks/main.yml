@@ -8,6 +8,21 @@
   delegate_to: localhost
   run_once: true
 
+- name: Check whether this app has already been scaffolded
+  ansible.builtin.stat:
+    path: "{{ newapp_base_dir }}/{{ newapp_name }}/build.sh"
+  register: newapp_existing
+  become: true
+
+- name: Refuse to overwrite an existing app
+  ansible.builtin.assert:
+    that:
+      - not newapp_existing.stat.exists or (newapp_force | bool)
+    fail_msg: >-
+      {{ newapp_base_dir }}/{{ newapp_name }} already exists. Re-scaffolding
+      would overwrite build.sh, the sbatch template, the Apptainer def, and
+      the modulefile. Pick another NAME, or re-run with -e newapp_force=true.
+
 - name: Create the app's build directory
   ansible.builtin.file:
     path: "{{ newapp_base_dir }}/{{ newapp_name }}"

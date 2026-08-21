@@ -1,3 +1,11 @@
 ---
 gcc_openmpi_gcc_prefix: "/apps/gcc-{{ sw.gcc.version }}"
 gcc_openmpi_openmpi_prefix: "/apps/openmpi/{{ sw.openmpi.version }}"
+
+# OpenMPI 5 dropped the openib BTL, so UCX is the transport for this
+# cluster's RoCE fabric — and /etc/profile.d/*-fabric.sh sets
+# OMPI_MCA_pml=ucx, which aborts MPI_Init outright if the PML was not
+# compiled in. Both come from RHEL 9 / Rocky 9 AppStream.
+gcc_openmpi_ucx_packages:
+  - ucx
+  - ucx-devel

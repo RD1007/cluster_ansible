@@ -19,6 +19,6 @@
 - name: Cache sources — pre-download tarballs, checksum, record provenance
   hosts: head
   become: true
-  tags: [cache-sources]
+  tags: [never, cache-sources]
   roles:
     - cache_sources

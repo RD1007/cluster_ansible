@@ -22,6 +22,7 @@
       DD-API-KEY: "{{ dd_api_key }}"
       DD-APPLICATION-KEY: "{{ dd_app_key }}"
     status_code: [200]
+  no_log: true    # headers carry DD-API-KEY / DD-APPLICATION-KEY
   register: datadog_monitors_dashboards_list
   when: (dd_manage_monitors | bool) and not ansible_check_mode
   delegate_to: localhost
@@ -50,6 +51,7 @@
     body_format: json
     body: "{{ item | dict2items | rejectattr('key', 'equalto', 'identifier') | items2dict }}"
     status_code: [200, 201]
+  no_log: true    # headers carry DD-API-KEY / DD-APPLICATION-KEY
   register: datadog_monitors_dashboards_apply
   loop: "{{ dashboards }}"
   loop_control:

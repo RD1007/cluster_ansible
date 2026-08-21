@@ -2,3 +2,8 @@
 newapp_base_dir: /apps/build/apps
 newapp_modulefiles_dir: "{{ lmod_modulefiles_dir | default('/apps/modulefiles') }}"
 newapp_module_version: "1.0"
+
+# Scaffolding is a create-once operation: re-running it against a name that
+# already exists would overwrite hand-edited build logic, which during the
+# mystery-app window is unrecoverable work. Opt in explicitly to overwrite.
+newapp_force: false

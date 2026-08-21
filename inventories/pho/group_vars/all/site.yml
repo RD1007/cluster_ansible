@@ -6,3 +6,16 @@ reboot_required_marker: /var/run/scc26-reboot-required.txt
 # Accounts come from GT LDAP already (see build-a-cluster/README.md) — this
 # role must not fight that; it only handles the inter-node SSH key matrix.
 users_ssh_ldap_managed: true
+
+# Slurm's Prolog/Epilog. power_management installs these scripts (Phase 5)
+# but slurm_controller writes the paths into slurm.conf from a separate
+# playbook run, which can't see another role's defaults — same reason
+# pmix_prefix is a global in group_vars/all/slurm.yml.
+slurm_power_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
+slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
+
+# The systemd unit that re-asserts the GPU power cap at boot. Hoisted for
+# the same reason as the Prolog/Epilog paths above: make validate / make
+# freeze have to assert on it from playbooks that never load
+# roles/power_management.
+gpu_power_cap_unit: scc26-gpu-power-cap.service

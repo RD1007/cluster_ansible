@@ -21,8 +21,9 @@ help: ## Show this help
 deps: ## Install required Ansible collections
 	ansible-galaxy install -r requirements.yml
 
-check: ## Lint + syntax-check every playbook + render every inventory graph. No network, no nodes.
+check: ## Lint + syntax-check every playbook + power-math test + inventory graphs. No network, no nodes.
 	ansible-lint
+	./scripts/test-power-math.sh
 	@shopt -s nullglob; \
 	for pb in playbooks/*.yml; do \
 		echo "syntax-check: $$pb"; \
@@ -68,7 +69,7 @@ monitoring: ## Datadog agent, GPU + PDU telemetry, logs (no monitors/dashboards 
 	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml
 
 adduser: ## CORE deliverable: add one user end to end. Usage: make adduser USER=gburdell3
-	@[ -n "$(USER)" ] || { echo "usage: make adduser USER=gburdell3"; exit 1; }
+	@[ "$(origin USER)" = "command line" ] || { echo "usage: make adduser USER=gburdell3"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/adduser.yml -e target_user=$(USER)
 
 validate: ## Acceptance suite; fails on any pending reboot
@@ -90,11 +91,11 @@ cache-sources: ## Pre-download every tarball/container and record checksums into
 	$(WITH_ENV) $(PLAYBOOK) playbooks/software.yml --tags cache-sources
 
 newapp: ## Scaffold a build recipe + modulefile + sbatch template + Apptainer def. Usage: make newapp NAME=x
-	@[ -n "$(NAME)" ] || { echo "usage: make newapp NAME=x"; exit 1; }
+	@[ "$(origin NAME)" = "command line" ] || { echo "usage: make newapp NAME=x"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/apps.yml --tags newapp -e newapp_name=$(NAME)
 
 bench: ## Submit a benchmark run. Usage: make bench BENCH=hpl
-	@[ -n "$(BENCH)" ] || { echo "usage: make bench BENCH=hpl"; exit 1; }
+	@[ "$(origin BENCH)" = "command line" ] || { echo "usage: make bench BENCH=hpl"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/apps.yml --tags bench -e bench_name=$(BENCH)
 
 dd-monitors: ## Apply Datadog monitors/dashboards as code. Opt-in: off unless dd_manage_monitors=true

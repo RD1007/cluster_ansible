@@ -33,10 +33,37 @@
           GPUs, expected {{ gpus_per_node }} — a card may have dropped off the bus.
       when: has_gpu | default(false)
 
-    - name: Verify munge round-trips
-      ansible.builtin.shell:
-        cmd: set -o pipefail && munge -n | unmunge
+    # Decoding your own credential only proves this host agrees with itself.
+    # The property that matters is that the head node's munge accepts it —
+    # a UID/key mismatch is the top cause of silent Slurm auth failure.
+    - name: Mint a munge credential here
+      ansible.builtin.command: munge -n
+      register: validate_munge_cred
       changed_when: false
+
+    - name: Verify the head node accepts it
+      ansible.builtin.command: unmunge
+      args:
+        stdin: "{{ validate_munge_cred.stdout }}"
+      delegate_to: "{{ groups['head'][0] }}"
+      register: validate_munge_decode
+      changed_when: false
+      failed_when: validate_munge_decode.rc != 0
+
+    - name: Check core services
+      ansible.builtin.service_facts:
+      tags: [always]
+
+    - name: Fail if the GPU power cap unit did not apply
+      ansible.builtin.assert:
+        that:
+          - "gpu_power_cap_unit in ansible_facts.services"
+          - ansible_facts.services[gpu_power_cap_unit].state != 'failed'
+        fail_msg: >-
+          {{ gpu_power_cap_unit }} is missing or failed on {{ inventory_hostname }} —
+          the {{ gpu_power_cap }} W cap is not being enforced, and PDU watts are
+          what the competition penalises.
+      when: has_gpu | default(false)
 
     - name: List cluster admin accounts
       ansible.builtin.command: "getent group {{ security_admin_group | default('wheel') }}"
@@ -44,11 +71,23 @@
       changed_when: false
       tags: [show-users]
 
-    - name: Print admin group membership
+    # CORE asks about "user and admin accounts", so list both. UID >= 1000
+    # is the RHEL convention for a real login account vs. a service one.
+    - name: List cluster login accounts
+      ansible.builtin.shell:
+        cmd: >-
+          set -o pipefail && getent passwd
+          | awk -F: '$3 >= 1000 && $3 < 65534 {print $1" (uid="$3")"}'
+      register: validate_users
+      changed_when: false
+      tags: [show-users]
+
+    - name: Print user and admin accounts
       ansible.builtin.debug:
-        msg: >-
-          {{ inventory_hostname }}: {{ validate_admins.stdout }}
-          (ldap_managed={{ users_ssh_ldap_managed }})
+        msg:
+          admins: "{{ validate_admins.stdout }}"
+          login_accounts: "{{ validate_users.stdout_lines }}"
+          ldap_managed: "{{ users_ssh_ldap_managed }}"
       tags: [show-users]
 
     - name: Gather SELinux status
@@ -63,11 +102,36 @@
       changed_when: false
       tags: [security-report]
 
+    - name: Gather sshd config validity
+      ansible.builtin.command: sshd -t
+      register: validate_sshd
+      changed_when: false
+      failed_when: false
+      tags: [security-report]
+
     - name: Print the security report
       ansible.builtin.debug:
         msg:
           selinux: "{{ validate_selinux.stdout }}"
           firewalld_active_zones: "{{ validate_firewalld.stdout_lines }}"
+          sshd_config_valid: "{{ validate_sshd.rc == 0 }}"
+          auditd: "{{ ansible_facts.services['auditd.service'].state | default('absent') }}"
+      tags: [security-report]
+
+    # Gathering these and only printing them let a cluster with SELinux
+    # permissive and firewalld down still exit 0 — security is graded.
+    - name: Fail if the security posture regressed
+      ansible.builtin.assert:
+        that:
+          - validate_selinux.stdout | trim == 'Enforcing'
+          - (validate_firewalld.stdout_lines | length) > 0
+          - validate_sshd.rc == 0
+          - ansible_facts.services['auditd.service'].state | default('absent') == 'running'
+        fail_msg: >-
+          {{ inventory_hostname }}: selinux={{ validate_selinux.stdout | trim }}
+          (want Enforcing), firewalld zones={{ validate_firewalld.stdout_lines | length }}
+          (want >0), sshd -t rc={{ validate_sshd.rc }} (want 0),
+          auditd={{ ansible_facts.services['auditd.service'].state | default('absent') }} (want running).
       tags: [security-report]
 
 - name: Sinfo (head only — one Slurm controller for the whole cluster)
@@ -82,3 +146,19 @@
     - name: Print sinfo
       ansible.builtin.debug:
         var: validate_sinfo.stdout_lines
+
+    - name: Check for nodes Slurm considers unusable
+      ansible.builtin.command: sinfo -h -o "%N %T"
+      register: validate_sinfo_states
+      changed_when: false
+
+    - name: Fail if any node is down, drained, or invalid
+      ansible.builtin.assert:
+        that:
+          - validate_sinfo_states.stdout_lines
+            | select('search', '(down|drain|inval|fail|unk)')
+            | list | length == 0
+        fail_msg: >-
+          Slurm reports unusable nodes:
+          {{ validate_sinfo_states.stdout_lines
+             | select('search', '(down|drain|inval|fail|unk)') | list | join('; ') }}

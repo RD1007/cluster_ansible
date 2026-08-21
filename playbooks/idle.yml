@@ -4,11 +4,16 @@
 # mid-suspend, then suspends async/fire-and-forget — a real suspend cuts
 # the SSH session before the command could ever report "completed".
 #
+# The head node is deliberately excluded: it is a member of `compute` in
+# both inventories, and it also runs slurmctld, NFS and the SSH way in.
+# Suspending it would take the cluster off the network with nothing left
+# able to wake it — there is no wake-on-LAN/IPMI path in this repo.
+#
 # Known limit: whether S3 suspend-to-RAM actually works is unconfirmed on
 # server-class hardware — a lot of datacenter BIOS configs only support
 # S5 (off), which the rules forbid. No hardware to test against yet.
 - name: Park the cluster in a low-power state between runs
-  hosts: compute
+  hosts: compute:!head
   become: true
   tasks:
     - name: Drain this node in Slurm first

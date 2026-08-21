@@ -11,6 +11,16 @@
     state: true
     persistent: true
 
+# Booting into enforcing against a filesystem that was never labelled
+# denies sshd and sudo almost everything, so the relabel has to be armed
+# in the same run that flips the mode.
+- name: Arm a full filesystem relabel for the next boot
+  ansible.builtin.file:
+    path: /.autorelabel
+    state: touch
+    mode: "0644"
+  when: security_selinux_result.reboot_required | default(false)
+
 - name: Record why a reboot is required
   ansible.builtin.lineinfile:
     path: "{{ reboot_required_marker }}"
