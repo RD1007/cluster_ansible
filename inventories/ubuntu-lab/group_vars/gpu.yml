@@ -1,0 +1,4 @@
+---
+# Every node in this group gets the NVIDIA driver/CUDA/DCGM stack and a
+# derived power cap — see nvidia_driver, nvidia_cuda, power_management.
+has_gpu: true

@@ -21,7 +21,7 @@ exactly what calling the real `datadog.dd.agent` role handles — see
 `roles/datadog_agent/README.md`.
 
 `roles/datadog_gpu` asserts Agent ≥ 7.80 (pinned away from 7.82.0, a known
-kernel-panic bug), kernel ≥ 5.8 (RHEL 9 ships 5.14 ✓), driver ≥ 450.51 —
+kernel-panic bug), kernel ≥ 5.8 (Ubuntu 26.04 satisfies this), driver ≥ 450.51 —
 before any of this installs, not discovered after.
 
 ## Network compliance

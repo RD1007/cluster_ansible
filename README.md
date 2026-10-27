@@ -10,6 +10,13 @@ See [`PLAN.md`](PLAN.md) for the full design, the rules-driven rationale
 behind each decision, and shipped-vs-remaining status. `docs/` has one
 numbered doc per subsystem.
 
+## Ubuntu 26.04
+
+All managed nodes target **Ubuntu 26.04 LTS**. For the fresh CPU-only
+pho-storage1 node, follow [the staged single-node walkthrough](docs/12-ubuntu-single-node.md)
+using `INV=ubuntu-lab` and `ENV_FILE=.env.ubuntu-lab`. The defaults below
+still target the three-node competition inventory.
+
 ## Quickstart
 
 ```bash
@@ -36,6 +43,8 @@ instead — every role is written to run identically against both.
 
 ## Status
 
-Nothing here runs against real nodes yet — see `PLAN.md` for what's built
-versus scaffolded. **No hardware exists to test against** until Fall 2026;
-rehearsal happens on the `pho` inventory.
+Ubuntu 26.04 bootstrap, security/storage, CPU power hooks, Munge and Slurm
+have passed on the CPU-only `ubuntu-lab` node (`pho-storage1`), including
+one-task/four-task jobs and `make validate`. Toolchain builds, GPU/RDMA/CXL
+paths and monitoring still need live verification. See `PLAN.md` for the
+broader design and remaining work.

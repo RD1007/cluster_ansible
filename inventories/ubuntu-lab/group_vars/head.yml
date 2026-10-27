@@ -1,0 +1,10 @@
+---
+# The node in this group runs slurmctld, slurmdbd, and the NFS server —
+# see storage_nfs, slurm_controller, slurm_dbd. storage_nfs decides
+# server-vs-client by testing `inventory_hostname in groups['head']`
+# directly rather than a group_vars flag: head is also a member of
+# `compute`, and a same-named key set differently in two sibling groups the
+# host belongs to falls back to alphabetical-group-name precedence — real,
+# but not something to rely on deliberately.
+slurm_controller: true
+slurm_dbd: true

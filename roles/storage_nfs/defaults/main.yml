@@ -1,5 +1,5 @@
 ---
-storage_nfs_apps_group: "{{ security_admin_group | default('wheel') }}"
+storage_nfs_apps_group: "{{ security_admin_group | default('sudo') }}"
 
 # Real client hostnames/IPs aren't known until scc26 hardware arrives (see
 # PLAN.md's "no hardware exists to test against"). Tighten this to the

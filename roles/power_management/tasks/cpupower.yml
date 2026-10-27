@@ -1,30 +1,33 @@
 ---
-- name: Install cpupower
-  ansible.builtin.dnf:
-    name: kernel-tools
+- name: Install tools for the running Ubuntu kernel
+  ansible.builtin.apt:
+    name:
+      - linux-tools-common
+      - "linux-tools-{{ ansible_facts.kernel }}"
     state: present
   become: true
 
-- name: Set the cpupower governor now
-  ansible.builtin.command: "cpupower frequency-set -g {{ power_management_cpu_governor }}"
-  become: true
-  changed_when: true
-
-- name: Persist the cpupower governor across reboots
+- name: Install a persistent CPU governor service
   ansible.builtin.copy:
-    dest: /etc/sysconfig/cpupower
+    dest: /etc/systemd/system/scc26-cpupower.service
     content: |
-      # Managed by Ansible (roles/power_management) — do not edit by hand.
-      CPUPOWER_START_OPTS="frequency-set -g {{ power_management_cpu_governor }}"
-      CPUPOWER_STOP_OPTS="frequency-set -g performance"
-    owner: root
-    group: root
+      [Unit]
+      Description=SCC CPU frequency governor
+      After=local-fs.target
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/cpupower frequency-set -g {{ power_management_cpu_governor }}
+      RemainAfterExit=yes
+      [Install]
+      WantedBy=multi-user.target
     mode: "0644"
   become: true
+  register: power_management_cpupower_unit
 
-- name: Enable and start the cpupower service
+- name: Apply the CPU governor and enable it at boot
   ansible.builtin.systemd_service:
-    name: cpupower
+    name: scc26-cpupower
     enabled: true
-    state: started
+    state: "{{ 'restarted' if power_management_cpupower_unit.changed else 'started' }}"
+    daemon_reload: true
   become: true

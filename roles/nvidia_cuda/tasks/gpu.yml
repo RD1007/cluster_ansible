@@ -1,0 +1,13 @@
+---
+- name: Install CUDA toolkit, NCCL, and DCGM
+  ansible.builtin.apt:
+    name: "{{ nvidia_cuda_packages }}"
+    state: present
+  become: true
+
+- name: Enable and start DCGM
+  ansible.builtin.systemd_service:
+    name: nvidia-dcgm
+    enabled: true
+    state: started
+  become: true

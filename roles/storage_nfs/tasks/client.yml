@@ -1,8 +1,8 @@
 ---
 - name: Install NFS client packages
-  ansible.builtin.dnf:
+  ansible.builtin.apt:
     name:
-      - nfs-utils
+      - nfs-common
       - nfs4-acl-tools
     state: present
 

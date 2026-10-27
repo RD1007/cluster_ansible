@@ -1,0 +1,35 @@
+---
+- name: Install headers for the running kernel and DKMS
+  ansible.builtin.apt:
+    name: ["linux-headers-{{ ansible_facts.kernel }}", dkms]
+    state: present
+  become: true
+
+- name: Install the NVIDIA archive signing key
+  ansible.builtin.get_url:
+    url: "{{ nvidia_driver_repo }}/cuda-archive-keyring.gpg"
+    dest: /usr/share/keyrings/cuda-archive-keyring.gpg
+    mode: "0644"
+  become: true
+
+- name: Add the Ubuntu 26.04 NVIDIA repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/cuda-archive-keyring.gpg] {{ nvidia_driver_repo }}/ /"
+    filename: cuda-ubuntu2604
+    state: present
+    update_cache: true
+  become: true
+
+- name: Install NVIDIA open kernel modules and persistence daemon
+  ansible.builtin.apt:
+    name: "{{ nvidia_driver_packages }}"
+    state: present
+  become: true
+  notify: Record that a reboot is required
+
+- name: Enable and start nvidia-persistenced
+  ansible.builtin.systemd_service:
+    name: nvidia-persistenced
+    enabled: true
+    state: started
+  become: true

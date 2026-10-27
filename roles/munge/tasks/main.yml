@@ -2,15 +2,6 @@
 # Fixed UID/GID from .env, not whatever the package auto-assigns — the old
 # runbook calls UID mismatch the single most common cause of silent munge
 # authentication failure between nodes.
-- name: Install munge
-  ansible.builtin.dnf:
-    name:
-      - munge
-      - munge-libs
-      - munge-devel
-    state: present
-  become: true
-
 - name: Ensure the munge group has the fixed GID from .env
   ansible.builtin.group:
     name: munge
@@ -26,12 +17,19 @@
     system: true
     create_home: false
     home: /var/lib/munge
-    shell: /sbin/nologin
+    shell: /usr/sbin/nologin
     comment: "MUNGE Uid 'N' Gid Emporium"
   become: true
 
+- name: Install munge and development library
+  ansible.builtin.apt:
+    name: [munge, libmunge2, libmunge-dev]
+    state: present
+    policy_rc_d: 101
+  become: true
+
 - name: Generate the munge key on the head node
-  ansible.builtin.command: create-munge-key
+  ansible.builtin.command: mungekey --create
   args:
     creates: "{{ munge_key_path }}"
   when: inventory_hostname in groups['head']
@@ -55,6 +53,7 @@
   become: true
   when: inventory_hostname not in groups['head']
   no_log: true
+  notify: Restart munge
 
 - name: Fix ownership on the head node's own key too
   ansible.builtin.file:
@@ -83,6 +82,9 @@
     enabled: true
     state: started
   become: true
+
+- name: Apply munge key changes before testing credentials
+  ansible.builtin.meta: flush_handlers
 
 - name: Verify munge round-trips locally
   ansible.builtin.shell:

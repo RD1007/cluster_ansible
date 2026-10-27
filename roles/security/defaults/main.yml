@@ -17,7 +17,7 @@ security_sshd_password_authentication: false
 security_sshd_client_alive_interval: 300
 security_sshd_client_alive_count_max: 2
 
-security_admin_group: wheel
+security_admin_group: sudo
 
 security_auditd_rules:
   - "-w /etc/passwd -p wa -k identity"

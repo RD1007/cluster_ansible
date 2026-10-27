@@ -1,5 +1,6 @@
 # Managed by Ansible (roles/security) — do not edit by hand.
 PermitRootLogin {{ 'yes' if security_sshd_permit_root_login else 'no' }}
+KbdInteractiveAuthentication no
 PasswordAuthentication {{ 'yes' if security_sshd_password_authentication else 'no' }}
 ClientAliveInterval {{ security_sshd_client_alive_interval }}
 ClientAliveCountMax {{ security_sshd_client_alive_count_max }}

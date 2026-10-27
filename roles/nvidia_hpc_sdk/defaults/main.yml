@@ -1,4 +1,5 @@
 ---
-nvidia_hpc_sdk_repo_url: https://developer.download.nvidia.com/hpc-sdk/rhel/nvhpc.repo
-nvidia_hpc_sdk_package: nvhpc
+nvidia_hpc_sdk_repo: https://developer.download.nvidia.com/hpc-sdk/ubuntu/amd64
+nvidia_hpc_sdk_key_url: https://developer.download.nvidia.com/hpc-sdk/ubuntu/DEB-GPG-KEY-NVIDIA-HPC-SDK
+nvidia_hpc_sdk_package: nvhpc-26-9
 nvidia_hpc_sdk_modulefiles_dir: /opt/nvidia/hpc_sdk/modulefiles

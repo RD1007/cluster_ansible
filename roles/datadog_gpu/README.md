@@ -7,7 +7,7 @@ GPU.
 **Version assertions** — the ones native GPU Monitoring actually needs to
 work at all, checked before anything installs, not discovered after:
 `datadog_agent_version != '7.82.0'` (known kernel-panic bug), running
-kernel ≥ `datadog_min_kernel_version` (RHEL 9 ships 5.14, satisfies this),
+kernel ≥ `datadog_min_kernel_version` (Ubuntu 26.04 exceeds this minimum),
 installed NVIDIA driver ≥ `datadog_min_driver_version` (the last one needs
 `nvidia-smi`, so it's the one live check here — the others are config-time
 checks against values already in `group_vars/all/datadog.yml`, not live

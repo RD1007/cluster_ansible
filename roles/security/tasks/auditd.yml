@@ -1,7 +1,7 @@
 ---
 - name: Install auditd
-  ansible.builtin.dnf:
-    name: audit
+  ansible.builtin.apt:
+    name: auditd
     state: present
 
 - name: Enable and start auditd

@@ -1,0 +1,14 @@
+---
+# Non-secret Datadog config. DD_API_KEY/DD_APP_KEY/DD_SITE/DD_NAME_PREFIX/
+# DD_ENV/DD_TAGS come from .env via 00-env.yml; these knobs are the same
+# regardless of whose org it is, so they live here instead.
+datadog_agent_version: "7.81.0"        # pinned away from 7.82.0 — known kernel-panic bug
+datadog_min_kernel_version: "5.8"      # Ubuntu 26.04 exceeds this minimum
+datadog_min_driver_version: "450.51"
+
+datadog_gpu_backend: native            # native | dcgm | both — native is default; dcgm is legacy/opt-in
+
+# `make dd-monitors` is the only thing that should ever flip this. Leaving
+# it false means no monitor/dashboard API call happens during implementation
+# or testing, full stop.
+dd_manage_monitors: false

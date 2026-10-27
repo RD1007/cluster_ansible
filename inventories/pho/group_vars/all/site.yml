@@ -19,3 +19,7 @@ slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
 # freeze have to assert on it from playbooks that never load
 # roles/power_management.
 gpu_power_cap_unit: scc26-gpu-power-cap.service
+
+# Ubuntu 26.04 defaults to sudo-rs; use the installed traditional sudo
+# for Ansible's password prompt/stdin protocol without changing OS defaults.
+ansible_become_exe: /usr/bin/sudo.ws

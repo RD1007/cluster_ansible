@@ -1,12 +1,7 @@
 ---
-# The head node is also a member of `compute` (it runs slurmd too, per
-# build-a-cluster/README.md's "use the head/login node as a compute node
-# as well") — so only the *install* step skips it, since slurm_controller
-# already installed every RPM there, slurm-slurmd included. Configuring
-# and starting slurmd applies to head the same as any other compute node.
-- name: Install the compute-only Slurm RPMs
+# Ubuntu separates slurmctld and slurmd; head also needs the compute package.
+- name: Install slurmd on every compute node including head
   ansible.builtin.include_tasks: install.yml
-  when: inventory_hostname not in groups['head']
 
 - name: Configure and start slurmd (configless mode)
   ansible.builtin.include_tasks: slurmd.yml

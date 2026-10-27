@@ -1,0 +1,42 @@
+---
+# Pho is a shared academic resource, not a PDU-capped competition cluster —
+# there is no real wattage penalty here. Values are set generous on purpose
+# so the derived cap just clamps to gpu_max_watts; what's being rehearsed is
+# the mechanism (derive -> nvidia-smi -pl -> persist via systemd), not a
+# real budget. Simplification: this treats Pho as if it were uniformly
+# populated like scc26, which it is not (only pho-gpu1 has GPUs) — good
+# enough to exercise the plumbing, not a real per-node power model.
+power_budget_watts: "{{ power_budget_watts_env | default(100000, true) | int }}"
+power_dq_watts: 110000
+power_safety_margin: "{{ power_safety_margin_env | default(0.10, true) | float }}"
+power_psu_derate: "{{ power_psu_derate_env | default(0.06, true) | float }}"
+power_platform_reserve_watts: "{{ power_platform_reserve_watts_env | default(1400, true) | int }}"
+
+# Xeon Gold 6226R (named in build-a-cluster/README.md's HPL section) — 150 W
+# TDP per its published spec sheet; confirm before relying on it for anything real.
+cpu_tdp_watts: 150
+cpus_per_node: 2
+
+# Only pho-gpu1 has GPUs; model/count are not documented anywhere in
+# build-a-cluster/README.md. TBD — confirm with `nvidia-smi -L` and fix
+# this before rehearsing Phase 5 on Pho for real.
+gpus_per_node: 1
+gpu_max_watts: 300
+gpu_min_watts: 100
+
+# Same formula as scc26/group_vars/all/power.yml. cpu_total scales by all
+# 3 nodes in `compute`; gpu_count scales by the 1 node in `gpu` — the
+# generous power_budget_watts above means this clamps to gpu_max_watts
+# regardless, which is the point (see the note at the top of this file).
+# The `if` guards a GPU-less inventory: without it this divides by zero and
+# takes down every host in the play, GPU or not — exactly the hardware
+# Plan-B case PLAN.md says the formula has to survive.
+gpu_power_cap_raw: >-
+  {{ 0 if ((groups['gpu'] | default([]) | length) == 0 or (gpus_per_node | int) == 0) else (
+       (power_budget_watts | float)
+         * (1 - (power_safety_margin | float))
+         * (1 - (power_psu_derate | float))
+       - ((cpu_tdp_watts | float) * (cpus_per_node | int) * (groups['compute'] | length))
+       - (power_platform_reserve_watts | float)
+     ) / ((gpus_per_node | int) * (groups['gpu'] | length)) }}
+gpu_power_cap: "{{ [[gpu_power_cap_raw | float, gpu_min_watts | float] | max, gpu_max_watts | float] | min | round | int }}"

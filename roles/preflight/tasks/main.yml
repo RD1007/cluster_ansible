@@ -5,16 +5,19 @@
 # hide a bad .env behind a connection timeout.
 
 - name: Assert every .env var with no safe default is actually set
+  vars:
+    preflight_env_checks: >-
+      {{ preflight_required_env_vars + preflight_additional_required_env_vars
+         + (preflight_monitoring_env_vars if preflight_monitoring_enabled else []) }}
   ansible.builtin.assert:
     that:
-      - item.value | default('', true) | length > 0
+      - (preflight_env_checks | selectattr('name', 'equalto', item) | first).value | default('', true) | length > 0
     fail_msg: >-
-      {{ item.name }} is not set. Copy .env.example to .env, set {{ item.name }},
+      {{ item }} is not set. Copy .env.example to .env, set {{ item }},
       then re-run `make ping` (or `. scripts/env.sh` in your own shell).
-    success_msg: "{{ item.name }} is set."
-  loop: "{{ preflight_required_env_vars }}"
-  loop_control:
-    label: "{{ item.name }}"
+    success_msg: "{{ item }} is set."
+  # Loop over names only: Ansible logs loop items, including their values.
+  loop: "{{ preflight_env_checks | map(attribute='name') | list }}"
   delegate_to: localhost
   run_once: true
 

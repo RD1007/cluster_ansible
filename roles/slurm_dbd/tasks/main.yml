@@ -4,17 +4,17 @@
   when: inventory_hostname not in groups['head']
 
 - name: Install MariaDB
-  ansible.builtin.dnf:
+  ansible.builtin.apt:
     name:
       - mariadb-server
-      - mariadb-devel
+      - python3-pymysql
     state: present
   become: true
 
 - name: Deploy innodb tuning
   # Reused verbatim from build-a-cluster/files/slurm/innodb.cnf.
   ansible.builtin.copy:
-    dest: /etc/my.cnf.d/innodb.cnf
+    dest: /etc/mysql/mariadb.conf.d/60-scc26-innodb.cnf
     content: |
       # Managed by Ansible (roles/slurm_dbd) — do not edit by hand.
       [mysqld]
@@ -34,35 +34,29 @@
     state: started
   become: true
 
-- name: Check whether the Slurm accounting database already exists
-  ansible.builtin.command: mysql -N -e "SHOW DATABASES LIKE 'slurm_acct_db'"
-  register: slurm_dbd_db_check
-  changed_when: false
-  become: true
-
-- name: Create the Slurm accounting database and grant
-  when: slurm_dbd_db_check.stdout | trim == ''
-  become: true
-  block:
-    - name: Create the database
-      ansible.builtin.command: mysql -e "CREATE DATABASE slurm_acct_db;"
-      changed_when: true
-
-    - name: Grant the slurm user access
-      ansible.builtin.command: >-
-        mysql -e "GRANT ALL ON slurm_acct_db.* TO 'slurm'@'localhost'
-        IDENTIFIED BY '{{ slurm_db_password }}' WITH GRANT OPTION;"
-      no_log: true
-      changed_when: true
-
-- name: Install the slurmdbd RPMs from the shared build output
-  ansible.builtin.dnf:
-    name:
-      - "{{ slurm_build_rpm_dir }}/slurm-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
-      - "{{ slurm_build_rpm_dir }}/slurm-perlapi-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
-      - "{{ slurm_build_rpm_dir }}/slurm-slurmdbd-{{ sw.slurm.version }}-1.el9.x86_64.rpm"
+- name: Create the Slurm accounting database
+  ansible.mysql.mysql_db:
+    name: slurm_acct_db
     state: present
-    disable_gpg_check: true
+    login_unix_socket: /run/mysqld/mysqld.sock
+  become: true
+
+- name: Create or update the Slurm accounting database user
+  ansible.mysql.mysql_user:
+    name: slurm
+    host: localhost
+    password: "{{ slurm_db_password }}"
+    priv: 'slurm_acct_db.*:ALL'
+    state: present
+    login_unix_socket: /run/mysqld/mysqld.sock
+  no_log: true
+  become: true
+
+- name: Install Ubuntu slurmdbd and its database plugin
+  ansible.builtin.apt:
+    name: [slurmdbd, slurm-wlm-mysql-plugin]
+    state: present
+    policy_rc_d: 101
   become: true
 
 - name: Deploy slurmdbd.conf

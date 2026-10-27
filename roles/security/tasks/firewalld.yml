@@ -1,8 +1,17 @@
 ---
 - name: Ensure firewalld is installed
-  ansible.builtin.dnf:
-    name: firewalld
+  ansible.builtin.apt:
+    name: [firewalld, python3-firewall]
     state: present
+    policy_rc_d: 101
+
+- name: Allow SSH in the permanent configuration before starting firewalld
+  ansible.posix.firewalld:
+    service: ssh
+    zone: "{{ security_firewalld_zone }}"
+    permanent: true
+    offline: true
+    state: enabled
 
 - name: Enable and start firewalld
   ansible.builtin.systemd_service:

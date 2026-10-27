@@ -1,17 +1,7 @@
 ---
-# The head node gets every built RPM, not a curated subset — matches
-# build-a-cluster/README.md ("for the head/login node, you can go ahead
-# and install all the packages").
-- name: Find all built Slurm RPMs
-  ansible.builtin.find:
-    paths: "{{ slurm_build_rpm_dir }}"
-    patterns: "slurm-*.rpm"
-  register: slurm_controller_all_rpms
-  become: true
-
-- name: Install every built Slurm RPM
-  ansible.builtin.dnf:
-    name: "{{ slurm_controller_all_rpms.files | map(attribute='path') | list }}"
+- name: Install Ubuntu slurm_controller packages without starting unconfigured daemons
+  ansible.builtin.apt:
+    name: [slurmctld]
     state: present
-    disable_gpg_check: true
+    policy_rc_d: 101
   become: true

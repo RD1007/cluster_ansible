@@ -1,9 +1,29 @@
 ---
+- name: Verify key-only SSH works before disabling password authentication
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=10
+      - -i
+      - "{{ ansible_ssh_private_key_file | expanduser }}"
+      - -p
+      - "{{ ansible_port | default(22) | string }}"
+      - "{{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}"
+      - 'true'
+  delegate_to: localhost
+  become: false
+  changed_when: false
+  check_mode: false
+  when: not security_sshd_password_authentication
+
 - name: Firewalld
   ansible.builtin.include_tasks: firewalld.yml
 
-- name: SELinux
-  ansible.builtin.include_tasks: selinux.yml
+- name: AppArmor
+  ansible.builtin.include_tasks: apparmor.yml
 
 - name: Sshd hardening
   ansible.builtin.include_tasks: sshd.yml

@@ -1,10 +1,10 @@
 ---
 - name: Install CXL/ndctl/daxctl userspace tools
-  ansible.builtin.dnf:
+  ansible.builtin.apt:
     name:
       - ndctl
       - daxctl
-      - cxl-cli
+      - cxl
     state: present
   become: true
 

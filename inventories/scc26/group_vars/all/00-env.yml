@@ -14,8 +14,8 @@ cluster_domain: "{{ lookup('ansible.builtin.env', 'CLUSTER_DOMAIN') | default('s
 ansible_user: "{{ lookup('ansible.builtin.env', 'SSH_USER') | default('gburdell3', true) }}"
 ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'SSH_KEY') | default('~/.ssh/id_ed25519', true) }}"
 
-head_node_env: "{{ lookup('ansible.builtin.env', 'HEAD_NODE') }}"
-compute_nodes_env: "{{ lookup('ansible.builtin.env', 'COMPUTE_NODES') }}"
+head_node_env: "{{ lookup('ansible.builtin.env', 'HEAD_NODE') | default(groups['head'][0], true) }}"
+compute_nodes_env: "{{ lookup('ansible.builtin.env', 'COMPUTE_NODES') | default(groups['compute'] | join(','), true) }}"
 
 slurm_cluster_name: "{{ lookup('ansible.builtin.env', 'SLURM_CLUSTER_NAME') | default(cluster_name, true) }}"
 slurm_db_password: "{{ lookup('ansible.builtin.env', 'SLURM_DB_PASSWORD') }}"

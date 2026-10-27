@@ -1,0 +1,8 @@
+---
+# Observed 2026-10-26: two Xeon Gold 6226R sockets with SMT enabled.
+slurm_node_spec:
+  cpus: 64
+  sockets: 2
+  cores_per_socket: 16
+  threads_per_core: 2
+  real_memory_mb: 180000

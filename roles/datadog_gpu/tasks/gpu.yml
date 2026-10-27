@@ -1,0 +1,39 @@
+---
+- name: Assert the pinned Agent version isn't the known-bad 7.82.0
+  # This is a config-time check, not a live one — no need to query the
+  # installed agent when the thing being verified is the version we're
+  # about to ask apt to install.
+  ansible.builtin.assert:
+    that:
+      - datadog_agent_version != '7.82.0'
+    fail_msg: >-
+      datadog_agent_version is pinned to 7.82.0, which has a known
+      kernel-panic bug — pin a different version in
+      group_vars/all/datadog.yml.
+  delegate_to: localhost
+  run_once: true
+
+- name: Assert the running kernel satisfies GPU monitoring's minimum
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.kernel is version(datadog_min_kernel_version, '>=')
+    fail_msg: >-
+      Kernel {{ ansible_facts.kernel }} is older than the
+      {{ datadog_min_kernel_version }} GPU monitoring needs.
+
+- name: Query the installed NVIDIA driver version
+  ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: datadog_gpu_driver_version
+  changed_when: false
+
+- name: Assert the installed driver satisfies GPU monitoring's minimum
+  ansible.builtin.assert:
+    that:
+      - datadog_gpu_driver_version.stdout_lines[0] is version(datadog_min_driver_version, '>=')
+    fail_msg: >-
+      Driver {{ datadog_gpu_driver_version.stdout_lines[0] }} is older
+      than the {{ datadog_min_driver_version }} GPU monitoring needs.
+
+- name: Deploy the DCGM exporter (opt-in, legacy path)
+  ansible.builtin.include_tasks: dcgm_exporter.yml
+  when: datadog_gpu_backend in ['dcgm', 'both']

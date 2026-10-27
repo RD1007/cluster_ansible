@@ -7,6 +7,11 @@
   hosts: all
   become: true
   tasks:
+    - name: Check the Ubuntu reboot-required marker
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: validate_ubuntu_reboot_marker
+
     - name: Check for a pending reboot
       ansible.builtin.stat:
         path: "{{ reboot_required_marker }}"
@@ -16,7 +21,10 @@
       ansible.builtin.assert:
         that:
           - not validate_reboot_marker.stat.exists
-        fail_msg: "{{ inventory_hostname }} has a reboot pending — see {{ reboot_required_marker }}."
+          - not validate_ubuntu_reboot_marker.stat.exists
+        fail_msg: >-
+          {{ inventory_hostname }} has a reboot pending — inspect
+          /var/run/reboot-required and {{ reboot_required_marker }}.
 
     - name: Check the installed GPU count
       ansible.builtin.command: nvidia-smi -L
@@ -66,13 +74,13 @@
       when: has_gpu | default(false)
 
     - name: List cluster admin accounts
-      ansible.builtin.command: "getent group {{ security_admin_group | default('wheel') }}"
+      ansible.builtin.command: "getent group {{ security_admin_group | default('sudo') }}"
       register: validate_admins
       changed_when: false
       tags: [show-users]
 
     # CORE asks about "user and admin accounts", so list both. UID >= 1000
-    # is the RHEL convention for a real login account vs. a service one.
+    # is the Ubuntu convention for a real login account vs. a service one.
     - name: List cluster login accounts
       ansible.builtin.shell:
         cmd: >-
@@ -90,9 +98,9 @@
           ldap_managed: "{{ users_ssh_ldap_managed }}"
       tags: [show-users]
 
-    - name: Gather SELinux status
-      ansible.builtin.command: getenforce
-      register: validate_selinux
+    - name: Gather AppArmor status
+      ansible.builtin.command: aa-status --json
+      register: validate_apparmor
       changed_when: false
       tags: [security-report]
 
@@ -112,24 +120,22 @@
     - name: Print the security report
       ansible.builtin.debug:
         msg:
-          selinux: "{{ validate_selinux.stdout }}"
+          apparmor: "{{ validate_apparmor.stdout | from_json }}"
           firewalld_active_zones: "{{ validate_firewalld.stdout_lines }}"
           sshd_config_valid: "{{ validate_sshd.rc == 0 }}"
           auditd: "{{ ansible_facts.services['auditd.service'].state | default('absent') }}"
       tags: [security-report]
 
-    # Gathering these and only printing them let a cluster with SELinux
-    # permissive and firewalld down still exit 0 — security is graded.
+    # Require enforcing AppArmor profiles and active security services.
     - name: Fail if the security posture regressed
       ansible.builtin.assert:
         that:
-          - validate_selinux.stdout | trim == 'Enforcing'
+          - (validate_apparmor.stdout | from_json).get('profiles', {}).values() | select('equalto', 'enforce') | list | length > 0
           - (validate_firewalld.stdout_lines | length) > 0
           - validate_sshd.rc == 0
           - ansible_facts.services['auditd.service'].state | default('absent') == 'running'
         fail_msg: >-
-          {{ inventory_hostname }}: selinux={{ validate_selinux.stdout | trim }}
-          (want Enforcing), firewalld zones={{ validate_firewalld.stdout_lines | length }}
+          {{ inventory_hostname }}: AppArmor must have enforcing profiles; firewalld zones={{ validate_firewalld.stdout_lines | length }}
           (want >0), sshd -t rc={{ validate_sshd.rc }} (want 0),
           auditd={{ ansible_facts.services['auditd.service'].state | default('absent') }} (want running).
       tags: [security-report]

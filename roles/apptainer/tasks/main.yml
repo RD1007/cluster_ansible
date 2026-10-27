@@ -1,20 +1,16 @@
 ---
-# Installed from the official GitHub release RPM directly, not an EPEL
-# package name — confirmed the exact release asset exists
-# (apptainer-1.5.3-1.x86_64.rpm) rather than assuming EPEL9 carries it.
-- name: Download the Apptainer RPM
+- name: Download the Apptainer Debian package
   ansible.builtin.get_url:
     url: "{{ sw.apptainer.url }}"
-    dest: "{{ apptainer_rpm_dest }}"
+    dest: "{{ apptainer_deb_dest }}"
     checksum: "{{ ('sha256:' + sw.apptainer.sha256) if (sw.apptainer.sha256 | length > 0) else omit }}"
     mode: "0644"
   become: true
 
 - name: Install Apptainer
-  ansible.builtin.dnf:
-    name: "{{ apptainer_rpm_dest }}"
+  ansible.builtin.apt:
+    deb: "{{ apptainer_deb_dest }}"
     state: present
-    disable_gpg_check: true
   become: true
 
 - name: Verify apptainer is on PATH

@@ -1,5 +1,6 @@
 ---
 collections:
+  - name: ansible.mysql
   - name: datadog.dd
   - name: community.general
   - name: ansible.posix

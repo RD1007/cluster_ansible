@@ -3,6 +3,11 @@
   ansible.builtin.meta: end_host
   when: fabric_mode == 'none'
 
+- name: Require vendor mlnx_qos before changing RoCE interfaces
+  ansible.builtin.command: mlnx_qos --help
+  changed_when: false
+  when: fabric_mode == 'ethernet_roce'
+
 - name: RDMA/RoCE userspace tools
   ansible.builtin.include_tasks: packages.yml
 

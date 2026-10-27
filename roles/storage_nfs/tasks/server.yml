@@ -1,8 +1,8 @@
 ---
 - name: Install NFS server packages
-  ansible.builtin.dnf:
+  ansible.builtin.apt:
     name:
-      - nfs-utils
+      - nfs-kernel-server
       - nfs4-acl-tools
     state: present
 
@@ -18,6 +18,12 @@
     - "{{ nfs_export }}/apps"
     - "{{ nfs_export }}/home"
 
+- name: Ensure exports.d exists
+  ansible.builtin.file:
+    path: /etc/exports.d
+    state: directory
+    mode: "0755"
+
 - name: Configure the export
   ansible.builtin.template:
     src: exports.j2
@@ -29,6 +35,6 @@
 
 - name: Enable and start the NFS server
   ansible.builtin.systemd_service:
-    name: nfs-server
+    name: nfs-kernel-server
     enabled: true
     state: started

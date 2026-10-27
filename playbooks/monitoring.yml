@@ -5,6 +5,9 @@
   hosts: all
   become: true
   roles:
-    - datadog_pdu
-    - datadog_gpu
-    - datadog_agent
+    - role: datadog_pdu
+      when: monitoring_enabled | default(true)
+    - role: datadog_gpu
+      when: monitoring_enabled | default(true)
+    - role: datadog_agent
+      when: monitoring_enabled | default(true)

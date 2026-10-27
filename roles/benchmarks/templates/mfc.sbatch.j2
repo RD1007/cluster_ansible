@@ -9,4 +9,4 @@
 
 cd $SLURM_SUBMIT_DIR
 module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
-"{{ benchmarks_dir }}/mfc/src/mfc.sh" run <case-dir> -j {{ ansible_processor_vcpus | default(4) }}
+"{{ benchmarks_dir }}/mfc/src/mfc.sh" run <case-dir> -j {{ ansible_facts.processor_vcpus | default(4) }}

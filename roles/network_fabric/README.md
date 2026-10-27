@@ -31,8 +31,11 @@ triangle) the same way `cxl_memory` no-ops without CXL hardware.
   `/etc/hosts`) but not a subnet manager.** A switchless IB triangle needs
   a separate `opensm` per link (every link is its own subnet) — not built
   here. `ethernet_roce` is the default specifically to avoid this.
-- **`mlnx-tools` (provides `mlnx_qos`) may need a repo beyond RHEL9
-  AppStream/EPEL** — confirm once hardware arrives.
+- **Install NVIDIA/Mellanox vendor tools providing `mlnx_qos` before RoCE setup.**
+  Ubuntu's archive does not carry `mlnx-tools`; the role checks the command
+  before making fabric changes. Vendor tool installation and adapter firmware
+  remain hardware-specific. NetworkManager is restricted to dedicated fabric
+  ports so Ubuntu's existing management renderer retains its interfaces.
 - **`NCCL_IB_GID_INDEX=3`** is the commonly-cited RoCEv2 default, not a
   measured one — confirm against `show_gids` on real hardware.
 

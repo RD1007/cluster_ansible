@@ -13,23 +13,27 @@ AuthType=auth/munge
 AccountingStorageType=accounting_storage/slurmdbd
 AccountingStorageHost={{ groups['head'][0] }}
 AccountingStorageUser=slurm
+{% if groups['gpu'] | default([]) | length > 0 %}
 AccountingStorageTRES=gres/gpu
+{% endif %}
 AccountingStorageEnforce=limits,qos
 
+{% if groups['gpu'] | default([]) | length > 0 %}
 GresTypes=gpu
+{% endif %}
 SelectType=select/cons_tres
 TaskPlugin=task/cgroup,task/affinity
 MpiDefault=pmix
 PriorityType=priority/multifactor
 
 {% for node in groups['compute'] %}
-{% set spec = hostvars[node].slurm_node_spec %}
+{% set spec = hostvars[node].slurm_node_spec | default({}) %}
 {% set facts = hostvars[node].ansible_facts %}
 {% set cpus = spec.cpus | default(facts.get('processor_vcpus', 2)) %}
 {% set sockets = spec.sockets | default(facts.get('processor_count', 1)) %}
 {% set cores_per_socket = spec.cores_per_socket | default(facts.get('processor_cores', 2)) %}
 {% set threads_per_core = spec.threads_per_core | default(facts.get('processor_threads_per_core', 1)) %}
-{% set real_memory = spec.real_memory_mb | default(facts.get('memtotal_mb', 8192)) %}
+{% set real_memory = spec.real_memory_mb | default(((facts.get('memtotal_mb', 8192) | int) * 0.95) | int) %}
 NodeName={{ node }} CPUs={{ cpus }} Sockets={{ sockets }} CoresPerSocket={{ cores_per_socket }} ThreadsPerCore={{ threads_per_core }} RealMemory={{ real_memory }}{% if hostvars[node].has_gpu | default(false) %} Gres=gpu:{{ hostvars[node].gpus_per_node }}{% endif %}{% if hostvars[node].node_cxl_detected | default(false) %} Feature=cxl{% endif %} State=UNKNOWN
 {% endfor %}
 

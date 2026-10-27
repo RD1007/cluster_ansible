@@ -40,7 +40,7 @@ inputs change.
 
 **No reboots after the benchmarking freeze** (PLAN.md's competition
 timeline) — anything that needs one (driver install, kernel cmdline,
-SELinux enable-from-disabled, hugepages, SMT) has to land before that
+hugepages, SMT) has to land before that
 point. Every role that needs a reboot appends a reason to
 `reboot_required_marker` (`/var/run/scc26-reboot-required.txt`); `make
 freeze`/`make validate` fail while it's non-empty.

@@ -1,0 +1,32 @@
+---
+- name: Download the NVIDIA HPC SDK signing key
+  ansible.builtin.get_url:
+    url: "{{ nvidia_hpc_sdk_key_url }}"
+    dest: /usr/share/keyrings/nvidia-hpcsdk.asc
+    mode: "0644"
+  become: true
+
+- name: Add the NVIDIA HPC SDK apt repository
+  ansible.builtin.apt_repository:
+    repo: "deb [arch=amd64 signed-by=/usr/share/keyrings/nvidia-hpcsdk.asc] {{ nvidia_hpc_sdk_repo }} /"
+    filename: nvhpc
+    state: present
+    update_cache: true
+  become: true
+
+- name: Install the NVIDIA HPC SDK (includes HPC-X)
+  ansible.builtin.apt:
+    name: "{{ nvidia_hpc_sdk_package }}"
+    state: present
+  become: true
+
+- name: Add the HPC SDK's own modulefiles to Lmod's search path
+  # The SDK ships its own Lmod-compatible modulefiles — no need to
+  # hand-write one the way gcc_openmpi's build does.
+  ansible.builtin.copy:
+    dest: /etc/profile.d/z01-scc26-nvhpc-modulepath.sh
+    content: |
+      # Managed by Ansible (roles/nvidia_hpc_sdk) — do not edit by hand.
+      module use {{ nvidia_hpc_sdk_modulefiles_dir }}
+    mode: "0644"
+  become: true

@@ -1,31 +1,4 @@
 ---
-- name: Skip on nodes with no GPU
-  ansible.builtin.meta: end_host
-  when: not (has_gpu | default(false))
-
-- name: Add the NVIDIA CUDA repo
-  ansible.builtin.get_url:
-    url: "{{ nvidia_driver_cuda_repo_url }}"
-    dest: /etc/yum.repos.d/cuda-rhel9.repo
-    mode: "0644"
-  become: true
-
-- name: Install the NVIDIA driver module stream
-  ansible.builtin.dnf:
-    name: "@nvidia-driver:{{ nvidia_driver_module_stream }}"
-    state: present
-  become: true
-  notify: Record that a reboot is required
-
-- name: Install nvidia-persistenced
-  ansible.builtin.dnf:
-    name: nvidia-persistenced
-    state: present
-  become: true
-
-- name: Enable and start nvidia-persistenced
-  ansible.builtin.systemd_service:
-    name: nvidia-persistenced
-    enabled: true
-    state: started
-  become: true
+- name: Configure GPU software only on GPU nodes
+  ansible.builtin.include_tasks: gpu.yml
+  when: has_gpu | default(false)

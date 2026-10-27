@@ -1,2 +1,2 @@
 ---
-# Intentionally empty — see roles/slurm_dbd/defaults/main.yml for why.
+# Uses native Ubuntu Slurm packages and systemd units.

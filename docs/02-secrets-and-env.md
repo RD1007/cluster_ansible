@@ -13,9 +13,11 @@ Most keys have a sensible fallback baked into `00-env.yml` (`fabric_mode`,
 `power_budget_watts`, `dd_site`, ...) specifically so `make check` — which
 never sources `.env` — still renders something sane. A handful have **no**
 safe default, because a fake one would be actively misleading:
-`HEAD_NODE`, `COMPUTE_NODES`, `SLURM_DB_PASSWORD`, `PDU_HOST`,
-`DD_API_KEY`, `DD_APP_KEY`. Those six are exactly what `roles/preflight`
-asserts on, by name, before anything else runs.
+`SLURM_DB_PASSWORD` is required. HEAD_NODE and COMPUTE_NODES default to
+inventory membership. PDU_HOST and DD_API_KEY are required when
+preflight_monitoring_enabled is true; the ubuntu-lab inventory disables
+monitoring and those checks. DD_APP_KEY is used only for opt-in Datadog
+API operations. See docs/12-ubuntu-single-node.md for a dedicated lab env.
 
 ## Topology keys differ by inventory
 

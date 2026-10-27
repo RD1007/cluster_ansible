@@ -6,7 +6,8 @@ SHELL := /bin/bash
 
 INV       ?= scc26
 INVENTORY := inventories/$(INV)
-PLAYBOOK  := ansible-playbook -i $(INVENTORY)
+ANSIBLE_ARGS ?=
+PLAYBOOK  := ansible-playbook -i $(INVENTORY) $(ANSIBLE_ARGS)
 WITH_ENV  := . scripts/env.sh &&
 
 .PHONY: help deps check ping site \
@@ -24,6 +25,7 @@ deps: ## Install required Ansible collections
 check: ## Lint + syntax-check every playbook + power-math test + inventory graphs. No network, no nodes.
 	ansible-lint
 	./scripts/test-power-math.sh
+	ansible-playbook -i inventories/ubuntu-lab tests/ubuntu-lab.yml
 	@shopt -s nullglob; \
 	for pb in playbooks/*.yml; do \
 		echo "syntax-check: $$pb"; \
@@ -41,10 +43,10 @@ ping: ## Connectivity check + preflight .env assertions
 site: ## Full build: bootstrap -> security -> network -> gpu -> cxl -> slurm -> software -> monitoring
 	$(WITH_ENV) $(PLAYBOOK) playbooks/site.yml
 
-bootstrap: ## Preflight + common (crb/epel, dev tools, chrony, sysctl)
+bootstrap: ## Preflight + common (Ubuntu packages, dev tools, chrony, sysctl)
 	$(WITH_ENV) $(PLAYBOOK) playbooks/bootstrap.yml
 
-security: ## firewalld, SELinux, sshd hardening, sudoers, auditd, users, NFS home
+security: ## firewalld, AppArmor, sshd hardening, sudoers, auditd, users, NFS home
 	$(WITH_ENV) $(PLAYBOOK) playbooks/security.yml
 
 network: ## Derive and apply the fabric triangle from fabric.yml
@@ -107,5 +109,5 @@ booth: ## Bring up the booth-display dashboard (creates it via the API if needed
 show-users: ## CORE demo: list cluster user/admin accounts
 	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml --tags show-users
 
-security-report: ## CORE demo: firewalld/SELinux/sshd/auditd status across the cluster
+security-report: ## CORE demo: firewalld/AppArmor/sshd/auditd status across the cluster
 	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml --tags security-report

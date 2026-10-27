@@ -1,25 +1,16 @@
 ---
-# Builds on slurm_build_host only (see group_vars/all/slurm.yml for why
-# that isn't always `head`) and drops the result under /apps, which every
-# node already has mounted (storage_nfs, Phase 3) — no separate fetch/copy
-# to distribute the RPMs to other nodes.
-#
-# Ordering matters and is enforced by playbook order, not by this role:
-# nvidia_cuda (Phase 5) must have already installed NVML on this specific
-# host, or Slurm's build won't detect it and gres.conf's AutoDetect=nvml
-# will have nothing to bind to.
-- name: Only build on the designated build host
-  ansible.builtin.meta: end_host
-  when: inventory_hostname != slurm_build_host
-
-- name: Install Slurm/pmix build dependencies
-  ansible.builtin.dnf:
-    name: "{{ slurm_build_dependencies }}"
+# Retained role name for playbook compatibility. No RPM/source build is needed.
+- name: Install Ubuntu Slurm client, plugins, and PMIx development files
+  ansible.builtin.apt:
+    name: [slurm-client, slurm-wlm-basic-plugins, libpmix-dev, libhwloc-dev, libevent-dev]
     state: present
+    policy_rc_d: 101
   become: true
 
-- name: Build and install pmix
-  ansible.builtin.include_tasks: pmix.yml
-
-- name: Build the Slurm RPMs
-  ansible.builtin.include_tasks: rpmbuild.yml
+- name: Install Slurm NVML plugin on GPU nodes
+  ansible.builtin.apt:
+    name: slurm-wlm-nvml-plugin
+    state: present
+    policy_rc_d: 101
+  become: true
+  when: has_gpu | default(false)

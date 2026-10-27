@@ -1,21 +1,7 @@
 ---
-# Whichever node in `gpu` builds Slurm, falling back to `head` if there are
-# no GPU nodes. Slurm's build auto-detects NVML at build time (needed for
-# gres.conf's AutoDetect=nvml), and nvidia_cuda only installs NVML on GPU
-# nodes (Phase 5). Pho's head node (pho-storage1) has no GPU, so this
-# resolves to pho-gpu1 instead — the built RPMs land in the shared /apps
-# path every node installs from regardless of who built them.
-slurm_build_host: "{{ groups['gpu'][0] if (groups['gpu'] | length > 0) else groups['head'][0] }}"
-
-# A global constant, not a slurm_build role default — gcc_openmpi (Phase 8)
-# needs this too, and role defaults from one playbook run don't reliably
-# carry over into a different playbook's separate ansible-playbook
-# invocation (e.g. `make software` run standalone, without `make slurm`
-# having run first in the same process).
-pmix_prefix: "/apps/pmix/{{ sw.pmix.version }}"
-
+# Ubuntu's PMIx headers and libraries use the multiarch prefix.
+pmix_prefix: /usr/lib/x86_64-linux-gnu/pmix2
 slurm_partition_name: cpu
-
 slurm_cluster_account: pho
 slurm_qos:
   - {name: normal, priority: 100}

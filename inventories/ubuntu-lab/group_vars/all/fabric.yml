@@ -1,0 +1,11 @@
+---
+# Pho is plain GT campus networking — no switchless triangle. `fabric_mode:
+# none` makes network_fabric no-op here the same way cxl_memory no-ops
+# without CXL hardware (fabric_edges is empty on purpose).
+fabric_mode: "{{ fabric_mode_env | default('none', true) }}"
+fabric_mtu: "{{ fabric_mtu_env | default(1500, true) | int }}"
+
+fabric_nodes: {}
+fabric_edges: []
+
+fabric_roce_pfc_priority: 3

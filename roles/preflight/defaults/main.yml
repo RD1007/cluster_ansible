@@ -4,13 +4,15 @@ preflight_check_ssh_key_exists: true
 # Vars with no safe default (see inventories/*/group_vars/all/00-env.yml) —
 # a missing one means a bug or a genuinely unset .env key, not an
 # intentional fallback, so preflight fails the run rather than guessing.
+preflight_monitoring_enabled: true
+preflight_additional_required_env_vars: []
 preflight_required_env_vars:
   - {name: HEAD_NODE, value: "{{ head_node_env }}"}
   - {name: COMPUTE_NODES, value: "{{ compute_nodes_env }}"}
   - {name: SLURM_DB_PASSWORD, value: "{{ slurm_db_password }}"}
+preflight_monitoring_env_vars:
   - {name: PDU_HOST, value: "{{ pdu_host }}"}
   - {name: DD_API_KEY, value: "{{ dd_api_key }}"}
-  - {name: DD_APP_KEY, value: "{{ dd_app_key }}"}
 
 # Values that get cast with `| int` / `| float`. Those filters turn an
 # unparseable string into 0 instead of raising, and a zero is never the

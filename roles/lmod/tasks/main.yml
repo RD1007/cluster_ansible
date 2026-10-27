@@ -1,7 +1,7 @@
 ---
 - name: Install Lmod
-  ansible.builtin.dnf:
-    name: Lmod
+  ansible.builtin.apt:
+    name: lmod
     state: present
   become: true
 

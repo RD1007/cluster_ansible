@@ -3,7 +3,7 @@ spack_prefix: /apps/spack
 
 # The pre-staged long-tail dependency set PLAN.md names explicitly
 # (NetCDF, HDF5, PnetCDF, FFTW, Boost, CMake — Python is already covered
-# by roles/common's dnf install).
+# by roles/common's apt install).
 spack_packages:
   - netcdf-c
   - netcdf-fortran

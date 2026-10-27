@@ -1,2 +1,2 @@
 ---
-apptainer_rpm_dest: "/tmp/apptainer-{{ sw.apptainer.version }}.rpm"
+apptainer_deb_dest: "/tmp/apptainer_{{ sw.apptainer.version }}_amd64.deb"

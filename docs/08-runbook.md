@@ -56,7 +56,7 @@ make idle      # park the cluster in a low-power sleep state — legal; power-of
 make booth              # bring up the booth-display dashboard, print its URL
 make manifest             # regenerate the provenance table
 make show-users           # CORE demo: list accounts
-make security-report      # CORE demo: firewalld/SELinux/sshd/auditd status
+make security-report      # CORE demo: firewalld/AppArmor/sshd/auditd status
 ```
 
 ## If something's wrong

@@ -1,2 +1,4 @@
-# Managed by Ansible (roles/slurm_controller) — do not edit by hand.
-AutoDetect=nvml
+# Managed by Ansible (roles/slurm_controller).
+{% for node in groups['gpu'] | default([]) %}
+NodeName={{ node }} AutoDetect=nvml
+{% endfor %}

@@ -1,5 +1,5 @@
 ---
-users_ssh_admin_group: "{{ security_admin_group | default('wheel') }}"
+users_ssh_admin_group: "{{ security_admin_group | default('sudo') }}"
 users_ssh_key_type: ed25519
 
 # One entry per cluster user: {name, admin, pubkey}. `pubkey` (the

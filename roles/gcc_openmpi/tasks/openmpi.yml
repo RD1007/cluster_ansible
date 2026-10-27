@@ -1,6 +1,6 @@
 ---
 - name: Install UCX (the PML the fabric env selects)
-  ansible.builtin.dnf:
+  ansible.builtin.apt:
     name: "{{ gcc_openmpi_ucx_packages }}"
     state: present
   become: true
@@ -42,7 +42,7 @@
         creates: "/tmp/openmpi-{{ sw.openmpi.version }}/Makefile"
 
     - name: Build OpenMPI
-      ansible.builtin.command: "make -j{{ ansible_processor_vcpus | default(4) }}"
+      ansible.builtin.command: "make -j{{ ansible_facts.processor_vcpus | default(4) }}"
       args:
         chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
       changed_when: true

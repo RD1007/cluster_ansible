@@ -19,7 +19,7 @@ READMEs.
 | **Adding new users** | `playbooks/adduser.yml` — one command, end to end | `make adduser USER=x` |
 | Job scheduler management | `roles/slurm_*`, QOS/limits/fairshare, accounting | `sinfo`, `sacctmgr show assoc` |
 | Cluster networking | `roles/network_fabric`, derived from one data structure | `make net-check` |
-| Security | firewalld on, SELinux enforcing, sshd hardening, auditd | `make security-report` |
+| Security | firewalld on, AppArmor enforcing profiles, sshd hardening, auditd | `make security-report` |
 | Monitoring | `roles/datadog_*` — GPU, PDU power, logs, monitors as code | booth dashboard |
 | Software environment mgmt | `roles/lmod`, `roles/apptainer`, `roles/spack`, pinned `versions.yml` | `module avail` |
 | Provenance | checksummed sources, `make manifest`, `patches/` index | `make manifest` |

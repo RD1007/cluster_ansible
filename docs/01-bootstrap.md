@@ -10,7 +10,7 @@ transitively.
    All of this runs `delegate_to: localhost` where it can, so a totally
    unreachable cluster still fails on the *first* thing wrong with it
    instead of a connection timeout masking a bad `.env`.
-2. **`roles/common`** — CRB + EPEL, the Development Tools group (needed to
+2. **`roles/common`** — Ubuntu universe/multiverse, build-essential and development packages (needed to
    bootstrap GCC later, `roles/gcc_openmpi`), chrony, and a starting-point
    sysctl profile for network buffers and swappiness.
 

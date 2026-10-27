@@ -1,13 +1,13 @@
 ---
-# Built once, on the head node, into /apps — every other node picks it up
-# from the shared NFS mount (storage_nfs, Phase 3) with no separate
-# distribution step, same as slurm_build's RPMs.
-- name: Only build on the head node
-  ansible.builtin.meta: end_host
-  when: inventory_hostname not in groups['head']
+- name: Install MPI runtime and build dependencies on every node
+  ansible.builtin.apt:
+    name: "{{ gcc_openmpi_ucx_packages }}"
+    state: present
 
-- name: Build GCC (RHEL9's stock GCC 11 bootstraps it)
+- name: Build the shared GCC installation on the head node
   ansible.builtin.include_tasks: gcc.yml
+  when: inventory_hostname in groups['head']
 
-- name: Build OpenMPI against that GCC and the pmix slurm_build already installed
+- name: Build shared OpenMPI with Ubuntu PMIx on the head node
   ansible.builtin.include_tasks: openmpi.yml
+  when: inventory_hostname in groups['head']

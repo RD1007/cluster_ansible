@@ -1,0 +1,21 @@
+---
+reboot_required_marker: /var/run/scc26-reboot-required.txt
+users_ssh_ldap_managed: false
+security_admin_group: sudo
+has_gpu: false
+gpus_per_node: 0
+monitoring_enabled: false
+preflight_monitoring_enabled: false
+preflight_additional_required_env_vars:
+  - {name: LAB_NODE_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'LAB_NODE_ADDRESS') }}"}
+# The fresh installation has a local ryan account; leave its home untouched.
+users_ssh_users: []
+# Test export lives on the OS filesystem. Do not mount or format the old md0 array.
+storage_nfs_export_clients: 127.0.0.1
+slurm_power_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
+slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
+gpu_power_cap_unit: scc26-gpu-power-cap.service
+
+# Ubuntu 26.04 defaults to sudo-rs; use the installed traditional sudo
+# for Ansible's password prompt/stdin protocol without changing OS defaults.
+ansible_become_exe: /usr/bin/sudo.ws

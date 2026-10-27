@@ -31,7 +31,7 @@
         creates: /tmp/gcc-src/build/Makefile
 
     - name: Build GCC — genuinely slow, hours not minutes
-      ansible.builtin.command: "make -j{{ ansible_processor_vcpus | default(4) }}"
+      ansible.builtin.command: "make -j{{ ansible_facts.processor_vcpus | default(4) }}"
       args:
         chdir: /tmp/gcc-src/build
       changed_when: true

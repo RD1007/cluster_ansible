@@ -6,6 +6,11 @@
   hosts: all
   become: true
   tasks:
+    - name: Check the Ubuntu reboot-required marker
+      ansible.builtin.stat:
+        path: /var/run/reboot-required
+      register: freeze_ubuntu_reboot_marker
+
     - name: Check for a pending reboot
       ansible.builtin.stat:
         path: "{{ reboot_required_marker }}"
@@ -21,9 +26,11 @@
       ansible.builtin.assert:
         that:
           - not freeze_reboot_marker.stat.exists
+          - not freeze_ubuntu_reboot_marker.stat.exists
         fail_msg: >-
           {{ inventory_hostname }} has a reboot pending:
           {{ (freeze_reboot_marker_content.content | b64decode) if freeze_reboot_marker.stat.exists else '' }}
+          Also inspect Ubuntu's /var/run/reboot-required marker.
           No hardware changes or reboots are allowed after the freeze —
           reboot now, before benchmarking starts.
 

@@ -1,27 +1,33 @@
 ---
-- name: Enable the CRB repo (needed for EPEL and several -devel packages later)
-  community.general.dnf_config_manager:
-    name: "{{ common_crb_repo }}"
-    state: enabled
+- name: Require Ubuntu 26.04
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version is version('26.04', '==')
+    fail_msg: This repository supports Ubuntu 26.04 LTS managed nodes only.
 
-- name: Install EPEL
-  ansible.builtin.dnf:
-    name: "{{ common_epel_release }}"
+- name: Install Ubuntu repository management tools
+  ansible.builtin.apt:
+    name: software-properties-common
     state: present
+    update_cache: true
+    cache_valid_time: 3600
 
-- name: Install the Development Tools group
-  ansible.builtin.dnf:
-    name: "@Development Tools"
-    state: present
+- name: Enable Ubuntu archive components
+  ansible.builtin.command: "add-apt-repository --yes --no-update {{ item }}"
+  loop: [universe, multiverse]
+  changed_when: false
 
-- name: Install base packages
-  ansible.builtin.dnf:
+- name: Install base and development packages
+  ansible.builtin.apt:
     name: "{{ common_packages }}"
     state: present
+    update_cache: true
+    cache_valid_time: 3600
 
-- name: Enable and start chronyd
+- name: Enable and start chrony
   ansible.builtin.systemd_service:
-    name: chronyd
+    name: chrony
     enabled: true
     state: started
 

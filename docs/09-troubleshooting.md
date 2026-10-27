@@ -14,16 +14,16 @@ defaulted) and re-run `make slurm`.
 
 ## `gres.conf`'s `AutoDetect=nvml` finds nothing
 
-Slurm's build auto-detects NVML *at build time* — if `nvidia_cuda` (Phase
-5, `make gpu`) hadn't already run on `slurm_build_host` when `slurm_build`
-ran, the resulting Slurm binaries have no NVML support at all, and no
-amount of re-running `slurmd` fixes it. Confirm phase order: `make gpu`
-before `make slurm`, always. See `04-slurm.md`.
+Check `nvidia-smi` first, then confirm the matching Ubuntu package
+`slurm-wlm-nvml-plugin` is installed on each GPU node. The plugin comes
+from multiverse and must match the installed Slurm basic plugins.
+CPU-only inventories do not configure NVML autodetection. See `04-slurm.md`.
 
 ## A node has a pending reboot and won't show it
 
-Check `/var/run/scc26-reboot-required.txt` on that node directly — every
-role that needs a reboot (SELinux disabled→enforcing, NVIDIA driver
+Check `/var/run/reboot-required` and `/var/run/scc26-reboot-required.txt`
+on that node directly — every
+role that needs a reboot (NVIDIA driver
 install) appends a dated reason there. `make validate`/`make freeze` read
 the same file; if they're not catching it, the marker path
 (`reboot_required_marker`, `group_vars/all/site.yml`) may have drifted

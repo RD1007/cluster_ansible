@@ -4,7 +4,10 @@
 - name: Gather facts for every node (the manifest describes all of them)
   hosts: all
   gather_facts: true
-  tasks: []
+  tasks:
+    - name: Gather installed Ubuntu package versions
+      ansible.builtin.package_facts:
+        manager: apt
 
 - name: Render the public hardware/software manifest
   hosts: head

@@ -1,3 +1,10 @@
+> Ubuntu migration (2026-10-26): Ubuntu 26.04 is now the sole managed OS.
+> Apt archive Slurm/PMIx packages replace source/RPM builds; AppArmor replaces
+> SELinux; Ubuntu service names and NVIDIA apt repositories are implemented.
+> See docs/12-ubuntu-single-node.md for current first-node instructions.
+> Earlier implementation/audit notes below describe the previous design
+> and are retained as history, not deployment instructions.
+
 # SCC26 Cluster Ansible — `scc_2026` / `RD1007/cluster_ansible`
 
 This is the canonical, living copy of the design doc for this repo — update it as
@@ -257,7 +264,7 @@ is written to be re-mapped when it lands.
 | Repo path | `/Users/ryan.dillon/other/scc_2026` (sibling of `team_phoenix`) |
 | Git identity | repo-local `RD1007 <RD1007@users.noreply.github.com>` |
 | Commit trailers | **no** `Co-Authored-By: Claude` — omitted everywhere |
-| Base OS | RHEL 9 / Rocky 9 (`ansible_os_family == "RedHat"`) |
+| Base OS | Ubuntu 26.04 LTS |
 | Git hooks | repo-local `core.hooksPath = .githooks` (empty), keeping the machine-global DataDog hook off a personal repo; global config untouched |
 | Comments | minimal inline `#`; meaning carried by task `name:`, prose in `docs/` and per-role `README.md` |
 | Plan doc | `scc_2026/PLAN.md` at repo root, mirrored to `claude-research/` |

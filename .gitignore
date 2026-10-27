@@ -1,5 +1,9 @@
 # Secrets / local config
 .env
+.env.*
+!.env.example
+!.env.*.example
+.venv/
 
 # Ansible runtime noise
 *.retry

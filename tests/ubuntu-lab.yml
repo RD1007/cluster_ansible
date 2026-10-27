@@ -1,0 +1,71 @@
+---
+# Controller-side regression checks. No SSH, sudo or managed-node changes.
+- name: Check the Ubuntu CPU-only inventory and templates
+  hosts: all
+  connection: local
+  gather_facts: false
+  vars:
+    ubuntu_test_slurm: "{{ lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2') }}"
+    ubuntu_test_gres: "{{ lookup('ansible.builtin.template', '../roles/slurm_controller/templates/gres.conf.j2') }}"
+    ubuntu_test_slurmd: "{{ lookup('ansible.builtin.template', '../roles/slurm_compute/templates/slurmd-override.conf.j2') }}"
+  tasks:
+    - name: Verify lab isolation and observed hardware
+      ansible.builtin.assert:
+        that:
+          - groups['all'] == ['pho-storage1']
+          - ansible_host == (lookup('ansible.builtin.env', 'LAB_NODE_ADDRESS') | default('192.0.2.10', true))
+          - not has_gpu
+          - not monitoring_enabled
+          - not preflight_monitoring_enabled
+          - ansible_become_exe == '/usr/bin/sudo.ws'
+          - fabric_mode == 'none'
+          - nfs_export == '/srv/ubuntu-lab'
+          - storage_nfs_export_clients == '127.0.0.1'
+          - slurm_node_spec.cpus == 64
+          - slurm_node_spec.threads_per_core == 2
+
+    - name: Verify rendered Slurm configuration supports CPU-only scheduling
+      ansible.builtin.assert:
+        that:
+          - "'NodeName=pho-storage1 CPUs=64 Sockets=2 CoresPerSocket=16 ThreadsPerCore=2 RealMemory=180000 State=UNKNOWN' in ubuntu_test_slurm"
+          - "'GresTypes=gpu' not in ubuntu_test_slurm"
+          - "'AccountingStorageTRES=gres/gpu' not in ubuntu_test_slurm"
+          - "'AutoDetect=nvml' not in ubuntu_test_gres"
+          - "'MpiDefault=pmix' in ubuntu_test_slurm"
+
+    - name: Verify the daemon command matches Ubuntu's notify service
+      ansible.builtin.assert:
+        that:
+          - "'--systemd --conf-server pho-storage1' in ubuntu_test_slurmd"
+          - "' -D' not in ubuntu_test_slurmd"
+
+    # A previous meta:end_host guard here skipped subsequent roles entirely.
+    - name: Check the CPU-only NVIDIA driver guard
+      ansible.builtin.include_role:
+        name: nvidia_driver
+
+    - name: Check the CPU-only CUDA guard
+      ansible.builtin.include_role:
+        name: nvidia_cuda
+
+    - name: Check the CPU-only HPC SDK guard
+      ansible.builtin.include_role:
+        name: nvidia_hpc_sdk
+
+    - name: Check the CPU-only GPU monitoring guard
+      ansible.builtin.include_role:
+        name: datadog_gpu
+
+    - name: Mark that CPU nodes reached subsequent tasks
+      ansible.builtin.set_fact:
+        ubuntu_test_reached_end: true
+
+- name: Verify GPU role guards did not end the host early
+  hosts: all
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Require the final task from the preceding play
+      ansible.builtin.assert:
+        that:
+          - ubuntu_test_reached_end | default(false)
