@@ -4,10 +4,29 @@
     name: "{{ gcc_openmpi_ucx_packages }}"
     state: present
 
+- name: Install the packaged compiler on every node when selected
+  ansible.builtin.apt:
+    name: "{{ gcc_openmpi_compiler_packages }}"
+    state: present
+  when: gcc_openmpi_use_packaged_compiler
+
+- name: Publish packaged compiler paths on shared storage
+  ansible.builtin.include_tasks: packaged_gcc.yml
+  when:
+    - gcc_openmpi_use_packaged_compiler
+    - inventory_hostname in groups['head']
+
 - name: Build the shared GCC installation on the head node
   ansible.builtin.include_tasks: gcc.yml
-  when: inventory_hostname in groups['head']
+  when:
+    - not gcc_openmpi_use_packaged_compiler
+    - inventory_hostname in groups['head']
+  tags: [gcc-prepare]
 
 - name: Build shared OpenMPI with Ubuntu PMIx on the head node
-  ansible.builtin.include_tasks: openmpi.yml
+  ansible.builtin.include_tasks:
+    file: openmpi.yml
+    apply:
+      tags: [openmpi]
   when: inventory_hostname in groups['head']
+  tags: [openmpi]

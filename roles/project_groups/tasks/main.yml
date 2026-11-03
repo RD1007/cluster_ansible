@@ -1,0 +1,27 @@
+---
+- name: Create consistent project GIDs on every managed node
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid }}"
+    state: present
+  loop: "{{ project_groups_projects }}"
+
+- name: Create shared project directories with group inheritance
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.name }}"
+    mode: "2770"
+  loop: "{{ project_groups_projects }}"
+  when: inventory_hostname == storage_nfs_server_host
+
+- name: Give newly created project files group collaboration permissions
+  ansible.posix.acl:
+    path: "{{ item.path }}"
+    etype: group
+    permissions: rwx
+    default: true
+    state: present
+  loop: "{{ project_groups_projects }}"
+  when: inventory_hostname == storage_nfs_server_host

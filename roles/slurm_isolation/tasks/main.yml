@@ -1,0 +1,73 @@
+---
+- name: Check the automation account's admin group before PAM restrictions
+  ansible.builtin.command:
+    argv: [id, -nG, "{{ ansible_user }}"]
+  register: slurm_isolation_admin_groups
+  changed_when: false
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Require tested administrative SSH bypass membership
+  ansible.builtin.assert:
+    that: slurm_isolation_admin_group in slurm_isolation_admin_groups.stdout.split()
+    fail_msg: Add the automation account to the configured admin group before enabling compute PAM restrictions.
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Require cgroup v2 before enabling job isolation
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: slurm_isolation_cgroup
+
+- name: Check cgroup v2 availability
+  ansible.builtin.assert:
+    that: slurm_isolation_cgroup.stat.exists
+
+- name: Configure the namespace file and backing storage
+  ansible.builtin.import_tasks: namespace.yml
+
+- name: Install the native Slurm PAM adoption module
+  ansible.builtin.apt:
+    name: libpam-slurm-adopt
+    state: present
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Configure explicit administrator bypass rules
+  ansible.builtin.copy:
+    dest: /etc/security/cxl-slurm-admins.conf
+    content: |
+      # Existing admins retain SSH access during Slurm outages.
+      +:({{ slurm_isolation_admin_group }}):ALL
+      -:ALL:ALL
+    mode: "0644"
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Remove the normal common-session include from compute SSH sessions
+  ansible.builtin.replace:
+    path: /etc/pam.d/sshd
+    regexp: '^@include common-session$'
+    replace: '# common-session replaced by the managed Slurm session include below'
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Read the distribution session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: slurm_isolation_common_session
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Preserve normal session modules while excluding pam_systemd
+  ansible.builtin.copy:
+    dest: /etc/pam.d/cxl-slurm-session
+    content: >-
+      {{ slurm_isolation_common_session.content | b64decode
+         | regex_replace('(?m)^([^#\n]*pam_systemd\.so.*)$', '# disabled for pam_slurm_adopt: \1') }}
+    mode: "0644"
+  when: slurm_pam_adopt_enabled | default(false)
+
+- name: Adopt compute SSH sessions after the normal account checks
+  ansible.builtin.blockinfile:
+    path: /etc/pam.d/sshd
+    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
+    block: |
+      account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
+      account required pam_slurm_adopt.so action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
+      @include cxl-slurm-session
+  when: slurm_pam_adopt_enabled | default(false)

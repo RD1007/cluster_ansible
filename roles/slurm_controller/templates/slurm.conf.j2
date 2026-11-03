@@ -12,7 +12,6 @@ AuthType=auth/munge
 
 AccountingStorageType=accounting_storage/slurmdbd
 AccountingStorageHost={{ groups['head'][0] }}
-AccountingStorageUser=slurm
 {% if groups['gpu'] | default([]) | length > 0 %}
 AccountingStorageTRES=gres/gpu
 {% endif %}
@@ -23,6 +22,18 @@ GresTypes=gpu
 {% endif %}
 SelectType=select/cons_tres
 TaskPlugin=task/cgroup,task/affinity
+{% if slurm_isolation_enabled | default(false) %}
+ProctrackType=proctrack/cgroup
+PrologFlags=Contain
+NamespaceType=namespace/tmpfs
+{% endif %}
+{% if slurm_srun_port_range | default('') %}
+SrunPortRange={{ slurm_srun_port_range }}
+{% endif %}
+{% if slurm_health_check_enabled | default(false) %}
+HealthCheckProgram={{ slurm_health_check_program }}
+HealthCheckInterval={{ slurm_health_check_interval }}
+{% endif %}
 MpiDefault=pmix
 PriorityType=priority/multifactor
 
@@ -34,7 +45,7 @@ PriorityType=priority/multifactor
 {% set cores_per_socket = spec.cores_per_socket | default(facts.get('processor_cores', 2)) %}
 {% set threads_per_core = spec.threads_per_core | default(facts.get('processor_threads_per_core', 1)) %}
 {% set real_memory = spec.real_memory_mb | default(((facts.get('memtotal_mb', 8192) | int) * 0.95) | int) %}
-NodeName={{ node }} CPUs={{ cpus }} Sockets={{ sockets }} CoresPerSocket={{ cores_per_socket }} ThreadsPerCore={{ threads_per_core }} RealMemory={{ real_memory }}{% if hostvars[node].has_gpu | default(false) %} Gres=gpu:{{ hostvars[node].gpus_per_node }}{% endif %}{% if hostvars[node].node_cxl_detected | default(false) %} Feature=cxl{% endif %} State=UNKNOWN
+NodeName={{ node }}{% if security_cluster_hosts | default({}) %} NodeAddr={{ security_cluster_hosts[node] }}{% endif %} CPUs={{ cpus }} Sockets={{ sockets }} CoresPerSocket={{ cores_per_socket }} ThreadsPerCore={{ threads_per_core }} RealMemory={{ real_memory }}{% if hostvars[node].has_gpu | default(false) %} Gres=gpu:{{ hostvars[node].gpus_per_node }}{% endif %}{% if hostvars[node].node_cxl_detected | default(false) %} Feature=cxl{% endif %} State=UNKNOWN
 {% endfor %}
 
 PartitionName={{ slurm_partition_name }} Nodes=ALL Default=YES MaxTime=INFINITE State=UP

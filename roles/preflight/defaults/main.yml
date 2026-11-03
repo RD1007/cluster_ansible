@@ -5,6 +5,7 @@ preflight_check_ssh_key_exists: true
 # a missing one means a bug or a genuinely unset .env key, not an
 # intentional fallback, so preflight fails the run rather than guessing.
 preflight_monitoring_enabled: true
+preflight_power_model_enabled: true
 preflight_additional_required_env_vars: []
 preflight_required_env_vars:
   - {name: HEAD_NODE, value: "{{ head_node_env }}"}

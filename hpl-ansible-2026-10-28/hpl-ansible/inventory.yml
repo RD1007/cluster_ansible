@@ -1,0 +1,13 @@
+all:
+  children:
+    # Any x86-64 Linux host with Apptainer >= 1.2 and --fakeroot (or root).
+    build:
+      hosts:
+        localhost:
+          ansible_connection: local
+    # The benchmark node(s). Fill in when the hardware arrives.
+    hpl_nodes:
+      hosts:
+        turin01:
+          ansible_host: CHANGE_ME
+          # ansible_user: you

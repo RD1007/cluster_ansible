@@ -8,7 +8,7 @@
   vars:
     target_user: "{{ target_user | mandatory }}"
     target_admin: false
-  tasks:
+  pre_tasks:
     - name: Fail loudly if no pubkey was supplied and this cluster isn't LDAP-managed
       ansible.builtin.assert:
         that:
@@ -17,13 +17,22 @@
           target_pubkey is required on a non-LDAP cluster. Re-run with
           -e target_pubkey="ssh-ed25519 AAAA... {{ target_user }}@laptop".
       delegate_to: localhost
+
+    - name: Require fixed identities for CXL shared-home users
+      ansible.builtin.assert:
+        that:
+          - target_uid is defined
+          - target_gid is defined
+        fail_msg: Supply target_uid and target_gid in the extra-vars file for this CXL user.
+      when: users_ssh_require_fixed_ids | default(false)
   roles:
     - role: users_ssh
       vars:
-        users_ssh_users:
-          - name: "{{ target_user }}"
-            admin: "{{ target_admin }}"
-            pubkey: "{{ target_pubkey | default(omit) }}"
+        users_ssh_users: >-
+          {{ [{'name': target_user, 'admin': target_admin, 'groups': target_groups | default([])}
+              | combine({'pubkey': target_pubkey} if target_pubkey is defined else {})
+              | combine({'uid': target_uid} if target_uid is defined else {})
+              | combine({'gid': target_gid} if target_gid is defined else {})] }}
 
 - name: Slurm association for the new user
   hosts: head

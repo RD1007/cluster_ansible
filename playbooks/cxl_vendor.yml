@@ -1,0 +1,8 @@
+---
+- name: Reproduce the recorded CXL NVIDIA CUDA and Cornelis installation
+  hosts: compute
+  become: true
+  any_errors_fatal: true
+  roles:
+    - cxl_vendor
+    - gdrcopy

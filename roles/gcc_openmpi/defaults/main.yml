@@ -1,5 +1,11 @@
 ---
+gcc_openmpi_use_packaged_compiler: false
+gcc_openmpi_configure_environment: {}
+gcc_openmpi_compiler_packages: [gcc-13, g++-13, gfortran-13]
+gcc_openmpi_transport_args: ['--with-ucx']
 gcc_openmpi_gcc_prefix: "/apps/gcc-{{ sw.gcc.version }}"
+gcc_openmpi_gcc_source_dir: /tmp/gcc-src
+gcc_openmpi_gcc_build_dir: "/tmp/gcc-build-{{ sw.gcc.version }}"
 gcc_openmpi_openmpi_prefix: "/apps/openmpi/{{ sw.openmpi.version }}"
 
 # OpenMPI 5 dropped the openib BTL, so UCX is the transport for this

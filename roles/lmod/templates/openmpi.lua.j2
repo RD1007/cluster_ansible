@@ -3,6 +3,12 @@ help([[OpenMPI {{ sw.openmpi.version }}, built against gcc/{{ sw.gcc.version }} 
 whatis("Description: OpenMPI {{ sw.openmpi.version }}")
 
 depends_on("gcc/{{ sw.gcc.version }}")
+{% if lmod_cuda_version | default('') | length > 0 %}
+depends_on("cuda/{{ lmod_cuda_version }}")
+setenv("FI_PROVIDER", "opx")
+setenv("OMPI_MCA_pml", "cm")
+setenv("OMPI_MCA_mtl", "ofi")
+{% endif %}
 
 local prefix = "/apps/openmpi/{{ sw.openmpi.version }}"
 prepend_path("PATH", pathJoin(prefix, "bin"))

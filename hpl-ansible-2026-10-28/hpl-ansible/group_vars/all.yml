@@ -1,0 +1,78 @@
+# Hardware profile in hardware/<name>.yml; drives every HPL parameter.
+hw_profile: epyc9655-rtxpro6000
+# Deep-merged over the profile's `tuning:` section, e.g.
+#   -e '{"hpl_tuning_overrides": {"cpu": {"layouts": ["ccd"], "blas": ["blis"]}}}'
+hpl_tuning_overrides: {}
+
+# ---- build (build.yml) ----
+build_dir: "{{ playbook_dir }}/build"
+apptainer_build_flags: --fakeroot
+blis_tag: AOCL-5.3
+blis_commit: 9212e3b464ef3310b093d4405222ec79afd147b4   # what blis_tag must point at
+cpu_image_variants:
+  - {name: znver5, march: znver5}        # for the EPYC 9655 target
+  - {name: portable, march: x86-64-v4}   # runs on any AVX-512 x86 (smoke tests)
+# FP64 emulation needs >= 25.04; Ozaki-II (HPL_EMULATE_DOUBLE_PRECISION=2) >= 26.02.
+# Pinned by digest: hpc-benchmarks:26.02.01 as of 2026-10-25.
+gpu_image: docker://nvcr.io/nvidia/hpc-benchmarks@sha256:848d0dede0058d7fd5aff6a25d4282412090a72a7d6b524ac3aba781331524e7
+force_rebuild: false
+
+# ---- target node (prep.yml / tune.yml) ----
+hpl_workdir: "{{ ansible_env.HOME }}/hpl-work"
+hpl_image_dir: "{{ hpl_workdir }}/images"
+hpl_copy_images: true                    # false if build_dir is on a shared filesystem
+hpl_cpu_sif: "{{ hpl_image_dir }}/hpl-cpu-znver5.sif"
+hpl_gpu_sif: "{{ hpl_image_dir }}/hpc-benchmarks.sif"
+hpl_run_cpu: true
+hpl_run_gpu: true
+hpl_stages:
+  - {mode: cpu, stage: sweep}
+  - {mode: cpu, stage: fine}
+  - {mode: cpu, stage: final}
+  - {mode: gpu, stage: preflight}
+  - {mode: gpu, stage: sweep}
+  - {mode: gpu, stage: final}
+hpl_resume: true                         # skip stages that already have best.json
+hpl_stage_timeout: 28800                 # seconds per stage
+hpl_strict_hw_check: false               # fail prep.yml on any hardware warning
+hpl_required_env: []                     # controller env vars that must be set (tasks/guard.yml)
+# Needs root: THP=always, numa_balancing=0, no CXL demotion, performance governor,
+# GPU persistence mode + max power limit, drop caches before each stage.
+apply_system_tuning: false
+# Extra environment for compile.yml and run scripts
+# (HPL_SIF: "" runs xhpl natively, XHPL=..., DDR_NODES=..., PATH for a native MPI)
+hpl_run_env: {}
+
+# ---- backup / variant xhpl builds (compile.yml) ----
+# Classic `make arch=<name>` build from templates/Make.hpl.j2, on the node itself.
+# Use it when the image's xhpl is broken, or to try other flags/BLAS builds without
+# rebuilding the image. Each variant becomes {{ hpl_bin_dir }}/xhpl-<name>, which run
+# scripts prefer over the image's /opt/hpl/bin/xhpl-<name>; add a new <name> to
+# tuning.cpu.blas to sweep it. Compile and run in the same environment: both in the
+# image (default), or both native (hpl_compile_exec: [] plus HPL_SIF: "" in hpl_run_env).
+hpl_version: "2.3"
+hpl_url: https://netlib.org/benchmark/hpl/hpl-{{ hpl_version }}.tar.gz
+hpl_sha256: 32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830
+hpl_bin_dir: "{{ hpl_workdir }}/bin"
+# --cleanenv: host modules (CC, CPATH, LIBRARY_PATH, ...) must not leak into the image
+hpl_compile_exec: [apptainer, exec, --cleanenv, --bind, "{{ hpl_workdir }}", "{{ hpl_cpu_sif }}"]
+hpl_cc: mpicc
+hpl_cflags: -O3 -march={{ hw.cpu.march }} -fomit-frame-pointer -funroll-loops -fopenmp
+hpl_ldflags: -fopenmp
+hpl_opts: -DHPL_CALL_CBLAS               # add -DHPL_DETAILED_TIMING for per-phase timers
+hpl_compile_variants: []
+#  - {name: blis, lalib: "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm"}
+#  - {name: openblas, lalib: "-lopenblas -lm"}
+#  - {name: blis-native, lalib: "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm",
+#     cflags: "-O3 -march=native -fopenmp"}
+
+# ---- DGEMM benchmark (bench.yml) ----
+# Builds tools/dgemm_bench.c per BLAS in tuning.cpu.blas and runs it with every
+# rank busy at once, over all layouts x env_variants. Tells you whether BLAS is
+# the bottleneck before spending hours on HPL runs.
+hpl_run_bench: true
+hpl_bench_blas:                          # link flags, paths inside the image
+  blis: -L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm
+  openblas: -lopenblas -lm
+
+results_dir: "{{ playbook_dir }}/results"

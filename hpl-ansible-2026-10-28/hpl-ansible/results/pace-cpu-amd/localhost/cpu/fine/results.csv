@@ -1,0 +1,49 @@
+name,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
+cpu/fine/case00,core,128,1,blis-native,,WR11R2C4,55104,224,8,16,28.5,3914.1,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR11R2L4,55104,224,8,16,28.65,3893.0,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR01R2R4,55104,224,8,16,28.67,3891.0,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR01R2C4,55104,224,8,16,28.71,3886.1,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR03R2L4,55104,224,8,16,28.73,3882.4,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR11C2L4,55104,224,8,16,28.74,3881.3,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR03C2C4,55104,224,8,16,28.74,3881.2,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR03R2C4,55104,224,8,16,28.75,3879.6,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR03R2R4,55104,224,8,16,28.75,3879.4,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR11R2R4,55104,224,8,16,28.79,3875.0,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR03C2R4,55104,224,8,16,28.79,3874.3,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR01C2R4,55104,224,8,16,28.81,3871.7,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR03C2L4,55104,224,8,16,28.82,3871.3,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR01C2C4,55104,224,8,16,28.84,3867.9,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR11C2R4,55104,224,8,16,28.92,3856.6,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR01C2L4,55104,224,8,16,28.93,3855.3,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR13R2C4,55104,224,8,16,29.31,3806.5,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR13C2L4,55104,224,8,16,29.32,3805.1,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR13R2L4,55104,224,8,16,29.34,3802.2,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR13C2C4,55104,224,8,16,29.47,3785.3,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR13C2R4,55104,224,8,16,29.47,3785.2,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR03C2L4,55104,224,8,16,31.99,3487.2,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR03C2C4,55104,224,8,16,32.0,3485.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR03R2L4,55104,224,8,16,32.0,3485.5,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR01R2L4,55104,224,8,16,32.01,3485.2,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR01R2R4,55104,224,8,16,32.01,3484.8,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR01C2C4,55104,224,8,16,32.03,3482.3,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR03R2R4,55104,224,8,16,32.03,3482.3,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR01C2R4,55104,224,8,16,32.04,3481.7,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR01R2C4,55104,224,8,16,32.05,3480.9,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR01C2L4,55104,224,8,16,32.08,3477.2,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR03R2C4,55104,224,8,16,32.19,3465.8,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR13R2R4,55104,224,8,16,33.46,3334.3,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR11C2C4,55104,224,8,16,33.94,3286.4,PASSED
+cpu/fine/case00,core,128,1,blis-native,,WR01R2L4,55104,224,8,16,34.01,3279.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR03C2R4,55104,224,8,16,37.55,2970.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR13C2L4,55104,224,8,16,37.56,2970.1,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR13C2C4,55104,224,8,16,38.04,2932.5,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR11C2L4,55104,224,8,16,38.56,2892.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR13C2R4,55104,224,8,16,38.82,2873.8,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR13R2R4,55104,224,8,16,39.38,2832.4,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR11C2R4,55104,224,8,16,39.59,2817.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR11R2R4,55104,224,8,16,44.24,2521.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR11C2C4,55104,224,8,16,44.54,2504.6,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR13R2L4,55104,224,8,16,44.94,2482.1,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR11R2C4,55104,224,8,16,45.5,2451.9,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR13R2C4,55104,224,8,16,49.74,2242.8,PASSED
+cpu/fine/case01,core,128,1,blis-native,"{""BLIS_ARCH_TYPE"": ""zen3""}",WR11R2L4,55104,224,8,16,49.91,2235.1,PASSED

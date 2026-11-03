@@ -1,5 +1,10 @@
 ---
 security_firewalld_zone: public
+security_ssh_extra_args: []
+security_restrict_public_services: false
+security_ssh_sources: []
+security_trusted_sources: []
+security_cluster_hosts: {}
 security_firewalld_services:
   - ssh
   - nfs
@@ -14,6 +19,9 @@ security_slurm_ports:
 
 security_sshd_permit_root_login: false
 security_sshd_password_authentication: false
+security_sshd_password_exception_enabled: false
+security_sshd_password_exception_users: []
+security_sshd_password_exception_sources: []
 security_sshd_client_alive_interval: 300
 security_sshd_client_alive_count_max: 2
 

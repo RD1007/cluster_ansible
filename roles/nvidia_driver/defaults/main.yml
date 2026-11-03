@@ -1,3 +1,4 @@
 ---
+nvidia_driver_manage: true
 nvidia_driver_repo: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64
 nvidia_driver_packages: [nvidia-open, nvidia-persistenced]

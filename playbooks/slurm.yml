@@ -6,6 +6,44 @@
 - name: Gather facts and CXL detection for every node (slurm.conf's NodeName lines need both)
   hosts: all
   tasks:
+    - name: Check Ubuntu and inventory reboot markers before CXL scheduling
+      ansible.builtin.stat:
+        path: "{{ item }}"
+      loop:
+        - /var/run/reboot-required
+        - "{{ reboot_required_marker }}"
+      register: slurm_pending_reboots
+      when: slurm_discover_gpus | default(false)
+
+    - name: Require GPU and fabric reboots before bringing up the scheduler
+      ansible.builtin.assert:
+        that: not item.stat.exists
+        fail_msg: Inspect the reboot marker and reboot this node before Slurm configuration.
+      loop: "{{ slurm_pending_reboots.results | default([]) }}"
+      when: slurm_discover_gpus | default(false)
+
+    - name: Detect GPUs before rendering heterogeneous Slurm resources
+      ansible.builtin.command: nvidia-smi --query-gpu=index --format=csv,noheader
+      register: slurm_detected_gpus
+      changed_when: false
+      when:
+        - slurm_discover_gpus | default(false)
+        - inventory_hostname in groups['gpu']
+
+    - name: Expose detected GPU count to the controller template
+      ansible.builtin.set_fact:
+        gpus_per_node: "{{ slurm_detected_gpus.stdout_lines | length }}"
+      when:
+        - slurm_discover_gpus | default(false)
+        - inventory_hostname in groups['gpu']
+
+    - name: Require at least one functioning GPU on GPU nodes
+      ansible.builtin.assert:
+        that: gpus_per_node | int > 0
+      when:
+        - slurm_discover_gpus | default(false)
+        - inventory_hostname in groups['gpu']
+
     - name: Read this node's CXL detection marker
       ansible.builtin.slurp:
         src: /etc/scc26-cxl-detected
@@ -15,6 +53,23 @@
     - name: Expose it as a fact slurm_controller can read via hostvars
       ansible.builtin.set_fact:
         node_cxl_detected: "{{ (slurm_cxl_marker_slurp.content | b64decode | trim == 'true') if (slurm_cxl_marker_slurp.content is defined) else false }}"
+
+- name: Install job hooks when bringing up CXL Slurm independently of GPU installation
+  hosts: compute
+  become: true
+  tasks:
+    - name: Install the configured Slurm job hook scripts without applying power policy
+      ansible.builtin.include_role:
+        name: power_management
+        tasks_from: slurm_scripts
+      when: slurm_discover_gpus | default(false)
+
+- name: Install node health checker before enabling scheduler health checks
+  hosts: compute
+  become: true
+  roles:
+    - role: nhc
+      when: slurm_health_check_enabled | default(false)
 
 - name: Munge
   hosts: all

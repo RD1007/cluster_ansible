@@ -1,0 +1,5 @@
+---
+gdrcopy_version: '2.6'
+gdrcopy_commit: 93c606bbcaa10457cbbab93163aa446d902b983d
+gdrcopy_source_dir: "/usr/local/src/gdrcopy-{{ gdrcopy_version }}"
+gdrcopy_prefix: "/opt/gdrcopy/{{ gdrcopy_version }}"

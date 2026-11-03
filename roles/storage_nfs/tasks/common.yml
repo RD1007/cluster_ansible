@@ -1,6 +1,6 @@
 ---
 - name: Symlink /apps to the shared apps directory
   ansible.builtin.file:
-    src: "{{ nfs_export }}/apps"
+    src: "{{ storage_nfs_apps_path }}"
     dest: /apps
     state: link

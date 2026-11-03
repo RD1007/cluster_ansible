@@ -27,9 +27,24 @@
   become: true
   notify: Record that a reboot is required
 
+- name: Persist the driver reboot requirement before runtime checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Check whether the installed driver is usable on this boot
+  ansible.builtin.command: nvidia-smi -L
+  register: nvidia_driver_runtime
+  changed_when: false
+  failed_when: false
+
 - name: Enable and start nvidia-persistenced
   ansible.builtin.systemd_service:
     name: nvidia-persistenced
     enabled: true
     state: started
   become: true
+  when: nvidia_driver_runtime.rc == 0
+
+- name: Explain a pending GPU driver reboot
+  ansible.builtin.debug:
+    msg: Driver packages are installed but nvidia-smi is not ready. Inspect the reboot marker and reboot before Slurm validation.
+  when: nvidia_driver_runtime.rc != 0

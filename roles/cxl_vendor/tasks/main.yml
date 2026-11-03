@@ -1,0 +1,113 @@
+---
+- name: Require the recorded Ubuntu CXL platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '26.04'
+      - ansible_facts.architecture == 'x86_64'
+      - cxl_vendor_release == '12.4.0.0.16'
+    fail_msg: This recipe records the observed Ubuntu 26.04 amd64 CN5000 CUDA stack; other releases need their own artifact manifest.
+
+- name: Read installed package versions before planning vendor changes
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Check for the existing Cornelis repository
+  ansible.builtin.stat:
+    path: "{{ cxl_vendor_repo_dir }}/Packages"
+  register: cxl_vendor_repository
+
+- name: Restore the captured Cornelis distribution when the repository is missing
+  ansible.builtin.include_tasks: archive.yml
+  when: not cxl_vendor_repository.stat.exists
+
+- name: Verify all Cornelis package checksums and the signed repository release
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/verify_repository.py') }}"
+      - "{{ cxl_vendor_repo_dir }}"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/cornelis-repository-manifest.json') }}"
+  changed_when: false
+  check_mode: false
+
+- name: Install the NVIDIA keyring package when its recorded version is absent
+  ansible.builtin.include_tasks: keyring.yml
+  when: >-
+    (ansible_facts.packages.get('cuda-keyring', []) | map(attribute='version') | list)
+    != [cxl_vendor_keyring_version]
+
+- name: Configure the observed NVIDIA repository name and signing key
+  ansible.builtin.apt_repository:
+    repo: "deb [signed-by=/usr/share/keyrings/cuda-archive-keyring.gpg] {{ cxl_vendor_nvidia_repo }} /"
+    filename: cuda-ubuntu2604-x86_64
+    state: present
+    update_cache: false
+
+- name: Install the verified Cornelis public signing key
+  ansible.builtin.copy:
+    src: cornelis-cn5000.gpg
+    dest: /usr/share/keyrings/cornelis-cn5000.gpg
+    mode: "0644"
+
+- name: Replace blanket local-repository trust with the verified Cornelis signing key
+  ansible.builtin.copy:
+    dest: /etc/apt/sources.list.d/cornelis-cn5000.list
+    content: "deb [signed-by=/usr/share/keyrings/cornelis-cn5000.gpg] file:{{ cxl_vendor_repo_dir }} ./\n"
+    mode: "0644"
+
+- name: Refresh package metadata for both vendor repositories
+  ansible.builtin.apt:
+    update_cache: true
+  when: not ansible_check_mode
+
+- name: Install headers for the running kernel and DKMS
+  ansible.builtin.apt:
+    name: ["linux-headers-{{ ansible_facts.kernel }}", dkms]
+    state: present
+
+- name: Select driver branch 610 before installing driver packages
+  ansible.builtin.apt:
+    name: "{{ cxl_vendor_driver_pin }}"
+    state: present
+
+- name: Install the exact working NVIDIA open driver and persistence package
+  ansible.builtin.apt:
+    name: "{{ cxl_vendor_driver_packages }}"
+    state: present
+  notify: Record vendor package reboot requirement
+
+- name: Install the versioned CUDA 13.3 toolkit
+  ansible.builtin.apt:
+    name: "{{ cxl_vendor_cuda_package }}"
+    state: present
+
+- name: Install the working Cornelis CUDA meta package without recommendations
+  ansible.builtin.apt:
+    name: "{{ cxl_vendor_cornelis_package }}"
+    install_recommends: false
+    state: present
+  notify: Record vendor package reboot requirement
+
+- name: Persist reboot requirements before checking runtime readiness
+  ansible.builtin.meta: flush_handlers
+
+- name: Read GPU runtime readiness without loading or replacing modules
+  ansible.builtin.command: nvidia-smi -L
+  register: cxl_vendor_runtime
+  changed_when: false
+  failed_when: false
+  check_mode: false
+
+- name: Enable persistence when the GPU driver is already working
+  ansible.builtin.systemd_service:
+    name: nvidia-persistenced
+    enabled: true
+    state: started
+  when: cxl_vendor_runtime.rc == 0
+
+- name: Explain a pending driver activation
+  ansible.builtin.debug:
+    msg: Package installation is complete; inspect the reboot marker and reboot before GPU or Slurm validation.
+  when: cxl_vendor_runtime.rc != 0

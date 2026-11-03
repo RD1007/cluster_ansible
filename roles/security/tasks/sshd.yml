@@ -8,3 +8,38 @@
     mode: "0600"
     validate: "/usr/sbin/sshd -t -f %s"
   notify: Restart sshd
+
+- name: Require explicit users and host sources for temporary password access
+  ansible.builtin.assert:
+    that:
+      - security_sshd_password_exception_users | length > 0
+      - security_sshd_password_exception_sources | length > 0
+  when: security_sshd_password_exception_enabled
+
+- name: Validate temporary SSH account names
+  ansible.builtin.assert:
+    that: item is match('^[a-z_][a-z0-9_-]*$')
+  loop: "{{ security_sshd_password_exception_users }}"
+  when: security_sshd_password_exception_enabled
+
+- name: Restrict temporary password access to explicit IPv4 host addresses
+  ansible.builtin.assert:
+    that: item is match('^([0-9]{1,3}\.){3}[0-9]{1,3}/32$')
+  loop: "{{ security_sshd_password_exception_sources }}"
+  when: security_sshd_password_exception_enabled
+
+- name: Manage the temporary password exception at the end of the full SSH configuration
+  # Match blocks must follow global-only directives, so this belongs at EOF
+  # in the main file rather than in an early sshd_config.d include.
+  ansible.builtin.blockinfile:
+    path: /etc/ssh/sshd_config
+    marker: '# {mark} ANSIBLE TEMPORARY BASTION PASSWORD ACCESS'
+    insertafter: EOF
+    state: "{{ 'present' if security_sshd_password_exception_enabled else 'absent' }}"
+    block: |
+      # Temporary team access; disable the inventory toggle after key onboarding.
+      Match User {{ security_sshd_password_exception_users | join(',') }} Address {{ security_sshd_password_exception_sources | join(',') }}
+          PasswordAuthentication yes
+      Match all
+    validate: /usr/sbin/sshd -t -f %s
+  notify: Reload sshd

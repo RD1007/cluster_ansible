@@ -1,0 +1,20 @@
+---
+- name: Guard the CXL topology before any deployment stage
+  hosts: all
+  gather_facts: false
+  tags: [always]
+  tasks:
+    - name: Require the reviewed three-node inventory without a managed jump host
+      ansible.builtin.assert:
+        that:
+          - groups['all'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - groups['head'] == ['cxl09']
+          - groups['storage'] == ['cxl09']
+          - groups['gpu'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - cxl_bastion_host | length > 0
+          - cxl_bastion_host not in cxl_node_addresses.values()
+        fail_msg: Use INV=cxl with the reviewed roles; bigbang0 must never be an Ansible target.
+
+    - name: Validate local settings and key-based connectivity
+      ansible.builtin.include_role:
+        name: preflight

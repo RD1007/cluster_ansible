@@ -3,5 +3,10 @@
 - name: Install slurmd on every compute node including head
   ansible.builtin.include_tasks: install.yml
 
+- name: Configure compute isolation before starting slurmd
+  ansible.builtin.include_role:
+    name: slurm_isolation
+  when: slurm_isolation_enabled | default(false)
+
 - name: Configure and start slurmd (configless mode)
   ansible.builtin.include_tasks: slurmd.yml

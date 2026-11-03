@@ -67,12 +67,9 @@
       slurm_cluster_name: "{{ slurm_cluster_name }}"
       nfs: "{{ nfs_server }}:{{ nfs_export }}"
       fabric_mode: "{{ fabric_mode }}"
-      power_budget_watts: "{{ power_budget_watts }}"
-      power_derived_gpu_cap_watts: "{{ gpu_power_cap }}"
-      power_derived_cluster_total_watts: >-
-        {{ (gpu_power_cap | int) * gpus_per_node * (groups['gpu'] | length)
-           + cpu_tdp_watts * cpus_per_node * (groups['compute'] | length)
-           + (power_platform_reserve_watts | int) }}
+      power_model_configured: "{{ preflight_power_model_enabled }}"
+      power_budget_watts: "{{ power_budget_watts if preflight_power_model_enabled else 'not configured' }}"
+      power_derived_gpu_cap_watts: "{{ gpu_power_cap if preflight_power_model_enabled else 'not configured' }}"
       dd_site: "{{ dd_site }}"
       dd_name_prefix: "{{ dd_name_prefix }}"
   delegate_to: localhost

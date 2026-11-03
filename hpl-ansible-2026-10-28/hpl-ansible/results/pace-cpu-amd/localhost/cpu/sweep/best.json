@@ -1,0 +1,35 @@
+{
+  "name": "cpu/sweep/case08",
+  "layout": "core",
+  "ranks": 128,
+  "threads": 1,
+  "blas": "blis-native",
+  "env": {},
+  "tv": "WR11C2R4",
+  "n": 55296,
+  "nb": 224,
+  "p": 8,
+  "q": 16,
+  "time": 28.78,
+  "gflops": 3916.8,
+  "pmap": 0,
+  "depths": [
+    1
+  ],
+  "bcasts": [
+    1
+  ],
+  "rfacts": [
+    1
+  ],
+  "ndivs": [
+    2
+  ],
+  "pfacts": [
+    2
+  ],
+  "nbmins": [
+    4
+  ],
+  "check": "PASSED"
+}

@@ -1,0 +1,14 @@
+---
+- name: Resolve the installed Cornelis userspace dependency
+  hosts: compute
+  become: true
+  roles:
+    - gdrcopy
+
+- name: Configure the CXL compiler, CUDA modules, MPI and containers
+  hosts: all
+  become: true
+  roles:
+    - gcc_openmpi
+    - lmod
+    - apptainer

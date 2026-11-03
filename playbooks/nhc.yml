@@ -1,0 +1,10 @@
+---
+- name: Node health checks
+  hosts: compute
+  become: true
+  roles:
+    - nhc
+  tasks:
+    - name: Test NHC without changing Slurm node availability
+      ansible.builtin.command: /usr/sbin/nhc -d -t 0 MARK_OFFLINE=0
+      changed_when: false

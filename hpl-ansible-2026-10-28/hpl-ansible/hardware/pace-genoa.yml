@@ -1,0 +1,45 @@
+# PACE Phoenix cpu-amd node: 2x EPYC 9534 (Zen 4 "Genoa"), ~3 TB DDR5.
+# Stand-in for testing the CPU pipeline on AMD before the EPYC 9655 box arrives.
+# Zen 4 runs AVX-512 on 256-bit units, so half the per-core FLOPs of Zen 5.
+cpu:
+  model: AMD EPYC 9534
+  sockets: 2
+  cores_per_socket: 64
+  ccds_per_socket: 8              # 8 CCDs x 8 cores
+  nps: 1                          # unknown; prep.yml reports the real NUMA layout
+  base_ghz: 2.45
+  dp_flops_per_cycle: 16
+  march: znver4
+
+memory:
+  ddr_gib: 2900                   # Slurm RealMemory ~3022 GiB
+  cxl_gib: 0
+  use_cxl: false
+  os_reserve_gib: 64
+
+gpu:
+  count: 0
+
+tuning:
+  cpu:
+    expected_efficiency: 0.75
+    sweep_seconds: 30
+    # a full-memory run here would take ~9 h; 5% keeps the final run to minutes
+    final_mem_fraction: 0.05
+    layouts: [ccd, numa, socket, core]
+    blas: [blis, openblas, blis-native]   # blis-native comes from compile.yml
+    nbs: [224, 256, 384]
+    grids_per_layout: 2
+    fine:
+      pfacts: [0, 1, 2]
+      rfacts: [1, 2]
+      bcasts: [1, 3]
+      depths: [0, 1]
+    extra_mpi_args: ""
+    extra_env: {}
+    env_variants:
+      - {}
+      - {BLIS_ARCH_TYPE: zen3}    # AVX2 kernels; checks the knob reaches AOCL-BLIS
+    dgemm:
+      seconds: 2
+      reps: 5

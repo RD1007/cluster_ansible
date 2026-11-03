@@ -1,0 +1,9 @@
+---
+opa_enabled: false
+# Fill these from the Cornelis release qualified for the installed adapter,
+# Ubuntu kernel and CUDA version. Never silently install a guessed release.
+opa_release: ''
+opa_provider: ''
+opa_packages: []
+# Each entry: {url: https://..., sha256: ..., filename: package.deb}.
+opa_cache_dir: /var/cache/cxl-opa

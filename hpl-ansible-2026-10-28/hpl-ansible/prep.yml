@@ -1,0 +1,63 @@
+- name: Prepare benchmark node
+  hosts: hpl_nodes
+  gather_facts: true
+  tasks:
+    - name: Load profile, install planner
+      ansible.builtin.include_tasks: tasks/setup.yml
+
+    - name: Copy images to node
+      ansible.builtin.copy:
+        src: "{{ build_dir }}/{{ item }}"
+        dest: "{{ hpl_image_dir }}/{{ item }}"
+        mode: "0644"
+      loop: "{{ ['hpl-cpu-znver5.sif'] + (['hpc-benchmarks.sif'] if hpl_run_gpu | bool else []) }}"
+      when: hpl_copy_images | bool
+
+    - name: Apply system tuning (runtime only, reverts on reboot)
+      when: apply_system_tuning | bool
+      become: true
+      ansible.builtin.shell: |
+        set -u
+        echo always > /sys/kernel/mm/transparent_hugepage/enabled
+        sysctl -qw kernel.numa_balancing=0
+        [ -w /sys/kernel/mm/numa/demotion_enabled ] && echo false > /sys/kernel/mm/numa/demotion_enabled
+        if command -v cpupower >/dev/null; then cpupower frequency-set -g performance >/dev/null
+        else for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$g"; done; fi
+        if command -v nvidia-smi >/dev/null; then
+          nvidia-smi -pm 1 >/dev/null
+          for i in $(nvidia-smi --query-gpu=index --format=csv,noheader); do
+            nvidia-smi -i "$i" -pl "$(nvidia-smi -i "$i" --query-gpu=power.max_limit --format=csv,noheader,nounits)" >/dev/null
+          done
+        fi
+        true
+      changed_when: true
+
+    - name: Detect hardware
+      ansible.builtin.command: python3 {{ hpl_workdir }}/hplgen.py detect --hw {{ hpl_workdir }}/hw.json
+      register: detect
+      changed_when: false
+
+    - name: Hardware summary
+      vars:
+        d: "{{ detect.stdout | from_json }}"
+      ansible.builtin.debug:
+        msg:
+          - "CPU: {{ d.cpu.model }} {{ d.cpu.sockets }}x{{ d.cpu.cores_per_socket }} SMT={{ d.cpu.threads_per_core }}"
+          - "NUMA: {{ d.numa | map(attribute='ncpus') | list }} cpus, DDR {{ d.ddr_gib }} GiB, CXL {{ d.cxl_gib }} GiB on nodes {{ d.cxl_nodes }}"
+          - "GPUs: {{ d.gpus | map(attribute='name') | list }}"
+          - "WARNINGS: {{ d.warnings if d.warnings else 'none' }}"
+
+    - name: Estimated performance
+      ansible.builtin.command: python3 {{ hpl_workdir }}/hplgen.py peak --hw {{ hpl_workdir }}/hw.json
+      register: peak
+      changed_when: false
+
+    - name: Show estimate
+      ansible.builtin.debug:
+        var: peak.stdout_lines
+
+    - name: Strict hardware check
+      ansible.builtin.assert:
+        that: (detect.stdout | from_json).warnings | length == 0
+        fail_msg: "Hardware differs from profile {{ hw_profile }}; see warnings above"
+      when: hpl_strict_hw_check | bool

@@ -1,0 +1,11 @@
+---
+nhc_version: 1.4.3
+nhc_commit: d534d41db4237b018f18a3063c4ceb86b91fbe42
+nhc_source_dir: /usr/local/src/nhc-1.4.3
+nhc_checks:
+  - 'check_fs_mount_rw /shared/home'
+  - 'check_fs_mount_rw /projects'
+  - >-
+    check_hw_physmem {{ ((ansible_facts.memtotal_mb | int) * 0.95) | int }}M
+    {{ ((ansible_facts.memtotal_mb | int) * 1.05) | int }}M
+  - 'check_ps_daemon slurmd root'

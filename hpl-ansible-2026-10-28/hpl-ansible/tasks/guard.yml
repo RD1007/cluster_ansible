@@ -1,0 +1,10 @@
+# Refuse to run unless the controller environment has every variable in
+# hpl_required_env, e.g. SLURM_JOB_ID so a localhost inventory can't start HPL
+# on a shared login node.
+- name: Check required environment
+  ansible.builtin.assert:
+    that: lookup('env', item) | length > 0
+    fail_msg: "{{ item }} is not set; run this through its sbatch script, not from a login shell"
+    quiet: true
+  loop: "{{ hpl_required_env }}"
+  run_once: true

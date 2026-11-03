@@ -1,0 +1,6 @@
+---
+# OPA is managed by its own role; never apply the ConnectX triangle settings.
+fabric_mode: none
+fabric_mtu: 1500
+fabric_nodes: {}
+fabric_edges: []

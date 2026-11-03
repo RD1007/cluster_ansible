@@ -1,0 +1,15 @@
+---
+# Dedicated deployment sequence; only cxl05/cxl07/cxl09 are managed.
+- name: Verify the teammate-installed GPU and fabric stack
+  ansible.builtin.import_playbook: cxl_audit.yml
+  vars:
+    cxl_audit_require_vendor_runtime: true
+
+- name: Bootstrap installed Ubuntu nodes
+  ansible.builtin.import_playbook: bootstrap.yml
+
+- name: Configure access and shared storage
+  ansible.builtin.import_playbook: security.yml
+
+- name: Configure Slurm controller and compute services
+  ansible.builtin.import_playbook: slurm.yml

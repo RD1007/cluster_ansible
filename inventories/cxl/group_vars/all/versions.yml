@@ -1,0 +1,73 @@
+---
+# One entry per component: {version, url, sha256} for tarballs, {git, commit}
+# for source checkouts, {ref, digest} for containers — never a branch. This
+# is a judged provenance artifact and lives in git history, not `.env`.
+#
+# Empty sha256 is a placeholder; `make cache-sources` downloads each
+# tarball, computes the hash, and writes it back (see
+# roles/cache_sources/README.md). Versions/commits/tags were resolved for
+# real with `git ls-remote`/the GitHub releases API where a public
+# git repo or API exists to check against — not guessed. TBD entries are
+# for sources with neither: AOCC/AOCL are direct downloads from AMD's
+# developer portal, and the NGC container refs (HPL/HPL-MxP/dcgm-exporter)
+# hit a real access wall, not just an unchecked assumption — nvcr.io
+# requires an authenticated NGC API key even to list tags for a public
+# image; both the plain registry v2 API and an anonymous pull token were
+# tried and both came back 401.
+sw:
+  slurm:
+    version: ubuntu-archive
+    package: slurm-client
+  pmix:
+    version: ubuntu-archive
+    package: libpmix-dev
+  gcc:
+    version: "13.4.0"
+    git: "git://gcc.gnu.org/git/gcc.git"
+    # releases/gcc-13.4.0 is a tag, not a branch (releases/gcc-13 is the
+    # branch) — resolved with `git ls-remote --tags`, using the peeled
+    # (^{}) value: the commit the tag object points to, not the tag itself.
+    commit: "99677969d463d75a562f94460ea75e9f6a016b4f"
+  openmpi:
+    version: "5.0.8"
+    url: "https://download.open-mpi.org/release/open-mpi/v5.0/openmpi-5.0.8.tar.bz2"
+    sha256: "53131e1a57e7270f645707f8b0b65ba56048f5b5ac3f68faabed3eb0d710e449"
+  apptainer:
+    version: "1.4.5"
+    package: apptainer=1.4.5-1
+    url: "https://archive.ubuntu.com/ubuntu/pool/universe/a/apptainer/apptainer_1.4.5-1_amd64.deb"
+    sha256: "53a39ecd5c75428b1c852c959373f5bbbaf18152f4513ba7d39ae103d8e53404"
+  spack:
+    version: "1.2.2"
+    git: "https://github.com/spack/spack.git"
+    commit: "3e19345b6e12f5ff1b874f4059622fc6a1fd804a"   # tag v1.2.2
+  aocc:
+    version: "TBD"      # confirm current release at https://www.amd.com/en/developer/aocc.html (no public git/API to verify against)
+    url: "TBD"
+    sha256: ""
+  aocl:
+    version: "TBD"      # confirm current release at https://www.amd.com/en/developer/aocl.html
+    url: "TBD"
+    sha256: ""
+  wrf:
+    version: "4.8.0"
+    git: "https://github.com/wrf-model/WRF.git"
+    commit: "79a39e4f2c8eacb12cbe4f1c9c5546ea25ecbd32"   # tag v4.8.0
+  mfc:
+    version: "5.6.1"
+    git: "https://github.com/MFlowCode/MFC.git"
+    commit: "ab93016d05a04ca882c05952f80ac0aa12a7cd0f"   # tag v5.6.1
+
+containers:
+  hpl:
+    ref: "TBD"           # nvcr.io/nvidia/hpc-benchmarks:<tag> — confirm current tag on NGC
+    digest: ""
+  hpl_mxp:
+    ref: "TBD"
+    digest: ""
+  mlperf_training:
+    ref: "TBD"           # nvcr.io/nvidia/mlperf-training:<tag> — confirm current tag on NGC
+    digest: ""
+  dcgm_exporter:
+    ref: "TBD"           # nvcr.io/nvidia/k8s/dcgm-exporter:<tag> — confirm current tag on NGC; opt-in/legacy path (datadog_gpu_backend: dcgm|both)
+    digest: ""

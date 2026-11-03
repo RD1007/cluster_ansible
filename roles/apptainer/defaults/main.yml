@@ -1,2 +1,4 @@
 ---
+apptainer_install_method: upstream-deb
+apptainer_archive_package: apptainer
 apptainer_deb_dest: "/tmp/apptainer_{{ sw.apptainer.version }}_amd64.deb"

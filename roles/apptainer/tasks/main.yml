@@ -6,12 +6,21 @@
     checksum: "{{ ('sha256:' + sw.apptainer.sha256) if (sw.apptainer.sha256 | length > 0) else omit }}"
     mode: "0644"
   become: true
+  when: apptainer_install_method == 'upstream-deb'
 
 - name: Install Apptainer
   ansible.builtin.apt:
     deb: "{{ apptainer_deb_dest }}"
     state: present
   become: true
+  when: apptainer_install_method == 'upstream-deb'
+
+- name: Install the native Ubuntu Apptainer package
+  ansible.builtin.apt:
+    name: "{{ apptainer_archive_package }}"
+    state: present
+  become: true
+  when: apptainer_install_method == 'ubuntu-archive'
 
 - name: Verify apptainer is on PATH
   ansible.builtin.command: apptainer --version

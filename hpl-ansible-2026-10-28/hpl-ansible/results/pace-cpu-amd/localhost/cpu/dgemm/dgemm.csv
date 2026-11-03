@@ -1,0 +1,13 @@
+name,layout,ranks,threads,blas,n,env,gflops,gflops_min,gflops_max,gflops_per_core,pct_base_peak,min_ghz
+cpu/dgemm/case00,ccd,16,8,blis,6144,,5455.5,5453.9,5457.5,42.62,108.7,2.66
+cpu/dgemm/case04,numa,2,64,blis,12288,,5436.1,4886.6,5459.0,42.47,108.3,2.65
+cpu/dgemm/case02,ccd,16,8,openblas,6144,,5240.0,5234.2,5245.6,40.94,104.4,2.56
+cpu/dgemm/case03,ccd,16,8,openblas,6144,"{""BLIS_ARCH_TYPE"": ""zen3""}",5235.8,5019.8,5247.3,40.9,104.3,2.56
+cpu/dgemm/case08,core,128,1,blis,3072,,5191.4,5190.7,5194.1,40.56,103.5,2.53
+cpu/dgemm/case10,core,128,1,openblas,3072,,5167.0,4867.1,5179.7,40.37,103.0,2.52
+cpu/dgemm/case11,core,128,1,openblas,3072,"{""BLIS_ARCH_TYPE"": ""zen3""}",5105.6,4644.6,5116.8,39.89,101.8,2.49
+cpu/dgemm/case07,numa,2,64,openblas,12288,"{""BLIS_ARCH_TYPE"": ""zen3""}",5091.5,4633.7,5093.2,39.78,101.5,2.49
+cpu/dgemm/case06,numa,2,64,openblas,12288,,5084.7,5076.4,5087.3,39.72,101.3,2.48
+cpu/dgemm/case01,ccd,16,8,blis,6144,"{""BLIS_ARCH_TYPE"": ""zen3""}",4900.1,4888.3,4906.4,38.28,97.7,2.39
+cpu/dgemm/case05,numa,2,64,blis,12288,"{""BLIS_ARCH_TYPE"": ""zen3""}",4708.1,4683.1,4719.1,36.78,93.8,2.3
+cpu/dgemm/case09,core,128,1,blis,3072,"{""BLIS_ARCH_TYPE"": ""zen3""}",4460.1,4402.9,4463.9,34.84,88.9,2.18

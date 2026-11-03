@@ -1,4 +1,6 @@
 ---
+power_management_manage_cpu_governor: true
+power_management_manage_gpu_cap: true
 power_management_cpu_governor: performance
 
 power_management_apply_script: /usr/local/sbin/scc26-gpu-power-cap.sh

@@ -1,0 +1,4 @@
+---
+exclude_paths:
+  - hpl-ansible-2026-10-28/
+  - .venv/

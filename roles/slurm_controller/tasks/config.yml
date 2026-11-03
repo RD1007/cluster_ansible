@@ -32,6 +32,14 @@
   delegate_to: localhost
   run_once: true
 
+- name: Publish namespace configuration before starting the configless controller
+  ansible.builtin.include_role:
+    name: slurm_isolation
+    tasks_from: namespace
+  vars:
+    slurm_isolation_namespace_handlers: ['Restart slurmctld']
+  when: slurm_isolation_enabled | default(false)
+
 - name: Deploy slurm.conf
   ansible.builtin.template:
     src: slurm.conf.j2

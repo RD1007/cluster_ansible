@@ -1,0 +1,36 @@
+---
+cluster_name: cxl
+cluster_domain: local
+ansible_python_interpreter: /usr/bin/python3
+ansible_user: "{{ lookup('ansible.builtin.env', 'CXL_SSH_USER') | default('gatech', true) }}"
+ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'SSH_KEY') | default('~/.ssh/id_ed25519', true) }}"
+cxl_bastion_host: "{{ lookup('ansible.builtin.env', 'CXL_BASTION_HOST') }}"
+cxl_bastion_user: "{{ lookup('ansible.builtin.env', 'CXL_BASTION_USER') | default('gatech', true) }}"
+cxl_bastion_private_ip: "{{ lookup('ansible.builtin.env', 'CXL_BASTION_PRIVATE_IP') }}"
+ansible_ssh_common_args: "-o ProxyJump={{ cxl_bastion_user }}@{{ cxl_bastion_host }}"
+security_ssh_extra_args: ['-J', "{{ cxl_bastion_user }}@{{ cxl_bastion_host }}"]
+head_node_env: cxl09
+compute_nodes_env: cxl05,cxl07,cxl09
+slurm_cluster_name: cxl
+slurm_db_password: "{{ lookup('ansible.builtin.env', 'SLURM_DB_PASSWORD') }}"
+munge_uid: "{{ lookup('ansible.builtin.env', 'MUNGE_UID') | default(981, true) | int }}"
+munge_gid: "{{ lookup('ansible.builtin.env', 'MUNGE_GID') | default(981, true) | int }}"
+nfs_server: cxl09
+nfs_export: /srv/cxl
+cxl_node_addresses:
+  cxl05: "{{ lookup('ansible.builtin.env', 'CXL05_ADDRESS') | default('192.0.2.15', true) }}"
+  cxl07: "{{ lookup('ansible.builtin.env', 'CXL07_ADDRESS') | default('192.0.2.17', true) }}"
+  cxl09: "{{ lookup('ansible.builtin.env', 'CXL09_ADDRESS') | default('192.0.2.19', true) }}"
+# Connect to the node name through the jump host, which resolves internal DNS.
+ansible_host: "{{ inventory_hostname }}"
+fabric_mode_env: ''
+fabric_mtu_env: ''
+power_budget_watts_env: ''
+power_safety_margin_env: ''
+power_psu_derate_env: ''
+power_platform_reserve_watts_env: ''
+pdu_host: ''
+dd_api_key: ''
+dd_app_key: ''
+dd_site: datadoghq.com
+dd_name_prefix: cxl

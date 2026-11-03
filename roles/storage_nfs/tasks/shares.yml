@@ -1,0 +1,116 @@
+---
+- name: Require installer-provisioned storage mounts on the NFS server
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ item.export_path }}"]
+  loop: "{{ storage_nfs_shares }}"
+  when:
+    - inventory_hostname == storage_nfs_server_host
+    - item.require_mount | default(false)
+  changed_when: false
+
+- name: Identify backing filesystems for independently provisioned shares
+  ansible.builtin.command:
+    argv: [findmnt, -rn, -o, 'MAJ:MIN', --mountpoint, "{{ item.export_path }}"]
+  loop: "{{ storage_nfs_shares }}"
+  register: storage_nfs_share_devices
+  changed_when: false
+  when:
+    - inventory_hostname == storage_nfs_server_host
+    - storage_nfs_require_distinct_filesystems
+
+- name: Identify the OS root filesystem
+  ansible.builtin.command:
+    argv: [findmnt, -rn, -o, 'MAJ:MIN', --mountpoint, /]
+  register: storage_nfs_root_device
+  changed_when: false
+  when:
+    - inventory_hostname == storage_nfs_server_host
+    - storage_nfs_require_distinct_filesystems
+
+- name: Require separate home, project and OS filesystems
+  ansible.builtin.assert:
+    that:
+      - storage_nfs_share_devices.results | map(attribute='stdout') | unique | list | length == storage_nfs_shares | length
+      - storage_nfs_root_device.stdout not in (storage_nfs_share_devices.results | map(attribute='stdout') | list)
+    fail_msg: Provision distinct home/project filesystems before NFS; these playbooks never partition or format disks.
+  when:
+    - inventory_hostname == storage_nfs_server_host
+    - storage_nfs_require_distinct_filesystems
+
+- name: Install NFS packages for this node's role
+  ansible.builtin.apt:
+    name: >-
+      {{ ['nfs-kernel-server', 'nfs-common', 'nfs4-acl-tools', 'acl'] if inventory_hostname == storage_nfs_server_host
+         else ['nfs-common', 'nfs4-acl-tools', 'acl'] }}
+    state: present
+
+- name: Allow users to traverse the mounted share roots
+  ansible.builtin.file:
+    path: "{{ item.export_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: "{{ storage_nfs_shares }}"
+  when: inventory_hostname == storage_nfs_server_host
+
+- name: Create the share mount points
+  ansible.builtin.file:
+    path: "{{ item.mount_path }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ storage_nfs_shares }}"
+
+- name: Bind server storage to the same paths used by clients
+  ansible.posix.mount:
+    path: "{{ item.mount_path }}"
+    src: "{{ item.export_path }}"
+    fstype: none
+    opts: bind
+    state: mounted
+  loop: "{{ storage_nfs_shares }}"
+  when: inventory_hostname == storage_nfs_server_host
+
+- name: Create the export configuration directory
+  ansible.builtin.file:
+    path: /etc/exports.d
+    state: directory
+    mode: "0755"
+  when: inventory_hostname == storage_nfs_server_host
+
+- name: Export home and project storage to explicit clients
+  ansible.builtin.template:
+    src: shares.exports.j2
+    dest: /etc/exports.d/cxl.exports
+    mode: "0644"
+  when: inventory_hostname == storage_nfs_server_host
+  notify: Reload NFS exports
+
+- name: Enable the NFS server
+  ansible.builtin.systemd_service:
+    name: nfs-kernel-server
+    state: started
+    enabled: true
+  when: inventory_hostname == storage_nfs_server_host
+
+- name: Publish changed exports before clients mount them
+  ansible.builtin.meta: flush_handlers
+
+- name: Mount home and projects from the dedicated storage node
+  ansible.posix.mount:
+    path: "{{ item.mount_path }}"
+    src: "{{ nfs_server }}:{{ item.export_path }}"
+    fstype: nfs
+    opts: _netdev,vers=4
+    state: mounted
+  loop: "{{ storage_nfs_shares }}"
+  when: inventory_hostname != storage_nfs_server_host
+
+- name: Create the shared apps directory on the server
+  ansible.builtin.file:
+    path: "{{ storage_nfs_apps_path }}"
+    state: directory
+    owner: root
+    group: "{{ storage_nfs_apps_group }}"
+    mode: "0775"
+  when: inventory_hostname == storage_nfs_server_host

@@ -17,3 +17,4 @@
   loop: "{{ hostvars[groups['head'][0]].users_ssh_user_pubkey_slurp.results | default([]) }}"
   loop_control:
     label: "{{ item.item.name }}"
+  when: not users_ssh_shared_homes or inventory_hostname == storage_nfs_server_host

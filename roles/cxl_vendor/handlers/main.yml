@@ -1,0 +1,7 @@
+---
+- name: Record vendor package reboot requirement
+  ansible.builtin.lineinfile:
+    path: "{{ cxl_vendor_reboot_marker }}"
+    line: NVIDIA or Cornelis kernel package changes require inspection and a reboot before Slurm validation.
+    create: true
+    mode: "0644"

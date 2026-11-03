@@ -21,7 +21,10 @@ up. Nothing to update by hand.
 
 ## Current state
 
-Empty — no third-party source needed modification while building this
-repo. That's expected for foundation work with no hardware to build
-against yet; it's exactly the kind of thing that changes once real builds
-start.
+- `gcc-13.4-glibc-termio.patch`: upstream GCC commit
+  `d32ece49d32b00448d967e7dbc6900fb25cbc775`, backported to the pinned
+  GCC 13.4.0 checkout. Removes obsolete termio ioctl interceptors from
+  libsanitizer so it builds with glibc 2.42 and newer (Ubuntu 26.04 uses
+  glibc 2.43 on the tested node). Preserves sanitizer support.
+  [Upstream commit](https://github.com/gcc-mirror/gcc/commit/d32ece49d32b00448d967e7dbc6900fb25cbc775).
+  The role applies it during gcc-prepare; make manifest lists it for provenance.

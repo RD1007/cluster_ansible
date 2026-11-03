@@ -15,7 +15,7 @@ users_ssh_ldap_managed: false
 # Slurm's Prolog/Epilog. power_management installs these scripts (Phase 5)
 # but slurm_controller writes the paths into slurm.conf from a separate
 # playbook run, which can't see another role's defaults — same reason
-# pmix_prefix is a global in group_vars/all/slurm.yml.
+# slurm_partition_name is a global in group_vars/all/slurm.yml.
 slurm_power_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
 slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
 

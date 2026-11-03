@@ -1,4 +1,7 @@
 # Managed by Ansible (roles/slurm_controller) — do not edit by hand.
+{% if slurm_isolation_enabled | default(false) %}
+CgroupPlugin=cgroup/v2
+{% endif %}
 ConstrainCores=yes
 ConstrainRAMSpace=yes
 ConstrainDevices=yes

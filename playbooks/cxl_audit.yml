@@ -1,0 +1,94 @@
+---
+- name: Inspect the installed CXL systems without modifying them
+  hosts: all
+  gather_facts: true
+  become: false
+  tasks:
+    - name: Require the three managed Ubuntu nodes
+      ansible.builtin.assert:
+        that:
+          - groups['all'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '26.04'
+
+    - name: Read the connection source seen by the node
+      ansible.builtin.command: printenv SSH_CONNECTION
+      register: cxl_audit_connection
+      changed_when: false
+
+    - name: Inspect block devices and existing mount points
+      ansible.builtin.command: lsblk -o NAME,SIZE,TYPE,FSTYPE,MOUNTPOINTS
+      register: cxl_audit_storage
+      changed_when: false
+
+    - name: Inspect PCI GPU and network hardware
+      ansible.builtin.command: lspci -nn
+      register: cxl_audit_pci
+      changed_when: false
+
+    - name: Read installed vendor and scheduler package versions
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Inspect the NVIDIA driver and GPU inventory
+      ansible.builtin.command: nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
+      register: cxl_audit_gpu
+      changed_when: false
+      failed_when: false
+      when: inventory_hostname in groups['gpu']
+
+    - name: Locate the installed CUDA compiler and read its version
+      ansible.builtin.shell: |
+        if test -x /usr/local/cuda-13.3/bin/nvcc; then
+          /usr/local/cuda-13.3/bin/nvcc --version
+        elif test -x /usr/local/cuda/bin/nvcc; then
+          /usr/local/cuda/bin/nvcc --version
+        else
+          nvcc --version
+        fi
+      register: cxl_audit_cuda
+      changed_when: false
+      failed_when: false
+      when: inventory_hostname in groups['gpu']
+
+    - name: Inspect available libfabric providers
+      ansible.builtin.command: fi_info -l
+      register: cxl_audit_fabric
+      changed_when: false
+      failed_when: false
+
+    - name: Display the read-only installation snapshot
+      ansible.builtin.debug:
+        msg:
+          os: "{{ ansible_facts.distribution }} {{ ansible_facts.distribution_version }}"
+          kernel: "{{ ansible_facts.kernel }}"
+          ssh_connection: "{{ cxl_audit_connection.stdout }}"
+          storage: "{{ cxl_audit_storage.stdout_lines }}"
+          pci: "{{ cxl_audit_pci.stdout_lines }}"
+          vendor_packages: >-
+            {{ ansible_facts.packages | dict2items
+               | selectattr('key', 'search', '(?i)nvidia|cuda|nvhpc|cornelis|cn5000|^opa|opx|psm|libfabric|slurm') | list }}
+          gpu: "{{ cxl_audit_gpu.stdout | default(cxl_audit_gpu.msg | default('not a GPU inventory member')) }}"
+          cuda: "{{ cxl_audit_cuda.stdout | default(cxl_audit_cuda.msg | default('not a GPU inventory member')) }}"
+          fabric: "{{ cxl_audit_fabric.stdout | default(cxl_audit_fabric.msg | default('unavailable')) }}"
+          fabric_exit_code: "{{ cxl_audit_fabric.rc }}"
+          fabric_errors: "{{ cxl_audit_fabric.stderr | default(cxl_audit_fabric.msg | default('')) }}"
+
+    - name: Require working GPU and CUDA tools before automated service deployment
+      ansible.builtin.assert:
+        that:
+          - cxl_audit_gpu.rc == 0
+          - cxl_audit_gpu.stdout | trim | length > 0
+          - cxl_audit_cuda.rc == 0
+        fail_msg: Inspect the teammate-installed driver/toolkit and reboot state before continuing; no vendor packages were changed.
+      when:
+        - cxl_audit_require_vendor_runtime | default(false) | bool
+        - inventory_hostname in groups['gpu']
+
+    - name: Require an OPA libfabric provider before automated service deployment
+      ansible.builtin.assert:
+        that:
+          - cxl_audit_fabric.rc == 0
+          - cxl_audit_fabric.stdout is search('(?m)^\s*(opx|psm2):')
+        fail_msg: Verify the Cornelis userspace tools and OPA provider; provider listing alone does not prove GPU transfers or link health.
+      when: cxl_audit_require_vendor_runtime | default(false) | bool

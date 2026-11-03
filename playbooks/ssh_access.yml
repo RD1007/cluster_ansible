@@ -1,0 +1,54 @@
+---
+- name: Apply SSH access policy without rerunning storage or other security changes
+  hosts: all
+  become: true
+  tasks:
+    - name: Apply the SSH configuration and temporary access toggle
+      ansible.builtin.include_role:
+        name: security
+        tasks_from: sshd
+
+    - name: Reload validated SSH access changes
+      ansible.builtin.meta: flush_handlers
+
+    - name: Inspect password policy for allowed and excluded connections
+      vars:
+        ssh_access_user: "{{ security_sshd_password_exception_users | default(['nobody'], true) | first }}"
+        ssh_access_source: "{{ (security_sshd_password_exception_sources | default(['127.0.0.1/32'], true) | first).split('/')[0] }}"
+        ssh_access_global_password: "{{ 'yes' if security_sshd_password_authentication | default(false) else 'no' }}"
+      ansible.builtin.command:
+        argv:
+          - /usr/sbin/sshd
+          - -T
+          - -C
+          - "user={{ item.user }},addr={{ item.address }},host=bigbang0"
+      loop:
+        - user: "{{ ssh_access_user }}"
+          address: "{{ ssh_access_source }}"
+          expected: "{{ 'yes' if security_sshd_password_exception_enabled else ssh_access_global_password }}"
+        - user: "{{ ssh_access_user }}"
+          address: 127.0.0.1
+          expected: "{{ ssh_access_global_password }}"
+        - user: nobody
+          address: "{{ ssh_access_source }}"
+          expected: "{{ ssh_access_global_password }}"
+      register: ssh_access_effective_policy
+      changed_when: false
+      when:
+        - not ansible_check_mode
+        - security_sshd_password_exception_users | default([]) | length > 0
+        - security_sshd_password_exception_sources | default([]) | length > 0
+
+    - name: Verify the exception is scoped correctly and key login remains enabled
+      vars:
+        ssh_access_result: "{{ ssh_access_effective_policy.results[ssh_access_case_index] }}"
+      ansible.builtin.assert:
+        that:
+          - "('passwordauthentication ' ~ item.expected) in ssh_access_result.stdout_lines"
+          - "'pubkeyauthentication yes' in ssh_access_result.stdout_lines"
+          - security_sshd_permit_root_login | default(false) or 'permitrootlogin no' in ssh_access_result.stdout_lines
+      loop: "{{ ssh_access_effective_policy.results | default([]) | map(attribute='item') | list }}"
+      loop_control:
+        index_var: ssh_access_case_index
+        label: "{{ item.user }} from {{ item.address }}"
+      when: not ssh_access_result.skipped | default(false)

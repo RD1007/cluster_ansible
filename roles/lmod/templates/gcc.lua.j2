@@ -1,7 +1,12 @@
 -- Managed by Ansible (roles/lmod) — do not edit by hand.
-help([[GCC {{ sw.gcc.version }}, built from source at the pinned commit — see group_vars/all/versions.yml.]])
+help([[GCC {{ sw.gcc.version }}, {{ 'Ubuntu archive packages' if gcc_openmpi_use_packaged_compiler | default(false) else 'built from the pinned source commit' }}.]])
 whatis("Description: GCC {{ sw.gcc.version }}")
 
 local prefix = "/apps/gcc-{{ sw.gcc.version }}"
 prepend_path("PATH", pathJoin(prefix, "bin"))
+{% if not gcc_openmpi_use_packaged_compiler | default(false) %}
 prepend_path("LD_LIBRARY_PATH", pathJoin(prefix, "lib64"))
+{% endif %}
+setenv("CC", pathJoin(prefix, "bin/gcc"))
+setenv("CXX", pathJoin(prefix, "bin/g++"))
+setenv("FC", pathJoin(prefix, "bin/gfortran"))

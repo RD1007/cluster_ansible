@@ -1,26 +1,41 @@
 ---
 - name: Verify key-only SSH works before disabling password authentication
   ansible.builtin.command:
-    argv:
-      - ssh
-      - -o
-      - BatchMode=yes
-      - -o
-      - ConnectTimeout=10
-      - -i
-      - "{{ ansible_ssh_private_key_file | expanduser }}"
-      - -p
-      - "{{ ansible_port | default(22) | string }}"
-      - "{{ ansible_user }}@{{ ansible_host | default(inventory_hostname) }}"
-      - 'true'
+    argv: >-
+      {{ ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+          '-i', ansible_ssh_private_key_file | expanduser,
+          '-p', ansible_port | default(22) | string]
+         + security_ssh_extra_args
+         + [ansible_user ~ '@' ~ (ansible_host | default(inventory_hostname)), 'true'] }}
   delegate_to: localhost
   become: false
   changed_when: false
   check_mode: false
   when: not security_sshd_password_authentication
 
+- name: Verify the configured node address is assigned before changing network access
+  ansible.builtin.assert:
+    that: security_cluster_hosts[inventory_hostname] in ansible_facts.all_ipv4_addresses
+    fail_msg: The configured node address is not assigned here; correct the CXL address settings before firewall or hosts-file changes.
+  when: security_cluster_hosts | length > 0
+
 - name: Firewalld
   ansible.builtin.include_tasks: firewalld.yml
+  when: not security_restrict_public_services
+
+- name: Source-restricted cluster firewall
+  ansible.builtin.include_tasks: restricted_firewall.yml
+  when: security_restrict_public_services
+
+- name: Resolve managed cluster node names on every node
+  ansible.builtin.blockinfile:
+    path: /etc/hosts
+    marker: '# {mark} ANSIBLE CXL CLUSTER'
+    block: |
+      {% for node, address in security_cluster_hosts.items() %}
+      {{ address }} {{ node }}
+      {% endfor %}
+  when: security_cluster_hosts | length > 0
 
 - name: AppArmor
   ansible.builtin.include_tasks: apparmor.yml

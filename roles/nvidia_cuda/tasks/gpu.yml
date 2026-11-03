@@ -5,9 +5,16 @@
     state: present
   become: true
 
-- name: Enable and start DCGM
+- name: Check whether NVIDIA services can start on this boot
+  ansible.builtin.command: nvidia-smi -L
+  register: nvidia_cuda_runtime
+  changed_when: false
+  failed_when: false
+
+- name: Enable and start DCGM when the GPU driver is ready
   ansible.builtin.systemd_service:
     name: nvidia-dcgm
     enabled: true
     state: started
   become: true
+  when: nvidia_cuda_runtime.rc == 0

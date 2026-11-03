@@ -13,6 +13,8 @@
   loop:
     - gcc
     - openmpi
+    - cuda
+  when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
   become: true
 
 - name: Point Lmod at the shared custom modulefiles directory
@@ -30,6 +32,7 @@
     dest: "{{ lmod_modulefiles_dir }}/gcc/{{ sw.gcc.version }}.lua"
     mode: "0644"
   become: true
+  when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
 
 - name: Deploy the OpenMPI modulefile
   ansible.builtin.template:
@@ -37,3 +40,14 @@
     dest: "{{ lmod_modulefiles_dir }}/openmpi/{{ sw.openmpi.version }}.lua"
     mode: "0644"
   become: true
+  when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
+
+- name: Deploy the explicitly selected CUDA modulefile
+  ansible.builtin.template:
+    src: cuda.lua.j2
+    dest: "{{ lmod_modulefiles_dir }}/cuda/{{ lmod_cuda_version }}.lua"
+    mode: "0644"
+  become: true
+  when:
+    - lmod_cuda_version | length > 0
+    - inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))

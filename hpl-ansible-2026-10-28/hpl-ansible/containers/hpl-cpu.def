@@ -1,0 +1,83 @@
+Bootstrap: docker
+# ubuntu:24.04, pinned by digest (2026-10-25) so rebuilds get the same base
+From: ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
+
+# HPL 2.3 for CPU-only runs, with two BLAS backends:
+#   /opt/hpl/bin/xhpl-blis      AOCL-BLIS (amdzen: runtime dispatch, has Zen 5 kernels)
+#   /opt/hpl/bin/xhpl-openblas  OpenBLAS (comparison / non-AMD fallback)
+# Build on any x86-64 host; nothing here needs the target hardware:
+#   apptainer build --fakeroot --build-arg MARCH=znver5 hpl-cpu-znver5.sif hpl-cpu.def
+# MARCH only affects HPL's own code (panel/pivoting); DGEMM speed comes from BLIS,
+# which selects its Zen 5 kernels at run time. Use MARCH=x86-64-v4 for an image that
+# also runs on Intel AVX-512 hosts (smoke testing before the hardware arrives).
+
+%arguments
+    MARCH=znver5
+    BLIS_TAG=AOCL-5.3
+    BLIS_COMMIT=9212e3b464ef3310b093d4405222ec79afd147b4
+    HPL_VERSION=2.3
+    HPL_SHA256=32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830
+
+%labels
+    hpl.version {{ HPL_VERSION }}
+    hpl.march {{ MARCH }}
+    hpl.blis {{ BLIS_TAG }}
+    hpl.blis.commit {{ BLIS_COMMIT }}
+
+%environment
+    export PATH=/opt/hpl/bin:$PATH
+    export LD_LIBRARY_PATH=/opt/blis/lib:${LD_LIBRARY_PATH:-}
+    # mpicc for compile.yml builds inside the image (only gcc-14 is installed)
+    export CC=gcc-14 OMPI_CC=gcc-14
+
+%post
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        gcc-14 g++-14 make git ca-certificates curl python3 perl \
+        openmpi-bin libopenmpi-dev libopenblas-openmp-dev numactl hwloc
+    rm -rf /var/lib/apt/lists/*
+    export CC=gcc-14 OMPI_CC=gcc-14
+    JOBS=$(nproc)
+    WORK=$(mktemp -d)                  # private build dir, removed at the end
+
+    # AOCL-BLIS, multithreaded, all Zen generations + generic fallback.
+    # Tags can be moved, so check the clone is the commit we tested.
+    git clone --depth 1 --branch {{ BLIS_TAG }} https://github.com/amd/blis "$WORK/blis"
+    cd "$WORK/blis"
+    if [ "$(git rev-parse HEAD)" != "{{ BLIS_COMMIT }}" ]; then
+        echo "{{ BLIS_TAG }} is $(git rev-parse HEAD), expected {{ BLIS_COMMIT }}" >&2
+        exit 1
+    fi
+    ./configure --prefix=/opt/blis --enable-cblas --enable-threading=openmp amdzen
+    make -j"$JOBS"
+    make install
+    # stable -lblis-mt for this build and compile.yml, however this BLIS version names it
+    [ -e /opt/blis/lib/libblis-mt.so ] || ln -s libblis.so /opt/blis/lib/libblis-mt.so
+
+    curl -fsSL https://netlib.org/benchmark/hpl/hpl-{{ HPL_VERSION }}.tar.gz -o "$WORK/hpl.tgz"
+    echo "{{ HPL_SHA256 }}  $WORK/hpl.tgz" | sha256sum -c -
+
+    build_hpl() {  # $1 = suffix, $2 = LIBS
+        rm -rf "$WORK/hpl" && mkdir "$WORK/hpl"
+        tar xzf "$WORK/hpl.tgz" -C "$WORK/hpl" --strip-components=1
+        cd "$WORK/hpl"
+        ./configure CC=mpicc CFLAGS="-O3 -march={{ MARCH }} -fopenmp" LDFLAGS="-fopenmp" LIBS="$2"
+        make -j"$JOBS"
+        install -D -m 755 testing/xhpl /opt/hpl/bin/xhpl-"$1"
+    }
+    build_hpl blis "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm"
+    build_hpl openblas "-lopenblas -lm"
+    cp "$WORK/hpl/testing/ptest/HPL.dat" /opt/hpl/HPL.dat.sample
+    cd /
+    rm -rf "$WORK"
+
+%test
+    for x in /opt/hpl/bin/xhpl-*; do ldd "$x" | grep -q "not found" && exit 1; done
+    echo "xhpl binaries link OK"
+
+%help
+    Run inside a directory holding HPL.dat, e.g.
+      apptainer exec hpl-cpu.sif mpirun -np 24 --map-by ppr:12:socket:PE=8 xhpl-blis
+    Normally driven by the hpl-ansible tune.yml playbook.

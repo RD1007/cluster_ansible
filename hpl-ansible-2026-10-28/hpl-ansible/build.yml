@@ -1,0 +1,38 @@
+- name: Build HPL Apptainer images
+  hosts: build
+  gather_facts: false
+  tasks:
+    - name: Guard
+      ansible.builtin.include_tasks: tasks/guard.yml
+
+    - name: Check apptainer
+      ansible.builtin.command: apptainer --version
+      changed_when: false
+
+    - name: Create build dir
+      ansible.builtin.file:
+        path: "{{ build_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Build CPU image(s)
+      ansible.builtin.command:
+        argv: >-
+          {{ ['apptainer', 'build'] + (apptainer_build_flags | split)
+             + (['--force'] if force_rebuild | bool else [])
+             + ['--build-arg', 'MARCH=' ~ item.march, '--build-arg', 'BLIS_TAG=' ~ blis_tag,
+                '--build-arg', 'BLIS_COMMIT=' ~ blis_commit,
+                build_dir ~ '/hpl-cpu-' ~ item.name ~ '.sif',
+                playbook_dir ~ '/containers/hpl-cpu.def'] }}
+        creates: "{{ omit if force_rebuild | bool else build_dir ~ '/hpl-cpu-' ~ item.name ~ '.sif' }}"
+      loop: "{{ cpu_image_variants }}"
+      loop_control:
+        label: "{{ item.name }} (-march={{ item.march }})"
+
+    - name: Pull NVIDIA HPC-Benchmarks image
+      ansible.builtin.command:
+        argv: >-
+          {{ ['apptainer', 'pull'] + (['--force'] if force_rebuild | bool else [])
+             + [build_dir ~ '/hpc-benchmarks.sif', gpu_image] }}
+        creates: "{{ omit if force_rebuild | bool else build_dir ~ '/hpc-benchmarks.sif' }}"
+      when: hpl_run_gpu | bool

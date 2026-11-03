@@ -1,0 +1,76 @@
+---
+ansible_become_exe: /usr/bin/sudo.ws
+reboot_required_marker: /var/run/scc26-reboot-required.txt
+users_ssh_ldap_managed: false
+users_ssh_users: []
+users_ssh_shared_homes: true
+users_ssh_require_fixed_ids: true
+users_ssh_home_root: /shared/home
+security_admin_group: sudo
+# TEMPORARY: team password logins from bigbang0. Disable after SSH key onboarding.
+security_sshd_password_exception_enabled: true
+security_sshd_password_exception_users: [gatech]
+security_sshd_password_exception_sources: ["{{ cxl_bastion_private_ip }}/32"]
+security_restrict_public_services: true
+security_ssh_sources: ["{{ cxl_bastion_private_ip }}/32"]
+security_trusted_sources: "{{ cxl_node_addresses.values() | map('regex_replace', '$', '/32') | list }}"
+security_cluster_hosts: "{{ cxl_node_addresses }}"
+preflight_monitoring_enabled: false
+preflight_power_model_enabled: false
+preflight_additional_required_env_vars:
+  - {name: CXL_BASTION_HOST, value: "{{ cxl_bastion_host }}"}
+  - {name: CXL_BASTION_PRIVATE_IP, value: "{{ cxl_bastion_private_ip }}"}
+  - {name: CXL05_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'CXL05_ADDRESS') }}"}
+  - {name: CXL07_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'CXL07_ADDRESS') }}"}
+  - {name: CXL09_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'CXL09_ADDRESS') }}"}
+monitoring_enabled: false
+has_gpu: false
+slurm_discover_gpus: true
+slurm_isolation_enabled: true
+slurm_pam_adopt_enabled: "{{ inventory_hostname not in groups['head'] }}"
+slurm_srun_port_range: 60001-61000
+slurm_health_check_enabled: true
+slurm_health_check_program: /usr/sbin/nhc
+slurm_health_check_interval: 300
+slurm_power_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
+slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
+gpu_power_cap_unit: scc26-gpu-power-cap.service
+# Governor and power policy must follow the delivered hardware measurements.
+power_management_manage_cpu_governor: false
+power_management_manage_gpu_cap: false
+storage_nfs_server_host: cxl09
+storage_nfs_require_distinct_filesystems: false
+storage_nfs_apps_path: /projects/apps
+storage_nfs_shares:
+  - name: home
+    export_path: /srv/cxl/home
+    mount_path: /shared/home
+    require_mount: false
+  - name: projects
+    export_path: /srv/cxl/projects
+    mount_path: /projects
+    require_mount: false
+storage_nfs_export_clients: "{{ cxl_node_addresses.values() | join(' ') }}"
+cluster_projects:
+  - {name: phoenix, gid: 20000, path: /projects/phoenix}
+# Installed by the hardware team; capture their procedure before managing it.
+nvidia_driver_manage: false
+nvidia_cuda_manage: false
+nvidia_hpc_sdk_manage: false
+opa_enabled: false
+gcc_openmpi_use_packaged_compiler: true
+gcc_openmpi_transport_args:
+  - --with-ofi=/usr
+  - --with-cuda=/usr/local/cuda-13.3
+  - --with-cuda-libdir=/usr/local/cuda-13.3/lib64/stubs
+  - --disable-mpi-java
+  - --without-ucx
+  - --without-ucc
+lmod_cuda_version: '13.3'
+lmod_cuda_prefix: /usr/local/cuda-13.3
+# Cornelis development packages are supplied by make opa, not stock UCX.
+gcc_openmpi_ucx_packages: [libpmix-dev, libslurm-dev, libhwloc-dev, libevent-dev, librdmacm-dev, uuid-dev]
+gcc_openmpi_configure_environment:
+  LDFLAGS: -L/opt/gdrcopy/2.6/lib -L/usr/local/cuda-13.3/lib64/stubs
+apptainer_install_method: ubuntu-archive
+apptainer_archive_package: apptainer=1.4.5-1

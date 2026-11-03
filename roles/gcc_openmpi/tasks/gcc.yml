@@ -3,6 +3,7 @@
   ansible.builtin.stat:
     path: "{{ gcc_openmpi_gcc_prefix }}/bin/gcc"
   register: gcc_openmpi_gcc_stat
+  tags: [gcc-prepare]
 
 - name: Clone, build, and install GCC
   when: not gcc_openmpi_gcc_stat.stat.exists
@@ -13,31 +14,76 @@
     - name: Clone GCC at the pinned commit
       ansible.builtin.git:
         repo: "{{ sw.gcc.git }}"
-        dest: /tmp/gcc-src
+        dest: "{{ gcc_openmpi_gcc_source_dir }}"
         version: "{{ sw.gcc.commit }}"
+        # This is a disposable managed checkout. Reapply the recorded patch
+        # after checkout so interrupted builds can be resumed safely.
+        force: true
+      tags: [gcc-prepare]
+
+    - name: Apply the upstream GCC 13.4 glibc compatibility fix
+      ansible.posix.patch:
+        src: "{{ role_path }}/../../patches/gcc-13.4-glibc-termio.patch"
+        basedir: "{{ gcc_openmpi_gcc_source_dir }}"
+        strip: 1
+        state: present
+      when: sw.gcc.version == '13.4.0'
+      tags: [gcc-prepare]
 
     - name: Download GCC's build prerequisites (gmp, mpfr, mpc, isl)
-      ansible.builtin.command: ./contrib/download_prerequisites --directory=build
+      ansible.builtin.command: ./contrib/download_prerequisites
       args:
-        chdir: /tmp/gcc-src
-        creates: /tmp/gcc-src/build
+        chdir: "{{ gcc_openmpi_gcc_source_dir }}"
+        # The pinned script creates isl last, after verifying and extracting
+        # all four prerequisites. An empty build directory is not completion.
+        creates: "{{ gcc_openmpi_gcc_source_dir }}/isl"
+      tags: [gcc-prepare]
+
+    - name: Create a separate GCC build directory
+      ansible.builtin.file:
+        path: "{{ gcc_openmpi_gcc_build_dir }}"
+        state: directory
+        mode: "0755"
+      tags: [gcc-prepare]
 
     - name: Configure GCC
       ansible.builtin.command: >-
-        ../configure --prefix={{ gcc_openmpi_gcc_prefix }} --disable-multilib
+        {{ gcc_openmpi_gcc_source_dir }}/configure --prefix={{ gcc_openmpi_gcc_prefix }} --disable-multilib
         --with-system-zlib --enable-languages=c,c++,fortran,go
       args:
-        chdir: /tmp/gcc-src/build
-        creates: /tmp/gcc-src/build/Makefile
+        chdir: "{{ gcc_openmpi_gcc_build_dir }}"
+        creates: "{{ gcc_openmpi_gcc_build_dir }}/Makefile"
+      tags: [gcc-prepare]
 
-    - name: Build GCC — genuinely slow, hours not minutes
-      ansible.builtin.command: "make -j{{ ansible_facts.processor_vcpus | default(4) }}"
-      args:
-        chdir: /tmp/gcc-src/build
-      changed_when: true
+    - name: Build GCC and retain output on the node
+      block:
+        - name: Compile GCC with output saved to build.log
+          ansible.builtin.shell:
+            cmd: "make -j{{ ansible_facts.processor_vcpus | default(4) }} > build.log 2>&1"
+            chdir: "{{ gcc_openmpi_gcc_build_dir }}"
+          changed_when: true
+      rescue:
+        - name: Extract a bounded compiler error summary
+          ansible.builtin.shell:
+            cmd: >-
+              set -o pipefail &&
+              grep -m 20 -E 'fatal error:|error:|Error [0-9]|undefined reference|No space left' build.log
+              | cut -c 1-400
+            chdir: "{{ gcc_openmpi_gcc_build_dir }}"
+            executable: /bin/bash
+          register: gcc_openmpi_build_errors
+          changed_when: false
+          failed_when: false
+
+        - name: Report the build log and compiler errors
+          ansible.builtin.fail:
+            msg: >-
+              GCC compilation failed. Full output on the managed node:
+              {{ gcc_openmpi_gcc_build_dir }}/build.log.
+              {{ gcc_openmpi_build_errors.stdout | default('No matching compiler errors found.', true) }}
 
     - name: Install GCC
       ansible.builtin.command: make install
       args:
-        chdir: /tmp/gcc-src/build
+        chdir: "{{ gcc_openmpi_gcc_build_dir }}"
       changed_when: true

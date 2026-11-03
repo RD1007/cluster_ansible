@@ -12,6 +12,10 @@ numbered doc per subsystem.
 
 ## Ubuntu 26.04
 
+For **cxl05/cxl07/cxl09 through bigbang0**, use the dedicated
+[CXL deployment walkthrough](docs/14-cxl-deployment.md) and `INV=cxl`.
+bigbang0 is an unmanaged jump host; cxl09 hosts the controller and storage.
+
 All managed nodes target **Ubuntu 26.04 LTS**. For the fresh CPU-only
 pho-storage1 node, follow [the staged single-node walkthrough](docs/12-ubuntu-single-node.md)
 using `INV=ubuntu-lab` and `ENV_FILE=.env.ubuntu-lab`. The defaults below
@@ -45,6 +49,8 @@ instead — every role is written to run identically against both.
 
 Ubuntu 26.04 bootstrap, security/storage, CPU power hooks, Munge and Slurm
 have passed on the CPU-only `ubuntu-lab` node (`pho-storage1`), including
-one-task/four-task jobs and `make validate`. Toolchain builds, GPU/RDMA/CXL
-paths and monitoring still need live verification. See `PLAN.md` for the
+one-task/four-task jobs and `make validate`. Patched GCC 13.4.0 also built
+and passed language/sanitizer smoke tests. OpenMPI 5.0.8 passed four-rank
+C/C++/Fortran communication tests under mpirun and Slurm PMIx. Remaining
+software, multiple-node GPU/RDMA/CXL paths and monitoring still need live verification. See `PLAN.md` for the
 broader design and remaining work.

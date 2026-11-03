@@ -9,8 +9,11 @@ INVENTORY := inventories/$(INV)
 ANSIBLE_ARGS ?=
 PLAYBOOK  := ansible-playbook -i $(INVENTORY) $(ANSIBLE_ARGS)
 WITH_ENV  := . scripts/env.sh &&
+ifeq ($(INV),cxl)
+WITH_ENV += $(PLAYBOOK) playbooks/cxl_preflight.yml &&
+endif
 
-.PHONY: help deps check ping site \
+.PHONY: cxl-site cxl-audit vendor-stack ssh-access opa nhc help deps check ping site \
 	bootstrap security network net-check gpu cxl slurm software monitoring \
 	adduser validate freeze power idle manifest cache-sources newapp \
 	bench dd-monitors booth show-users security-report
@@ -26,6 +29,7 @@ check: ## Lint + syntax-check every playbook + power-math test + inventory graph
 	ansible-lint
 	./scripts/test-power-math.sh
 	ansible-playbook -i inventories/ubuntu-lab tests/ubuntu-lab.yml
+	ansible-playbook -i inventories/cxl tests/cxl-topology.yml
 	@shopt -s nullglob; \
 	for pb in playbooks/*.yml; do \
 		echo "syntax-check: $$pb"; \
@@ -41,13 +45,16 @@ ping: ## Connectivity check + preflight .env assertions
 	$(WITH_ENV) $(PLAYBOOK) playbooks/preflight.yml
 
 site: ## Full build: bootstrap -> security -> network -> gpu -> cxl -> slurm -> software -> monitoring
-	$(WITH_ENV) $(PLAYBOOK) playbooks/site.yml
+	$(WITH_ENV) $(PLAYBOOK) $(if $(filter cxl,$(INV)),playbooks/cxl_site.yml,playbooks/site.yml)
 
 bootstrap: ## Preflight + common (Ubuntu packages, dev tools, chrony, sysctl)
 	$(WITH_ENV) $(PLAYBOOK) playbooks/bootstrap.yml
 
 security: ## firewalld, AppArmor, sshd hardening, sudoers, auditd, users, NFS home
 	$(WITH_ENV) $(PLAYBOOK) playbooks/security.yml
+
+ssh-access: ## Apply SSH policy and the temporary bastion-password toggle
+	$(WITH_ENV) $(PLAYBOOK) playbooks/ssh_access.yml
 
 network: ## Derive and apply the fabric triangle from fabric.yml
 	$(WITH_ENV) $(PLAYBOOK) playbooks/network.yml
@@ -65,7 +72,7 @@ slurm: ## munge + slurmdbd + slurmctld + slurmd
 	$(WITH_ENV) $(PLAYBOOK) playbooks/slurm.yml
 
 software: ## lmod, apptainer, HPC SDK, AMD toolchain, spack, pre-staged deps
-	$(WITH_ENV) $(PLAYBOOK) playbooks/software.yml
+	$(WITH_ENV) $(PLAYBOOK) $(if $(filter cxl,$(INV)),playbooks/cxl_software.yml,playbooks/software.yml)
 
 monitoring: ## Datadog agent, GPU + PDU telemetry, logs (no monitors/dashboards API calls)
 	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml
@@ -111,3 +118,22 @@ show-users: ## CORE demo: list cluster user/admin accounts
 
 security-report: ## CORE demo: firewalld/AppArmor/sshd/auditd status across the cluster
 	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml --tags security-report
+
+
+cxl-site: ## CXL Ubuntu deployment via jump host; use INV=cxl ENV_FILE=.env.cxl
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl make cxl-site"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/cxl_site.yml
+
+cxl-audit: ## Read-only OS/storage/vendor-runtime inspection; no sudo or firewall settings needed
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl make cxl-audit"; exit 1; }
+	. scripts/env.sh && $(PLAYBOOK) playbooks/cxl_audit.yml
+
+vendor-stack: ## Reproduce the recorded CXL driver/CUDA/Cornelis stack; review first with --check --diff
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl make vendor-stack"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/cxl_vendor.yml
+
+opa: ## Install verified Cornelis OPA packages on compute nodes
+	$(WITH_ENV) $(PLAYBOOK) playbooks/opa.yml
+
+nhc: ## Install and test node health checks without draining nodes
+	$(WITH_ENV) $(PLAYBOOK) playbooks/nhc.yml

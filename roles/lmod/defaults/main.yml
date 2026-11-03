@@ -1,2 +1,4 @@
 ---
 lmod_modulefiles_dir: /apps/modulefiles
+lmod_cuda_version: ''
+lmod_cuda_prefix: /usr/local/cuda

@@ -1,0 +1,7 @@
+---
+- name: Record OPA reboot requirement
+  ansible.builtin.lineinfile:
+    path: "{{ reboot_required_marker }}"
+    line: 'OPA {{ opa_release }} packages changed; inspect driver state and reboot before acceptance.'
+    create: true
+    mode: "0644"

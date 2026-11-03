@@ -1,0 +1,10 @@
+- name: Build images
+  ansible.builtin.import_playbook: build.yml
+- name: Prepare node
+  ansible.builtin.import_playbook: prep.yml
+- name: Compile backup/variant xhpl (no-op unless hpl_compile_variants is set)
+  ansible.builtin.import_playbook: compile.yml
+- name: DGEMM benchmark
+  ansible.builtin.import_playbook: bench.yml
+- name: Tune and run
+  ansible.builtin.import_playbook: tune.yml

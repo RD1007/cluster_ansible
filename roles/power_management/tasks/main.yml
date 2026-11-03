@@ -10,11 +10,12 @@
 
 - name: Cpupower governor
   ansible.builtin.include_tasks: cpupower.yml
+  when: power_management_manage_cpu_governor
 
 - name: Apply and persist the derived GPU power cap
   ansible.builtin.include_tasks: gpu_cap.yml
   tags: [power]
-  when: has_gpu | default(false)
+  when: has_gpu | default(false) and power_management_manage_gpu_cap
 
 - name: Slurm prolog/epilog scripts (wired into slurm.conf in Phase 7)
   ansible.builtin.include_tasks: slurm_scripts.yml

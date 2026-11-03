@@ -1,0 +1,75 @@
+- name: DGEMM benchmark (BLAS throughput under HPL-like load)
+  hosts: hpl_nodes
+  gather_facts: true
+  tasks:
+    - name: Bench
+      when: hpl_run_bench | bool
+      vars:
+        stage_dir: "{{ hpl_workdir }}/cpu/dgemm"
+        tool: python3 {{ hpl_workdir }}/hplgen.py
+        # BLAS that are swept and that we know how to link the bench against
+        bench_blas: "{{ hpl_bench_blas | dict2items | selectattr('key', 'in', hw.tuning.cpu.blas) | list }}"
+      block:
+        - name: Load profile, install planner
+          ansible.builtin.include_tasks: tasks/setup.yml
+
+        - name: Create source and bin dirs
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0755"
+          loop: ["{{ hpl_workdir }}/src", "{{ hpl_bin_dir }}"]
+
+        - name: Copy benchmark source
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/tools/dgemm_bench.c"
+            dest: "{{ hpl_workdir }}/src/dgemm_bench.c"
+            mode: "0644"
+
+        - name: Compile dgemm-<blas>
+          ansible.builtin.command:
+            argv: >-
+              {{ hpl_compile_exec + [hpl_cc, '-O2', hpl_workdir ~ '/src/dgemm_bench.c',
+                 '-o', hpl_bin_dir ~ '/dgemm-' ~ item.key] + (item.value | split) }}
+          environment: "{{ hpl_run_env }}"
+          loop: "{{ bench_blas }}"
+          loop_control:
+            label: "{{ item.key }}"
+          changed_when: true
+
+        - name: Plan
+          ansible.builtin.command: >-
+            {{ tool }} plan --hw {{ hpl_workdir }}/hw.json --mode cpu --stage dgemm
+            --root {{ hpl_workdir }} --bin-dir {{ hpl_bin_dir }} --cpu-sif {{ hpl_cpu_sif }}
+            --blas {{ bench_blas | map(attribute='key') | join(',') }}
+          register: plan
+          changed_when: true
+
+        - name: Planned cases
+          ansible.builtin.debug:
+            var: plan.stdout_lines
+
+        - name: Run (tail -f {{ stage_dir }}/case*/dgemm.log)
+          ansible.builtin.command: bash {{ stage_dir }}/run_all.sh
+          environment: "{{ hpl_run_env }}"
+          async: "{{ hpl_stage_timeout }}"
+          poll: 15
+          register: run
+          failed_when: false
+          changed_when: true
+
+        - name: Parse
+          ansible.builtin.command: "{{ tool }} parse {{ stage_dir }} --top 20"
+          register: parsed
+          changed_when: false
+          failed_when: parsed.rc != 0
+
+        - name: DGEMM results
+          ansible.builtin.debug:
+            msg: "{{ parsed.stdout_lines + (run.stdout_lines | select('search', 'failed') | list) }}"
+
+        - name: Fetch results
+          ansible.builtin.fetch:
+            src: "{{ stage_dir }}/dgemm.csv"
+            dest: "{{ results_dir }}/{{ inventory_hostname }}/cpu/dgemm/"
+            flat: true

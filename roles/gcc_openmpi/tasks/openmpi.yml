@@ -1,5 +1,5 @@
 ---
-- name: Install UCX (the PML the fabric env selects)
+- name: Install the selected MPI transport and runtime development packages
   ansible.builtin.apt:
     name: "{{ gcc_openmpi_ucx_packages }}"
     state: present
@@ -28,24 +28,60 @@
         remote_src: true
         creates: "/tmp/openmpi-{{ sw.openmpi.version }}/configure"
 
-    - name: Configure OpenMPI against the freshly built GCC and slurm_build's pmix
-      ansible.builtin.command: >-
-        ./configure --prefix={{ gcc_openmpi_openmpi_prefix }}
-        --with-slurm
-        --with-pmix={{ pmix_prefix }}
-        --with-ucx
-        CC={{ gcc_openmpi_gcc_prefix }}/bin/gcc
-        CXX={{ gcc_openmpi_gcc_prefix }}/bin/g++
-        FC={{ gcc_openmpi_gcc_prefix }}/bin/gfortran
-      args:
-        chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
-        creates: "/tmp/openmpi-{{ sw.openmpi.version }}/Makefile"
+    - name: Configure OpenMPI using Ubuntu PMIx package metadata
+      block:
+        - name: Configure with external PMIx discovered by pkg-config
+          # A directory passed to --with-pmix bypasses Ubuntu's multiarch
+          # pmix.pc, losing the include/pmix directory needed by PRRTE.
+          ansible.builtin.shell:
+            cmd: >-
+              ./configure --prefix={{ gcc_openmpi_openmpi_prefix }}
+              --with-slurm
+              --with-pmix=external
+              {{ gcc_openmpi_transport_args | map('quote') | join(' ') }}
+              CC={{ gcc_openmpi_gcc_prefix }}/bin/gcc
+              CXX={{ gcc_openmpi_gcc_prefix }}/bin/g++
+              FC={{ gcc_openmpi_gcc_prefix }}/bin/gfortran
+              > configure-output.log 2>&1
+            chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+          environment: "{{ gcc_openmpi_configure_environment }}"
+          changed_when: true
+      rescue:
+        - name: Read the end of the configure output
+          ansible.builtin.command: tail -n 30 configure-output.log
+          args:
+            chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+          register: gcc_openmpi_configure_errors
+          changed_when: false
+
+        - name: Report OpenMPI configuration failure
+          ansible.builtin.fail:
+            msg: >-
+              OpenMPI configuration failed. Full output on the node:
+              /tmp/openmpi-{{ sw.openmpi.version }}/configure-output.log.
+              {{ gcc_openmpi_configure_errors.stdout }}
 
     - name: Build OpenMPI
-      ansible.builtin.command: "make -j{{ ansible_facts.processor_vcpus | default(4) }}"
-      args:
-        chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
-      changed_when: true
+      block:
+        - name: Compile OpenMPI with bounded controller output
+          ansible.builtin.shell:
+            cmd: "make -j{{ [ansible_facts.processor_vcpus | default(4) | int, 32] | min }} > build-output.log 2>&1"
+            chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+          changed_when: true
+      rescue:
+        - name: Read the end of the OpenMPI build output
+          ansible.builtin.command: tail -n 35 build-output.log
+          args:
+            chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"
+          register: gcc_openmpi_compile_errors
+          changed_when: false
+
+        - name: Report OpenMPI build failure
+          ansible.builtin.fail:
+            msg: >-
+              OpenMPI build failed. Full log on the head node:
+              /tmp/openmpi-{{ sw.openmpi.version }}/build-output.log.
+              {{ gcc_openmpi_compile_errors.stdout }}
 
     - name: Install OpenMPI
       ansible.builtin.command: make install

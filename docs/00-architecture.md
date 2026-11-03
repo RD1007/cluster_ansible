@@ -1,5 +1,10 @@
 # 00 — Architecture
 
+**Updated proposal:** see [13 — Hardware proposal](13-hardware-proposal.md)
+for the team's October 30 heterogeneous 9655/9355 configuration and power
+budget reconciliation. The earlier topology/power description below and
+the competition inventory still need updating against that proposal.
+
 Three Penguin Solutions servers, each identical: dual AMD EPYC 9335 CPUs,
 four NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs (12 GPUs total),
 CXL memory expansion via Penguin MemoryAI, two ConnectX-7 adapters wired

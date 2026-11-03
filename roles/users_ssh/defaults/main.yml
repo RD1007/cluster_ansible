@@ -1,5 +1,8 @@
 ---
 users_ssh_admin_group: "{{ security_admin_group | default('sudo') }}"
+users_ssh_home_root: "{{ nfs_export }}/home"
+users_ssh_shared_homes: false
+users_ssh_require_fixed_ids: false
 users_ssh_key_type: ed25519
 
 # One entry per cluster user: {name, admin, pubkey}. `pubkey` (the

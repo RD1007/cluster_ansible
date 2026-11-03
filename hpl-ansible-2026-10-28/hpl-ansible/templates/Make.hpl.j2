@@ -1,0 +1,42 @@
+# {{ ansible_managed }}
+# HPL {{ hpl_version }} for {{ hw.cpu.model }}, variant {{ v.name }}
+# Build: make arch={{ hpl_arch }}   ->   bin/{{ hpl_arch }}/xhpl
+SHELL        = /bin/sh
+CD           = cd
+CP           = cp
+LN_S         = ln -fs
+MKDIR        = mkdir -p
+RM           = /bin/rm -f
+TOUCH        = touch
+
+ARCH         = {{ hpl_arch }}
+TOPdir       = {{ hpl_src_dir }}
+INCdir       = $(TOPdir)/include
+BINdir       = $(TOPdir)/bin/$(ARCH)
+LIBdir       = $(TOPdir)/lib/$(ARCH)
+HPLlib       = $(LIBdir)/libhpl.a
+
+# MPI comes from the mpicc wrapper
+MPdir        =
+MPinc        =
+MPlib        =
+
+LAdir        =
+LAinc        =
+LAlib        = {{ v.lalib }}
+
+F2CDEFS      =
+HPL_INCLUDES = -I$(INCdir) -I$(INCdir)/$(ARCH) $(LAinc) $(MPinc)
+HPL_LIBS     = $(HPLlib) $(LAlib) $(MPlib)
+HPL_OPTS     = {{ v.opts | default(hpl_opts) }}
+HPL_DEFS     = $(F2CDEFS) $(HPL_OPTS) $(HPL_INCLUDES)
+
+CC           = {{ v.cc | default(hpl_cc) }}
+CCNOOPT      = $(HPL_DEFS)
+CCFLAGS      = $(HPL_DEFS) {{ v.cflags | default(hpl_cflags) }}
+LINKER       = {{ v.cc | default(hpl_cc) }}
+LINKFLAGS    = $(CCFLAGS) {{ v.ldflags | default(hpl_ldflags) }}
+
+ARCHIVER     = ar
+ARFLAGS      = r
+RANLIB       = echo

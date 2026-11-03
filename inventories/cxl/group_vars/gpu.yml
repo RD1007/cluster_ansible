@@ -1,0 +1,3 @@
+---
+# GPU scheduling members; teammate-installed vendor software is preserved.
+has_gpu: true

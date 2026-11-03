@@ -1,0 +1,42 @@
+# Tiny profile for checking the pipeline end to end on any x86-64 box:
+# 4 cores, a few minutes total. Not a performance measurement.
+cpu:
+  model: smoke test
+  sockets: 1
+  cores_per_socket: 4
+  ccds_per_socket: 2
+  nps: 1
+  base_ghz: 2.0
+  dp_flops_per_cycle: 16
+  march: x86-64-v3
+
+memory:
+  ddr_gib: 4
+  cxl_gib: 0
+  use_cxl: false
+  os_reserve_gib: 0
+
+gpu:
+  count: 0
+
+tuning:
+  cpu:
+    expected_efficiency: 0.75
+    sweep_seconds: 3
+    final_mem_fraction: 0.25
+    layouts: [ccd, socket, core]
+    blas: [openblas]
+    nbs: [128, 192]
+    grids_per_layout: 2
+    fine:
+      pfacts: [0, 2]
+      rfacts: [1]
+      bcasts: [1]
+      depths: [0, 1]
+    extra_mpi_args: ""
+    extra_env: {}
+    env_variants:
+      - {}
+    dgemm:
+      seconds: 1
+      reps: 3

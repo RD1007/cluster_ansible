@@ -1,0 +1,20 @@
+---
+- name: Create private namespace backing storage
+  ansible.builtin.file:
+    path: "{{ slurm_isolation_namespace_path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Configure per-job mount namespaces
+  ansible.builtin.copy:
+    dest: /etc/slurm/job_container.conf
+    content: |
+      # Managed by Ansible (Slurm >= 25.11 namespace/tmpfs).
+      AutoBasePath=true
+      BasePath={{ slurm_isolation_namespace_path }}
+      Dirs=/tmp,/dev/shm
+      Shared=true
+    mode: "0644"
+  notify: "{{ slurm_isolation_namespace_handlers | default([]) }}"

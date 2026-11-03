@@ -1,0 +1,3 @@
+---
+slurm_isolation_namespace_path: /var/lib/slurm/job-namespaces
+slurm_isolation_admin_group: "{{ security_admin_group | default('sudo') }}"

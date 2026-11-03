@@ -1,0 +1,26 @@
+- name: Tune and run HPL
+  hosts: hpl_nodes
+  gather_facts: true
+  tasks:
+    - name: Load profile, install planner
+      ansible.builtin.include_tasks: tasks/setup.yml
+
+    - name: Run stages
+      ansible.builtin.include_tasks: tasks/stage.yml
+      loop: "{{ hpl_stages }}"
+      loop_control:
+        loop_var: st
+        label: "{{ st.mode }}/{{ st.stage }}"
+
+    - name: Final results
+      ansible.builtin.shell: |
+        for m in cpu gpu; do
+          f={{ hpl_workdir | quote }}/$m/final/best.json
+          [ -f "$f" ] && python3 -c "import json,sys; b=json.load(open(sys.argv[1])); print('%s: %.2f TFLOPS N=%d NB=%d %dx%d %s' % (sys.argv[2], b['gflops']/1000, b['n'], b['nb'], b['p'], b['q'], b['tv']))" "$f" "$m"
+        done; true
+      register: final
+      changed_when: false
+
+    - name: Show final results
+      ansible.builtin.debug:
+        var: final.stdout_lines

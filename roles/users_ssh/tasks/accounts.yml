@@ -1,12 +1,31 @@
 ---
+- name: Require consistent identities before creating shared-home users
+  ansible.builtin.assert:
+    that:
+      - item.uid is defined
+      - item.gid is defined
+    fail_msg: Set an explicit UID and GID for each shared-home user on the CXL cluster.
+  loop: "{{ users_ssh_users }}"
+  when: users_ssh_require_fixed_ids
+
+- name: Create explicitly numbered primary user groups consistently
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid | default(item.uid) }}"
+  loop: "{{ users_ssh_users }}"
+  when: item.uid is defined or item.gid is defined
+
 - name: Create local accounts
   ansible.builtin.user:
     name: "{{ item.name }}"
-    groups: "{{ users_ssh_admin_group if item.admin | default(false) else omit }}"
+    group: "{{ item.name if (item.uid is defined or item.gid is defined) else omit }}"
+    groups: >-
+      {{ ((item.groups | default([])) + ([users_ssh_admin_group] if item.admin | default(false) else [])) | join(',') or omit }}
     append: true
     shell: /bin/bash
-    home: "{{ nfs_export }}/home/{{ item.name }}"
-    create_home: true
+    home: "{{ users_ssh_home_root }}/{{ item.name }}"
+    uid: "{{ item.uid | default(omit) }}"
+    create_home: "{{ (storage_nfs_shares | default([]) | length == 0) or inventory_hostname == storage_nfs_server_host }}"
   become: true
   loop: "{{ users_ssh_users }}"
   loop_control:
@@ -20,4 +39,6 @@
   loop: "{{ users_ssh_users }}"
   loop_control:
     label: "{{ item.name }}"
-  when: item.pubkey is defined
+  when:
+    - item.pubkey is defined
+    - not users_ssh_shared_homes or inventory_hostname == storage_nfs_server_host

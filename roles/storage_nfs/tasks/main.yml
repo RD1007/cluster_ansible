@@ -1,17 +1,19 @@
 ---
-# Same topology as build-a-cluster/README.md: the head node exports
-# {{ nfs_export }} (e.g. /nethome); every node, including the head node
-# itself, mounts nothing extra for it but gets /apps -> {{ nfs_export
-# }}/apps. Deriving server-vs-client from group membership directly (not a
-# group_vars flag — see the comment in group_vars/head.yml) avoids relying
-# on group merge order for a value this consequential.
-- name: Server-side export
+- name: Independent home and project shares
+  ansible.builtin.include_tasks: shares.yml
+  when: storage_nfs_shares | length > 0
+
+- name: Legacy server-side export
   ansible.builtin.include_tasks: server.yml
-  when: inventory_hostname in groups['head']
+  when:
+    - storage_nfs_shares | length == 0
+    - inventory_hostname == storage_nfs_server_host
 
-- name: Client-side mount
+- name: Legacy client-side mount
   ansible.builtin.include_tasks: client.yml
-  when: inventory_hostname not in groups['head']
+  when:
+    - storage_nfs_shares | length == 0
+    - inventory_hostname != storage_nfs_server_host
 
-- name: Shared /apps symlink
+- name: Shared apps symlink
   ansible.builtin.include_tasks: common.yml

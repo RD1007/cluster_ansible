@@ -9,4 +9,5 @@
   roles:
     - security
     - storage_nfs
+    - project_groups
     - users_ssh

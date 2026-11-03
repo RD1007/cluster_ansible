@@ -1,0 +1,2 @@
+name,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
+cpu/final/case00,core,128,1,blis-native,,WR11R2C4,137760,224,8,16,392.51,4440.5,PASSED

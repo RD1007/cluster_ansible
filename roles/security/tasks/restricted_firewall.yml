@@ -1,0 +1,75 @@
+---
+- name: Require explicit bastion and compute source addresses
+  ansible.builtin.assert:
+    that:
+      - security_ssh_sources | length > 0
+      - security_trusted_sources | length > 0
+      - item is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/32$')
+    fail_msg: Set the bastion internal source IP and all three node addresses before changing firewall rules.
+  loop: "{{ security_ssh_sources + security_trusted_sources }}"
+
+- name: Install firewalld without starting it before access rules exist
+  ansible.builtin.apt:
+    name: [firewalld, python3-firewall]
+    state: present
+    policy_rc_d: 101
+
+- name: Prepare bastion SSH access before starting the firewall
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" service name="ssh" accept'
+    zone: "{{ security_firewalld_zone }}"
+    permanent: true
+    offline: true
+    state: enabled
+  loop: "{{ security_ssh_sources }}"
+
+- name: Prepare full access between the managed compute nodes
+  ansible.posix.firewalld:
+    source: "{{ item }}"
+    zone: trusted
+    permanent: true
+    offline: true
+    state: enabled
+  loop: "{{ security_trusted_sources }}"
+
+- name: Start firewalld
+  ansible.builtin.systemd_service:
+    name: firewalld
+    state: started
+    enabled: true
+
+- name: Apply bastion SSH access immediately
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item }}" service name="ssh" accept'
+    zone: "{{ security_firewalld_zone }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ security_ssh_sources }}"
+
+- name: Apply compute-node trust immediately
+  ansible.posix.firewalld:
+    source: "{{ item }}"
+    zone: trusted
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ security_trusted_sources }}"
+
+- name: Remove globally open SSH and NFS services
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    zone: "{{ security_firewalld_zone }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: [ssh, nfs]
+
+- name: Remove globally open Slurm daemon ports
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    zone: "{{ security_firewalld_zone }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ security_slurm_ports }}"

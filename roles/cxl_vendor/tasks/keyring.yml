@@ -1,0 +1,12 @@
+---
+- name: Download the recorded NVIDIA keyring package
+  ansible.builtin.get_url:
+    url: "{{ cxl_vendor_nvidia_repo }}cuda-keyring_{{ cxl_vendor_keyring_version }}_all.deb"
+    dest: /tmp/cxl-cuda-keyring.deb
+    checksum: "sha256:{{ cxl_vendor_keyring_sha256 }}"
+    mode: "0644"
+
+- name: Install the NVIDIA keyring package
+  ansible.builtin.apt:
+    deb: /tmp/cxl-cuda-keyring.deb
+    state: present

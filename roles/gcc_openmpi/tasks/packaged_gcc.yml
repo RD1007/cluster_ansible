@@ -1,0 +1,19 @@
+---
+- name: Require the installed packaged compiler to match the selected module version
+  ansible.builtin.command: /usr/bin/gcc-13 -dumpfullversion
+  register: gcc_openmpi_packaged_version
+  changed_when: false
+  failed_when: gcc_openmpi_packaged_version.stdout | trim != sw.gcc.version
+
+- name: Create shared compiler alias directory
+  ansible.builtin.file:
+    path: "{{ gcc_openmpi_gcc_prefix }}/bin"
+    state: directory
+    mode: "0755"
+
+- name: Publish versioned Ubuntu compiler binaries through the selected prefix
+  ansible.builtin.file:
+    src: "/usr/bin/{{ item }}-13"
+    dest: "{{ gcc_openmpi_gcc_prefix }}/bin/{{ item }}"
+    state: link
+  loop: [gcc, g++, gfortran, cpp, gcov]

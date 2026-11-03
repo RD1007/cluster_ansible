@@ -1,0 +1,49 @@
+# Optional: build extra/backup xhpl binaries on the node (see hpl_compile_variants).
+- name: Compile HPL (xhpl) variants
+  hosts: hpl_nodes
+  gather_facts: true
+  vars:
+    hpl_src_dir: "{{ hpl_workdir }}/src/hpl-{{ hpl_version }}"
+  tasks:
+    - name: Compile
+      when: hpl_compile_variants | length > 0
+      block:
+        - name: Load profile, install planner
+          ansible.builtin.include_tasks: tasks/setup.yml
+
+        - name: Create build dir on the controller
+          ansible.builtin.file:
+            path: "{{ build_dir }}"
+            state: directory
+            mode: "0755"
+          delegate_to: localhost
+          run_once: true
+
+        - name: Download HPL source on the controller
+          ansible.builtin.get_url:
+            url: "{{ hpl_url }}"
+            dest: "{{ build_dir }}/hpl-{{ hpl_version }}.tar.gz"
+            checksum: "sha256:{{ hpl_sha256 }}"
+            mode: "0644"
+          delegate_to: localhost
+          run_once: true
+
+        - name: Create source and bin dirs
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: directory
+            mode: "0755"
+          loop: ["{{ hpl_workdir }}/src", "{{ hpl_bin_dir }}"]
+
+        - name: Unpack HPL source
+          ansible.builtin.unarchive:
+            src: "{{ build_dir }}/hpl-{{ hpl_version }}.tar.gz"
+            dest: "{{ hpl_workdir }}/src"
+            creates: "{{ hpl_src_dir }}/Make.top"
+
+        - name: Build each variant
+          ansible.builtin.include_tasks: tasks/compile_one.yml
+          loop: "{{ hpl_compile_variants }}"
+          loop_control:
+            loop_var: v
+            label: "{{ v.name }}"

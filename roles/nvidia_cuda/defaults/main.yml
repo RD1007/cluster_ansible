@@ -1,4 +1,5 @@
 ---
+nvidia_cuda_manage: true
 nvidia_cuda_packages:
   - cuda-toolkit
   - libnccl2

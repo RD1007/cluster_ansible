@@ -1,0 +1,77 @@
+---
+# Controller-side checks only. Fixture CPU/GPU values are not hardware claims.
+- name: Check CXL host placement and generated configuration
+  hosts: all
+  connection: local
+  gather_facts: false
+  vars:
+    cxl_bastion_host: bastion.example.test
+    cxl_bastion_private_ip: 192.0.2.1
+    power_management_manage_gpu_cap: false
+    power_management_log: /tmp/cxl-template-test-power.log
+    storage_nfs_export_options: rw,sync,root_squash
+  tasks:
+    - name: Require the jump host to remain outside every managed group
+      ansible.builtin.assert:
+        that:
+          - groups['all'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - groups['head'] == ['cxl09']
+          - groups['storage'] == ['cxl09']
+          - groups['compute'] | length == 3
+          - groups['gpu'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - "'ProxyJump=gatech@bastion.example.test' in ansible_ssh_common_args"
+          - security_ssh_extra_args == ['-J', 'gatech@bastion.example.test']
+          - storage_nfs_server_host == 'cxl09'
+          - storage_nfs_shares | selectattr('require_mount') | list | length == 0
+          - not storage_nfs_require_distinct_filesystems
+          - not power_management_manage_gpu_cap
+          - not nvidia_driver_manage
+          - not nvidia_cuda_manage
+          - not nvidia_hpc_sdk_manage
+          - not opa_enabled
+          - slurm_pam_adopt_enabled == (inventory_hostname != 'cxl09')
+          - "'--with-ofi=/usr' in gcc_openmpi_transport_args"
+          - "'--with-cuda=/usr/local/cuda-13.3' in gcc_openmpi_transport_args"
+          - gcc_openmpi_use_packaged_compiler
+
+    - name: Check export line boundaries and preservation of unconfigured GPU caps
+      vars:
+        cxl_test_exports: "{{ lookup('ansible.builtin.template', '../roles/storage_nfs/templates/shares.exports.j2') }}"
+        cxl_test_prolog: "{{ lookup('ansible.builtin.template', '../roles/power_management/templates/slurm-power-prolog.sh.j2') }}"
+      ansible.builtin.assert:
+        that:
+          - cxl_test_exports.splitlines() | select('match', '^/srv/cxl/') | list | length == 2
+          - "'bigbang0' not in cxl_test_exports"
+          - cxl_test_prolog.index('exit 0') < cxl_test_prolog.index('nvidia-smi -pl')
+
+    - name: Supply deliberately heterogeneous template-test resources
+      ansible.builtin.set_fact:
+        ansible_facts:
+          processor_vcpus: "{{ 128 if inventory_hostname == 'cxl09' else 384 }}"
+          processor_count: 2
+          processor_cores: "{{ 32 if inventory_hostname == 'cxl09' else 96 }}"
+          processor_threads_per_core: 2
+          memtotal_mb: 100000
+        gpus_per_node: "{{ 4 if inventory_hostname in groups['gpu'] else 0 }}"
+
+    - name: Check compute-only nodes cannot become the controller
+      ansible.builtin.assert:
+        that:
+          - "'SlurmctldHost=cxl09' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2')"
+          - "'PrologFlags=Contain' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2')"
+          - "'NamespaceType=namespace/tmpfs' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2')"
+          - "'SrunPortRange=60001-61000' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2')"
+          - "'HealthCheckProgram=/usr/sbin/nhc' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2')"
+
+    - name: Check node-specific CPU and GPU resources in the controller configuration
+      ansible.builtin.assert:
+        that:
+          - >-
+            'NodeName=cxl05 NodeAddr=' ~ cxl_node_addresses.cxl05 ~ ' CPUs=384' in lookup('ansible.builtin.template',
+            '../roles/slurm_controller/templates/slurm.conf.j2')
+          - >-
+            'NodeName=cxl09 NodeAddr=' ~ cxl_node_addresses.cxl09 ~ ' CPUs=128' in lookup('ansible.builtin.template',
+            '../roles/slurm_controller/templates/slurm.conf.j2')
+          - "'NodeName=cxl09 AutoDetect=nvml' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/gres.conf.j2')"
+          - "'NodeName=cxl05 AutoDetect=nvml' in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/gres.conf.j2')"
+          - "'bigbang0' not in lookup('ansible.builtin.template', '../roles/slurm_controller/templates/slurm.conf.j2')"

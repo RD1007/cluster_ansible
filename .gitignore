@@ -4,6 +4,7 @@
 !.env.example
 !.env.*.example
 .venv/
+/local/
 
 # Ansible runtime noise
 *.retry

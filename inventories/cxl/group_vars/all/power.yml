@@ -1,0 +1,9 @@
+---
+# No invented CPU/GPU counts or power limits before post-install discovery.
+power_budget_watts: 10000
+power_dq_watts: 11000
+power_platform_reserve_watts: 0
+cpu_tdp_watts: 0
+cpus_per_node: 0
+gpus_per_node: 0
+gpu_power_cap: 0

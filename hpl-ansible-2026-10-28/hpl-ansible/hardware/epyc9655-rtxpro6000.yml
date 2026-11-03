@@ -1,0 +1,66 @@
+# Target: 4U, 2x EPYC 9655, 4x RTX PRO 6000 Blackwell Server, 1.5 TB DDR5 + 1.5 TB CXL.
+# Everything the planner needs comes from here; `prep.yml` compares it to what it
+# detects on the real box and warns about mismatches.
+
+cpu:
+  model: AMD EPYC 9655            # Zen 5 "Turin", 96C, 2.6 GHz base / 4.5 GHz boost, 400 W
+  sockets: 2
+  cores_per_socket: 96
+  ccds_per_socket: 12             # 12 CCDs x 8 cores, 32 MB L3 each
+  nps: 4                          # BIOS NUMA-per-socket you plan to run with
+  base_ghz: 2.6
+  dp_flops_per_cycle: 32          # 2x 512-bit FMA pipes x 8 doubles x 2
+  march: znver5
+
+memory:
+  ddr_gib: 1536                   # 24x 64 GB DDR5-6400, 12 ch/socket, 1DPC
+  cxl_gib: 1536                   # 2x CXL risers; show up as CPU-less NUMA nodes
+  use_cxl: false                  # HPL matrix stays in local DDR (numactl --membind)
+  os_reserve_gib: 32
+
+gpu:
+  model: NVIDIA RTX PRO 6000 Blackwell Server Edition
+  count: 4
+  sm: 120
+  usable_mem_gib: 94              # 96 GB GDDR7 less driver/ECC reserve
+  fp64_tflops: 1.97               # ~1/64 of FP32; third-party figure, not from NVIDIA
+  nvlink: false                   # PCIe Gen5 only
+
+tuning:
+  cpu:
+    expected_efficiency: 0.75     # only used to size N for a time budget
+    sweep_seconds: 60             # target wall time per HPL run in sweep/fine stages
+    final_mem_fraction: 0.80      # of (DDR - reserve) for the final run
+    layouts: [ccd, numa, socket, core]
+    blas: [blis, openblas]        # xhpl-blis (AOCL-BLIS) / xhpl-openblas in the image
+    nbs: [224, 256, 384]
+    grids_per_layout: 2
+    fine:
+      pfacts: [0, 1, 2]
+      rfacts: [1, 2]
+      bcasts: [1, 3]
+      depths: [0, 1]
+    extra_mpi_args: ""
+    extra_env: {}                 # always set for CPU runs
+    # Runtime BLAS settings to compare: every entry runs in the DGEMM bench (all
+    # layouts) and in the fine stage (winning layout); final inherits the best.
+    # {} = library defaults. Settings for the other BLAS are simply ignored.
+    env_variants:
+      - {}
+      # - {BLIS_ARCH_TYPE: zen4}  # force AOCL-BLIS Zen 4 kernels vs auto-detected
+      #                           # (check AOCL docs for the exact value names)
+      # - {BLIS_JC_NT: 1, BLIS_IC_NT: 4, BLIS_JR_NT: 2}  # loop split; product must
+      #                           # equal threads/rank (8 for the ccd layout)
+    dgemm:                        # bench.yml: n sized for ~seconds per rep per rank
+      seconds: 2
+      reps: 5
+  gpu:
+    hpl_script: /workspace/hpl.sh # inside the NGC hpc-benchmarks image
+    expected_efficiency: 0.70
+    preflight_n: 20480
+    sweep_seconds: 60
+    final_mem_fraction: 0.85
+    nbs: [512, 1024]
+    grids_per_layout: 2
+    emulation_modes: [0, 1, 2]    # HPL_EMULATE_DOUBLE_PRECISION: native, Ozaki-I, Ozaki-II
+    extra_env: {}                 # e.g. {HPL_OOC_MODE: 1} to use host memory

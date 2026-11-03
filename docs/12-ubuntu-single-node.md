@@ -148,7 +148,11 @@ security/storage, CPU governor and power hooks, Munge, MariaDB accounting,
 slurmctld and slurmd passed. Single-task and four-task hostname jobs both
 completed with exit code 0, and make validate passed with no pending reboot.
 The slurmd command uses --systemd without -D; those options are mutually
-exclusive. Software builds and GPU/RDMA/CXL/monitoring remain untested.
+exclusive. Patched GCC 13.4.0 subsequently built and installed; C, C++,
+Fortran, Go and sanitizer smoke tests passed. OpenMPI 5.0.8 subsequently
+built and installed; four-rank C, C++ and Fortran MPI_Allreduce tests passed
+under mpirun and Slurm PMIx. Remaining software and multiple-node
+GPU/RDMA/CXL/monitoring paths still need verification.
 
 make check validates lint, playbook syntax, power calculations and inventory
 graphs locally. It does not prove that packages install, services start,

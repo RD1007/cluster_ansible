@@ -1,2 +1,4 @@
 ---
 # Uses native Ubuntu Slurm packages and systemd units.
+# Existing logins to authorize without changing their home or SSH configuration.
+slurm_controller_existing_users: []

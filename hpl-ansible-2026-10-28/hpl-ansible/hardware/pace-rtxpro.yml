@@ -1,0 +1,48 @@
+# PACE Phoenix gpu-rtxpro-blackwell node, using 4 of its 8 RTX PRO 6000 Blackwell
+# GPUs to match the target. Answers whether NVIDIA's HPL runs on sm_120 and what
+# FP64 emulation gives, before the real box arrives. The host CPU is Granite
+# Rapids, not EPYC, so only the GPU stages are meaningful here.
+cpu:
+  model: Intel Xeon (Granite Rapids)
+  sockets: 2
+  cores_per_socket: 32
+  ccds_per_socket: 1
+  nps: 1
+  base_ghz: 2.0
+  dp_flops_per_cycle: 32
+  march: x86-64-v4
+
+memory:
+  ddr_gib: 1900                   # Slurm RealMemory ~2014 GiB
+  cxl_gib: 0
+  use_cxl: false
+  os_reserve_gib: 64
+
+gpu:
+  model: NVIDIA RTX PRO 6000 Blackwell
+  count: 4
+  sm: 120
+  usable_mem_gib: 94
+  fp64_tflops: 1.97
+  nvlink: false
+
+tuning:
+  cpu:                            # unused (hpl_run_cpu: false) but needed for estimates
+    expected_efficiency: 0.75
+    sweep_seconds: 60
+    final_mem_fraction: 0.5
+    layouts: [socket]
+    blas: [openblas]
+    nbs: [256]
+    grids_per_layout: 1
+    fine: {}
+  gpu:
+    hpl_script: /workspace/hpl.sh
+    expected_efficiency: 0.70
+    preflight_n: 20480
+    sweep_seconds: 60
+    final_mem_fraction: 0.85
+    nbs: [512, 1024]
+    grids_per_layout: 2
+    emulation_modes: [0, 1, 2]
+    extra_env: {}

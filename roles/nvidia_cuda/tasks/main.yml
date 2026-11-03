@@ -1,4 +1,6 @@
 ---
 - name: Configure GPU software only on GPU nodes
   ansible.builtin.include_tasks: gpu.yml
-  when: has_gpu | default(false)
+  when:
+    - has_gpu | default(false)
+    - nvidia_cuda_manage

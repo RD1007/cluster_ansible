@@ -1,6 +1,5 @@
 ---
-# Ubuntu's PMIx headers and libraries use the multiarch prefix.
-pmix_prefix: /usr/lib/x86_64-linux-gnu/pmix2
+# OpenMPI discovers Ubuntu's external PMIx using pkg-config.
 slurm_partition_name: cpu
 slurm_cluster_account: pho
 slurm_qos:

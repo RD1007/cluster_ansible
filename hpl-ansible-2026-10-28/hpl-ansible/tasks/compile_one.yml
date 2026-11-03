@@ -1,0 +1,47 @@
+# Build one xhpl variant `v` = {name, lalib, [cflags, ldflags, opts, cc]}.
+- name: "{{ v.name }} | set arch"
+  ansible.builtin.set_fact:
+    hpl_arch: "{{ hw_profile }}-{{ v.name }}"
+
+- name: "{{ v.name }} | render Make.{{ hpl_arch }}"
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/templates/Make.hpl.j2"
+    dest: "{{ hpl_src_dir }}/Make.{{ hpl_arch }}"
+    mode: "0644"
+  register: makefile
+
+- name: "{{ v.name }} | check for existing binary"
+  ansible.builtin.stat:
+    path: "{{ hpl_bin_dir }}/xhpl-{{ v.name }}"
+  register: xhpl
+
+- name: "{{ v.name }} | compile"
+  when: makefile is changed or not xhpl.stat.exists or force_rebuild | bool
+  environment: "{{ hpl_run_env }}"
+  block:
+    - name: "{{ v.name }} | clean"
+      ansible.builtin.command:
+        argv: "{{ hpl_compile_exec + ['make', '-C', hpl_src_dir, 'arch=' ~ hpl_arch, 'clean_arch_all'] }}"
+      changed_when: true
+      failed_when: false
+
+    # HPL's classic makefiles are not -j safe
+    - name: "{{ v.name }} | make arch={{ hpl_arch }}"
+      ansible.builtin.command:
+        argv: "{{ hpl_compile_exec + ['make', '-C', hpl_src_dir, 'arch=' ~ hpl_arch] }}"
+      changed_when: true
+
+    - name: "{{ v.name }} | install xhpl-{{ v.name }}"
+      ansible.builtin.copy:
+        src: "{{ hpl_src_dir }}/bin/{{ hpl_arch }}/xhpl"
+        dest: "{{ hpl_bin_dir }}/xhpl-{{ v.name }}"
+        remote_src: true
+        mode: "0755"
+
+- name: "{{ v.name }} | check libraries resolve"
+  ansible.builtin.command:
+    argv: "{{ hpl_compile_exec + ['ldd', hpl_bin_dir ~ '/xhpl-' ~ v.name] }}"
+  environment: "{{ hpl_run_env }}"
+  register: ldd
+  changed_when: false
+  failed_when: ldd.rc != 0 or 'not found' in ldd.stdout

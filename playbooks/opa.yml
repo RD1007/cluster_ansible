@@ -1,0 +1,7 @@
+---
+- name: Cornelis OPA userspace and CUDA-capable fabric packages
+  hosts: compute
+  become: true
+  roles:
+    - role: opa
+      when: opa_enabled | default(false)

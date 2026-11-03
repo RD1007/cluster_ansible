@@ -43,3 +43,37 @@
   when: item.name not in slurm_controller_existing_qos.stdout_lines
   changed_when: true
   become: true
+
+- name: Check cluster-account associations for existing logins
+  ansible.builtin.command:
+    argv:
+      - sacctmgr
+      - -n
+      - -P
+      - list
+      - assoc
+      - "user={{ item }}"
+      - "account={{ slurm_cluster_account }}"
+      - "cluster={{ slurm_cluster_name }}"
+      - format=user
+  loop: "{{ slurm_controller_existing_users }}"
+  register: slurm_controller_login_associations
+  changed_when: false
+  become: true
+
+- name: Authorize existing logins for the cluster account
+  ansible.builtin.command:
+    argv:
+      - sacctmgr
+      - -i
+      - add
+      - user
+      - "{{ item.item }}"
+      - "account={{ slurm_cluster_account }}"
+      - "cluster={{ slurm_cluster_name }}"
+  loop: "{{ slurm_controller_login_associations.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+  when: item.stdout | trim == ''
+  changed_when: true
+  become: true

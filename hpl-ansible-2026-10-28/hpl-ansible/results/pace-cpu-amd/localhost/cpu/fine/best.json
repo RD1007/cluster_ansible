@@ -1,0 +1,35 @@
+{
+  "name": "cpu/fine/case00",
+  "layout": "core",
+  "ranks": 128,
+  "threads": 1,
+  "blas": "blis-native",
+  "env": {},
+  "tv": "WR11R2C4",
+  "n": 55104,
+  "nb": 224,
+  "p": 8,
+  "q": 16,
+  "time": 28.5,
+  "gflops": 3914.1,
+  "pmap": 0,
+  "depths": [
+    1
+  ],
+  "bcasts": [
+    1
+  ],
+  "rfacts": [
+    2
+  ],
+  "ndivs": [
+    2
+  ],
+  "pfacts": [
+    1
+  ],
+  "nbmins": [
+    4
+  ],
+  "check": "PASSED"
+}
