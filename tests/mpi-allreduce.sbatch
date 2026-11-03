@@ -5,15 +5,20 @@
 #SBATCH -p compute
 #SBATCH -N 2
 #SBATCH --ntasks-per-node=2       # 4 ranks across 2 nodes -> exercises INTER-node collectives
+#SBATCH --gres=gpu:2              # 1 GPU per rank: the CUDA opx provider needs a visible GPU
 #SBATCH --exclusive
 #SBATCH -t 00:10:00
 #SBATCH -o mpi-allreduce-%j.out
 #
-# MPI correctness validation: four-rank MPI_Allreduce across nodes under
-# srun + PMIx. Proves ranks federate into one communicator AND that a collective
-# returns the correct result -- the check the team previously ran only ad hoc on
-# the non-isolated ubuntu-lab node (docs/12), never under cxl's per-job tmp
-# namespaces.
+# MPI correctness validation (GPU path): four-rank MPI_Allreduce across nodes
+# under srun + PMIx over the Cornelis opx provider. Proves ranks federate into
+# one communicator AND that a collective returns the correct result -- the check
+# the team previously ran only ad hoc on the non-isolated ubuntu-lab node
+# (docs/12), never under cxl's per-job tmp namespaces.
+#
+# Depends on the roles/opa fabric fixes (hfi1 version, hfi1_N device names,
+# memlock) AND on a GPU being allocated: the vendor CUDA libfabric forces FI_HMEM
+# and aborts without a visible GPU. For a GPU-free run use mpi-allreduce-cpu.sbatch.
 #
 # Sets NO PMIX_MCA_* override on purpose: it relies on the cluster default
 # gds=hash from roles/slurm_isolation. A PMIX_ERR_FILE_OPEN_FAILURE here means
@@ -27,6 +32,9 @@ if ! command -v module >/dev/null 2>&1; then
         [ -r "$f" ] && . "$f" && break
     done
 fi
+# Batch job shells are non-login, so the login profile that puts the shared
+# modulefiles dir on MODULEPATH has not run. Source the managed snippet.
+[ -r /etc/profile.d/z00-scc26-modulepath.sh ] && . /etc/profile.d/z00-scc26-modulepath.sh
 module load openmpi/5.0.8
 command -v mpicc >/dev/null || { echo "no mpicc after module load" >&2; exit 1; }
 

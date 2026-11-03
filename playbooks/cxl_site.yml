@@ -13,3 +13,6 @@
 
 - name: Configure Slurm controller and compute services
   ansible.builtin.import_playbook: slurm.yml
+
+- name: Correct the OPA fabric stack so MPI works over opx
+  ansible.builtin.import_playbook: opa.yml

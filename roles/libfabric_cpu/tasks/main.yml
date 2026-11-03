@@ -1,0 +1,79 @@
+---
+# /apps is shared, so build + module deploy happen once, on the head node.
+- name: Resolve the node that owns the shared build
+  ansible.builtin.set_fact:
+    libfabric_cpu_build_host: "{{ storage_nfs_server_host | default(groups['head'][0]) }}"
+
+- name: Build and publish the CPU libfabric
+  when: inventory_hostname == libfabric_cpu_build_host
+  block:
+    - name: Install libfabric build dependencies
+      ansible.builtin.apt:
+        name: "{{ libfabric_cpu_build_packages }}"
+        state: present
+
+    - name: Locate the vendor libfabric source tree
+      ansible.builtin.find:
+        paths: /usr/src
+        patterns: "libfabric-*"
+        file_type: directory
+      register: libfabric_cpu_src_dirs
+
+    - name: Require exactly one libfabric source tree
+      ansible.builtin.assert:
+        that: libfabric_cpu_src_dirs.files | length == 1
+        fail_msg: >-
+          Expected one /usr/src/libfabric-* source dir; found
+          {{ libfabric_cpu_src_dirs.files | map(attribute='path') | list }}.
+
+    - name: Set the libfabric source directory fact
+      ansible.builtin.set_fact:
+        libfabric_cpu_src_dir: "{{ libfabric_cpu_src_dirs.files[0].path }}"
+
+    - name: Check whether the CPU libfabric is already built
+      ansible.builtin.stat:
+        path: "{{ libfabric_cpu_prefix }}/lib/libfabric.so"
+      register: libfabric_cpu_built
+
+    - name: Build and install the non-CUDA libfabric
+      when: not libfabric_cpu_built.stat.exists
+      block:
+        - name: Stage a private build copy of the source
+          ansible.builtin.command:
+            cmd: "cp -a {{ libfabric_cpu_src_dir }} {{ libfabric_cpu_build_dir }}"
+            creates: "{{ libfabric_cpu_build_dir }}"
+
+        - name: Configure libfabric without CUDA (opx, no HMEM)
+          ansible.builtin.command:
+            cmd: >-
+              ./configure --prefix={{ libfabric_cpu_prefix }}
+              --enable-opx=yes --without-cuda
+            chdir: "{{ libfabric_cpu_build_dir }}"
+            creates: "{{ libfabric_cpu_build_dir }}/Makefile"
+
+        - name: Compile libfabric
+          ansible.builtin.command:
+            cmd: "make -j{{ [ansible_facts.processor_vcpus | default(4) | int, 32] | min }}"
+            chdir: "{{ libfabric_cpu_build_dir }}"
+            creates: "{{ libfabric_cpu_build_dir }}/src/.libs/libfabric.so"
+
+        - name: Install libfabric
+          ansible.builtin.command:
+            cmd: make install
+            chdir: "{{ libfabric_cpu_build_dir }}"
+            creates: "{{ libfabric_cpu_prefix }}/lib/libfabric.so"
+
+    - name: Verify the built provider list exposes opx (and not CUDA)
+      ansible.builtin.command:
+        argv: ["{{ libfabric_cpu_prefix }}/bin/fi_info", -l]
+      environment:
+        LD_LIBRARY_PATH: "{{ libfabric_cpu_prefix }}/lib"
+      register: libfabric_cpu_fi_info
+      changed_when: false
+      failed_when: libfabric_cpu_fi_info.stdout is not search('(?m)^\s*opx:')
+
+    - name: Deploy the libfabric-cpu modulefile
+      ansible.builtin.template:
+        src: libfabric-cpu.lua.j2
+        dest: "{{ lmod_modulefiles_dir }}/{{ libfabric_cpu_module_name }}.lua"
+        mode: "0644"

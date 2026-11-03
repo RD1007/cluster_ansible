@@ -1,0 +1,13 @@
+-- Managed by Ansible (roles/libfabric_cpu) — do not edit by hand.
+help([[Non-CUDA libfabric (opx) for CPU-only MPI jobs with no GPU allocated.
+
+Load AFTER the openmpi module; it prepends its lib dir to LD_LIBRARY_PATH so
+the loader picks this CUDA-free libfabric over the system CUDA build. GPU jobs
+should NOT load this module (they use the default CUDA libfabric for GPUDirect).]])
+whatis("Description: CPU-only (non-CUDA) libfabric opx provider")
+
+prepend_path("PATH", "{{ libfabric_cpu_prefix }}/bin")
+prepend_path("LD_LIBRARY_PATH", "{{ libfabric_cpu_prefix }}/lib")
+setenv("FI_PROVIDER", "opx")
+setenv("OMPI_MCA_pml", "cm")
+setenv("OMPI_MCA_mtl", "ofi")

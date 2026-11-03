@@ -1,0 +1,14 @@
+---
+# Build a CUDA-free libfabric so CPU-only MPI jobs (no GPU allocated) can use
+# the opx provider. The vendor CUDA build forces FI_HMEM and aborts without a
+# visible GPU; this one compiles that machinery out entirely. Opt-in.
+libfabric_cpu_enabled: false
+libfabric_cpu_prefix: /apps/libfabric-nocuda
+libfabric_cpu_build_dir: /tmp/libfabric-cpu-build
+# Loaded as `module load libfabric-cpu` after the openmpi module.
+libfabric_cpu_module_name: libfabric-cpu
+libfabric_cpu_build_packages:
+  - build-essential
+  - libnuma-dev
+  - uuid-dev
+  - libibverbs-dev

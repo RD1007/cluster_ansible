@@ -2,6 +2,12 @@
 cluster_name: cxl
 cluster_domain: local
 ansible_python_interpreter: /usr/bin/python3
+# Home dirs are NFS with root_squash, so the default remote tmp (~/.ansible/tmp)
+# is unreadable by become-root and breaks copy/template transfers. Stage module
+# files on node-local disk instead. Use the sticky, world-writable /tmp as the
+# base so the login user (gather_facts) and become-root each create their own
+# 0700 ansible-tmp-* dir without colliding on a shared, single-owner subdir.
+ansible_remote_tmp: /tmp
 ansible_user: "{{ lookup('ansible.builtin.env', 'CXL_SSH_USER') | default('gatech', true) }}"
 ansible_ssh_private_key_file: "{{ lookup('ansible.builtin.env', 'SSH_KEY') | default('~/.ssh/id_ed25519', true) }}"
 cxl_bastion_host: "{{ lookup('ansible.builtin.env', 'CXL_BASTION_HOST') }}"

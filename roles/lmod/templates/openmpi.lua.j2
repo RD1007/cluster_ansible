@@ -8,6 +8,11 @@ depends_on("cuda/{{ lmod_cuda_version }}")
 setenv("FI_PROVIDER", "opx")
 setenv("OMPI_MCA_pml", "cm")
 setenv("OMPI_MCA_mtl", "ofi")
+{% if lmod_disable_gdrcopy | default(false) %}
+-- GDRCopy (gdrdrv) not usable yet; without this the CUDA opx provider aborts
+-- with "GDRCopy cannot be used". Drop once gdrdrv is verified for GPUDirect.
+setenv("FI_HMEM_CUDA_USE_GDRCOPY", "0")
+{% endif %}
 {% endif %}
 
 local prefix = "/apps/openmpi/{{ sw.openmpi.version }}"
