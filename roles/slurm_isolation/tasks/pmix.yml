@@ -1,0 +1,20 @@
+---
+# The namespace/tmpfs job container configured in namespace.yml gives each job a
+# private /tmp and /dev/shm. PMIx's default shmem/shmem2 "global data store"
+# places its job-data segment in that tmpdir, so the PMIx server (in slurmstepd)
+# and the MPI client end up with different mount-namespace views of the same
+# path; the client cannot open the segment -> PMIX_ERR_FILE_OPEN_FAILURE and
+# MPI_Init aborts on a NULL communicator. Forcing the in-memory 'hash' store
+# removes the shared file entirely.
+#
+# Server (slurmstepd) and OpenMPI client use the same system libpmix and read
+# this one file, so it fixes both sides. A fresh slurmstepd is forked per step
+# and re-reads it at PMIx_server_init, so new job steps pick it up without a
+# slurmd restart (hence the default no-op handler list).
+- name: Force the namespace-safe PMIx hash data store for MPI jobs
+  ansible.builtin.lineinfile:
+    path: "{{ slurm_isolation_pmix_mca_params_file }}"
+    regexp: '^\s*gds\s*='
+    line: gds = hash
+    state: present
+  notify: "{{ slurm_isolation_pmix_handlers | default([]) }}"

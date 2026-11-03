@@ -1,3 +1,8 @@
 ---
 slurm_isolation_namespace_path: /var/lib/slurm/job-namespaces
 slurm_isolation_admin_group: "{{ security_admin_group | default('sudo') }}"
+# System libpmix MCA param file, read by both the Slurm PMIx server and the
+# OpenMPI client. Forced to the 'hash' global data store because the per-job tmp
+# namespace breaks the default shmem store. This is Ubuntu's libpmix default
+# path; override per-inventory if the package layout differs.
+slurm_isolation_pmix_mca_params_file: /usr/lib/x86_64-linux-gnu/pmix2/share/pmix-mca-params.conf

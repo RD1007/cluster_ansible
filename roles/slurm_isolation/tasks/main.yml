@@ -24,6 +24,9 @@
 - name: Configure the namespace file and backing storage
   ansible.builtin.import_tasks: namespace.yml
 
+- name: Keep PMIx/MPI working under the per-job tmp namespaces
+  ansible.builtin.import_tasks: pmix.yml
+
 - name: Install the native Slurm PAM adoption module
   ansible.builtin.apt:
     name: libpam-slurm-adopt
