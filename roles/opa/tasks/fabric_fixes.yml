@@ -1,0 +1,92 @@
+---
+# Fix 4 — locked memory. RDMA/OPA pins fabric buffers; the opx provider mmaps
+# an 8 MB eager-receive buffer at init and fails with EAGAIN under the default
+# 8 MB memlock cap. Give every session unlimited locked memory.
+- name: Allow unlimited locked memory for RDMA/OPA
+  ansible.builtin.copy:
+    dest: /etc/security/limits.d/50-rdma-memlock.conf
+    content: |
+      # Managed by Ansible (roles/opa): RDMA/OPA needs unlimited locked memory.
+      * soft memlock unlimited
+      * hard memlock unlimited
+    mode: "0644"
+
+# Fix 3 — IB device naming. The stock rdma-core udev rule renames the HFIs to
+# PCI-based names (opap49s0, ...), but the opx provider hardcodes the kernel
+# names (/sys/class/infiniband/hfi1_N). Keep the kernel names.
+- name: Keep kernel IB device names so opx can find the HFIs
+  ansible.builtin.copy:
+    dest: /etc/udev/rules.d/60-rdma-persistent-naming.rules
+    content: |
+      # Managed by Ansible (roles/opa): keep kernel IB names (hfi1_N) so the opx
+      # provider can locate the HFIs in sysfs. Shadows the rdma-core NAME_FALLBACK
+      # rule that renames them to opap<pci>s0.
+      ACTION=="add", SUBSYSTEM=="infiniband", PROGRAM="rdma_rename %k NAME_KERNEL"
+    mode: "0644"
+  register: opa_udev_rule
+  notify: Reload udev rules
+
+# Fix 2 — hfi1 driver version. The opxs DKMS package hardcodes MVERSION=0scm,
+# which the opx HMEM gate reads as "< 10.14" and refuses to enable HMEM. Patch
+# it to a version that passes the gate; the adapter is GPU/HMEM-capable.
+- name: Locate the opxs DKMS source directory
+  ansible.builtin.find:
+    paths: /usr/src
+    patterns: "opxs-modules-dkms-cuda-*"
+    file_type: directory
+  register: opa_dkms_dirs
+
+- name: Fail clearly when the opxs DKMS source is absent
+  ansible.builtin.assert:
+    that: opa_dkms_dirs.files | length == 1
+    fail_msg: >-
+      Expected exactly one /usr/src/opxs-modules-dkms-cuda-* directory; found
+      {{ opa_dkms_dirs.files | map(attribute='path') | list }}. Review the
+      installed Cornelis driver before patching.
+
+- name: Set the DKMS source directory fact
+  ansible.builtin.set_fact:
+    opa_dkms_dir: "{{ opa_dkms_dirs.files[0].path }}"
+    opa_dkms_name: "{{ opa_dkms_dirs.files[0].path | basename | regex_replace('^(.*)-([^-]+-[^-]+)$', '\\1') }}"
+    opa_dkms_version: "{{ opa_dkms_dirs.files[0].path | basename | regex_replace('^.*-([^-]+-[^-]+)$', '\\1') }}"
+
+- name: Patch the hardcoded placeholder driver version
+  ansible.builtin.replace:
+    path: "{{ opa_dkms_dir }}/dkms.conf"
+    regexp: 'MVERSION=0scm'
+    replace: "MVERSION={{ opa_hfi1_min_version }}"
+  register: opa_dkms_patch
+
+- name: Rebuild and reinstall the hfi1 module with the corrected version  # noqa: no-handler
+  when: opa_dkms_patch.changed
+  ansible.builtin.command:
+    argv: [dkms, "{{ item }}", "-m", "{{ opa_dkms_name }}", "-v", "{{ opa_dkms_version }}", "-k", "{{ ansible_facts.kernel }}", "--force"]
+  loop: [build, install]
+  changed_when: true
+  notify: Reboot for OPA fabric fixes
+
+# Transport env (same template the package path uses), incl. the GDRCopy toggle.
+- name: Configure the MPI transport for OPA
+  ansible.builtin.template:
+    src: cxl-opa.sh.j2
+    dest: /etc/profile.d/cxl-opa.sh
+    mode: "0644"
+
+- name: Apply pending udev/driver changes before verifying
+  ansible.builtin.meta: flush_handlers
+
+# Verify the running driver now reports the patched version. If a reboot is
+# still pending (change made this run), the running module is stale — surface
+# that rather than failing.
+- name: Read the running hfi1 driver version
+  ansible.builtin.slurp:
+    src: /sys/module/hfi1/version
+  register: opa_running_hfi1_version
+  failed_when: false
+
+- name: Report hfi1 driver version state
+  ansible.builtin.debug:
+    msg: >-
+      Running hfi1 version: {{ (opa_running_hfi1_version.content | b64decode | trim)
+      if opa_running_hfi1_version.content is defined else 'unknown' }}
+      (want >= {{ opa_hfi1_min_version }}).

@@ -1,61 +1,14 @@
 ---
-- name: Require a qualified OPA CUDA-enabled package set
-  ansible.builtin.assert:
-    that:
-      - ansible_facts.distribution == 'Ubuntu'
-      - ansible_facts.distribution_version == '26.04'
-      - opa_release | length > 0
-      - opa_provider in ['opx', 'psm2']
-      - opa_packages | length > 0
-    fail_msg: >-
-      Supply the Cornelis release, provider and checksummed Ubuntu 26.04 CUDA-enabled
-      package set after confirming adapter model, running kernel and CUDA compatibility.
-      No OPA packages have been changed.
+# Two independent concerns:
+#   * packages.yml   installs the vendor Cornelis OPA stack (opt-in, opa_enabled).
+#   * fabric_fixes.yml makes an already-installed stack actually work for MPI
+#     (opt-in, opa_fabric_fixes_enabled) by correcting three vendor-stack bugs
+#     found on cxl: the hfi1 driver version string, IB device naming, and the
+#     locked-memory limit.
+- name: Install the vendor Cornelis OPA package set
+  ansible.builtin.import_tasks: packages.yml
+  when: opa_enabled | default(false)
 
-- name: Validate OPA package provenance
-  ansible.builtin.assert:
-    that:
-      - item.url is match('^https://')
-      - item.sha256 is match('^[a-fA-F0-9]{64}$')
-      - item.filename is match('^[A-Za-z0-9_.+-]+\.deb$')
-  loop: "{{ opa_packages }}"
-
-- name: Create the vendor package cache
-  ansible.builtin.file:
-    path: "{{ opa_cache_dir }}"
-    state: directory
-    mode: "0755"
-
-- name: Download verified Cornelis packages
-  ansible.builtin.get_url:
-    url: "{{ item.url }}"
-    checksum: "sha256:{{ item.sha256 }}"
-    dest: "{{ opa_cache_dir }}/{{ item.filename }}"
-    mode: "0644"
-  loop: "{{ opa_packages }}"
-
-- name: Install the ordered vendor package set
-  ansible.builtin.apt:
-    deb: "{{ opa_cache_dir }}/{{ item.filename }}"
-    state: present
-  loop: "{{ opa_packages }}"
-  register: opa_package_install
-  notify: Record OPA reboot requirement
-
-- name: Record fabric changes before checking the driver
-  ansible.builtin.meta: flush_handlers
-
-- name: Verify the selected libfabric provider is present
-  ansible.builtin.command:
-    argv: [fi_info, -p, "{{ opa_provider }}"]
-  changed_when: false
-
-- name: Configure the MPI transport for OPA
-  ansible.builtin.copy:
-    dest: /etc/profile.d/cxl-opa.sh
-    content: |
-      # Managed by Ansible; applies to OpenMPI built with the OFI MTL.
-      export FI_PROVIDER={{ opa_provider }}
-      export OMPI_MCA_pml=cm
-      export OMPI_MCA_mtl=ofi
-    mode: "0644"
+- name: Correct the installed OPA stack so MPI works
+  ansible.builtin.import_tasks: fabric_fixes.yml
+  when: opa_fabric_fixes_enabled | default(false)

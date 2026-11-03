@@ -1,0 +1,10 @@
+# Managed by Ansible (roles/opa); applies to OpenMPI built with the OFI MTL.
+export FI_PROVIDER={{ opa_provider | default('opx') }}
+export OMPI_MCA_pml=cm
+export OMPI_MCA_mtl=ofi
+{% if opa_disable_gdrcopy | default(false) %}
+# GDRCopy (gdrdrv) is not usable in this stack yet; without this the CUDA opx
+# provider aborts with "GDRCopy cannot be used". Remove once gdrdrv is loaded
+# and verified for GPUDirect.
+export FI_HMEM_CUDA_USE_GDRCOPY=0
+{% endif %}

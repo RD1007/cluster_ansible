@@ -5,3 +5,29 @@
     line: 'OPA {{ opa_release }} packages changed; inspect driver state and reboot before acceptance.'
     create: true
     mode: "0644"
+
+- name: Reload udev rules
+  ansible.builtin.command: udevadm control --reload
+  changed_when: true
+
+# A fresh hfi1 module + the kernel-name udev rule only take effect once the
+# driver reloads. A reboot is the reliable way to do that across the whole
+# RDMA stack (ibacm/rdma-ndd/ib_ipoib all pin the module).
+- name: Reboot for OPA fabric fixes
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ opa_reboot_timeout | default(900) }}"
+    # Wait before the first post-reboot connection test. The nodes are reached
+    # through a fail2ban-guarded bastion, so we must not poll rapidly while the
+    # node is down; let it come most of the way back before reconnecting.
+    post_reboot_delay: "{{ opa_post_reboot_delay | default(90) }}"
+    msg: Rebooting to load the corrected hfi1 driver and IB device names.
+  when: opa_allow_reboot | default(false)
+
+- name: Record OPA fabric-fix reboot requirement
+  ansible.builtin.lineinfile:
+    path: "{{ reboot_required_marker }}"
+    line: 'OPA fabric fixes applied; reboot required to load the corrected hfi1 driver and hfi1_N device names.'
+    create: true
+    mode: "0644"
+  when: not (opa_allow_reboot | default(false))
+  listen: Reboot for OPA fabric fixes

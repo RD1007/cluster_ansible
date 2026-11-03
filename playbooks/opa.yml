@@ -2,6 +2,11 @@
 - name: Cornelis OPA userspace and CUDA-capable fabric packages
   hosts: compute
   become: true
+  # One node at a time: the fabric fixes can reboot to load the corrected
+  # hfi1 driver, and we never want the whole fabric down at once.
+  serial: "{{ opa_serial | default(1) }}"
   roles:
     - role: opa
-      when: opa_enabled | default(false)
+      when: >-
+        (opa_enabled | default(false)) or
+        (opa_fabric_fixes_enabled | default(false))

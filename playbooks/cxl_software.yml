@@ -11,4 +11,6 @@
   roles:
     - gcc_openmpi
     - lmod
+    - role: libfabric_cpu
+      when: libfabric_cpu_enabled | default(false)
     - apptainer

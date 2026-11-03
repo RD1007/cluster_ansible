@@ -58,6 +58,18 @@ nvidia_driver_manage: false
 nvidia_cuda_manage: false
 nvidia_hpc_sdk_manage: false
 opa_enabled: false
+# The teammate installed the Cornelis stack by hand, but it shipped three bugs
+# that block MPI over opx (see roles/opa/tasks/fabric_fixes.yml). Correct them
+# in place and allow the one-node-at-a-time reboot that loads the fixed driver.
+opa_fabric_fixes_enabled: true
+opa_provider: opx
+opa_allow_reboot: true
+# GDRCopy (gdrdrv) is not usable yet, so GPU jobs over the CUDA opx provider
+# need FI_HMEM_CUDA_USE_GDRCOPY=0 (set via the opa profile and the openmpi module).
+opa_disable_gdrcopy: true
+lmod_disable_gdrcopy: true
+# CPU-only MPI jobs (no GPU allocated) use a CUDA-free libfabric opx build.
+libfabric_cpu_enabled: true
 gcc_openmpi_use_packaged_compiler: true
 gcc_openmpi_transport_args:
   - --with-ofi=/usr

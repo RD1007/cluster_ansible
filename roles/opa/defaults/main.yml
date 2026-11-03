@@ -7,3 +7,17 @@ opa_provider: ''
 opa_packages: []
 # Each entry: {url: https://..., sha256: ..., filename: package.deb}.
 opa_cache_dir: /var/cache/cxl-opa
+
+# --- Fabric fixes for an already-installed (teammate-provisioned) stack ---
+# Opt-in; corrects the three vendor-stack bugs that block MPI over opx.
+opa_fabric_fixes_enabled: false
+# Minimum version the opx HMEM gate requires; we stamp this into the hfi1 module
+# to replace the vendor's "0scm" placeholder.
+opa_hfi1_min_version: "10.14"
+# The CUDA opx provider aborts without a working GDRCopy (gdrdrv); set
+# FI_HMEM_CUDA_USE_GDRCOPY=0 until gdrdrv is confirmed loaded.
+opa_disable_gdrcopy: true
+# Loading the rebuilt driver + new device names needs a driver reload; a reboot
+# is the reliable way. When false, only a reboot-required marker is written.
+opa_allow_reboot: false
+opa_reboot_timeout: 900
