@@ -71,9 +71,16 @@ def grids(ranks, max_aspect=4, limit=2):
 
 
 def cpu_layouts(cpu, wanted):
-    """MPI ranks x OpenMP threads, one rank per core / CCD / NUMA domain / socket."""
+    """MPI ranks x OpenMP threads, one rank per core / half-CCD / CCD / NUMA domain / socket.
+
+    "halfccd" = two ranks per CCD (4 cores/rank on an 8-core Zen5 CCD). Measured best on the
+    EPYC 9655: more MPI ranks parallelise HPL's panel factorisation and row swaps, while 4
+    cores/rank still keeps each rank's DGEMM efficient. 8 (ccd) is close; 16+ (numa/socket)
+    and 1 (core) are clearly worse. See hardware/cxl-epyc9655.yml.
+    """
     cps = cpu["cores_per_socket"]
-    per_socket = {"core": cps, "ccd": cpu["ccds_per_socket"],
+    per_socket = {"core": cps, "halfccd": cpu["ccds_per_socket"] * 2,
+                  "ccd": cpu["ccds_per_socket"],
                   "numa": cpu.get("nps", 1), "socket": 1}
     out, seen = [], set()
     for name in wanted:

@@ -2,9 +2,10 @@ Bootstrap: docker
 # ubuntu:24.04, pinned by digest (2026-10-25) so rebuilds get the same base
 From: ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff33ac
 
-# HPL 2.3 for CPU-only runs, with two BLAS backends:
-#   /opt/hpl/bin/xhpl-blis      AOCL-BLIS (amdzen: runtime dispatch, has Zen 5 kernels)
-#   /opt/hpl/bin/xhpl-openblas  OpenBLAS (comparison / non-AMD fallback)
+# HPL 2.3 for CPU-only runs, with three binaries:
+#   /opt/hpl/bin/xhpl-blis       AOCL-BLIS, gcc-14 (amdzen: runtime dispatch, Zen 5 kernels)
+#   /opt/hpl/bin/xhpl-openblas   OpenBLAS, gcc-14 (comparison / non-AMD fallback)
+#   /opt/hpl/bin/xhpl-blis-aocc  AOCL-BLIS, AOCC/Clang (isolates compiler effect vs gcc)
 # Build on any x86-64 host; nothing here needs the target hardware:
 #   apptainer build --fakeroot --build-arg MARCH=znver5 hpl-cpu-znver5.sif hpl-cpu.def
 # MARCH only affects HPL's own code (panel/pivoting); DGEMM speed comes from BLIS,
@@ -17,12 +18,18 @@ From: ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff
     BLIS_COMMIT=9212e3b464ef3310b093d4405222ec79afd147b4
     HPL_VERSION=2.3
     HPL_SHA256=32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830
+    # AOCC (AMD's LLVM/Clang downstream) builds a third HPL binary, xhpl-blis-aocc,
+    # to isolate the compiler variable vs the gcc-14 build. znver5 needs AOCC >= 5.0.
+    AOCC_VERSION=5.2.0
+    AOCC_URL=https://download.amd.com/developer/eula/aocc/aocc-5-2/aocc-compiler-5.2.0.tar
+    AOCC_SHA256=f98af7e2ae8801dd4ba443520653acb739536a86c2a1caf096310c3cfd554ca0
 
 %labels
     hpl.version {{ HPL_VERSION }}
     hpl.march {{ MARCH }}
     hpl.blis {{ BLIS_TAG }}
     hpl.blis.commit {{ BLIS_COMMIT }}
+    hpl.aocc {{ AOCC_VERSION }}
 
 %environment
     export PATH=/opt/hpl/bin:$PATH
@@ -34,10 +41,14 @@ From: ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff
     set -eu
     export DEBIAN_FRONTEND=noninteractive
     apt-get update
+    # NOTE: libopenblas-openmp-dev is deliberately NOT installed here. HPL 2.3's configure
+    # runs AC_CHECK_LIB(openblas, dgemm_) and, if OpenBLAS is present system-wide, prepends
+    # -lopenblas ahead of whatever BLAS we pass in LIBS -- which would make xhpl-blis actually
+    # run OpenBLAS, not AOCL-BLIS. So we build the BLIS/AOCC binaries first with no OpenBLAS on
+    # the system, then install OpenBLAS only to build the dedicated xhpl-openblas binary.
     apt-get install -y --no-install-recommends \
-        gcc-14 g++-14 make git ca-certificates curl python3 perl \
-        openmpi-bin libopenmpi-dev libopenblas-openmp-dev numactl hwloc
-    rm -rf /var/lib/apt/lists/*
+        gcc-14 g++-14 make git ca-certificates curl python3 perl xz-utils \
+        openmpi-bin libopenmpi-dev numactl hwloc
     export CC=gcc-14 OMPI_CC=gcc-14
     JOBS=$(nproc)
     WORK=$(mktemp -d)                  # private build dir, removed at the end
@@ -53,22 +64,100 @@ From: ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff
     ./configure --prefix=/opt/blis --enable-cblas --enable-threading=openmp amdzen
     make -j"$JOBS"
     make install
-    # stable -lblis-mt for this build and compile.yml, however this BLIS version names it
+    # BLIS with threading=openmp installs libblis-mt.{so,a} directly (both built by default).
+    # Assert the static archive exists so the AOCC binary can embed it (self-contained binary).
+    [ -e /opt/blis/lib/libblis-mt.a ] || { echo "BLIS static lib missing" >&2; exit 1; }
     [ -e /opt/blis/lib/libblis-mt.so ] || ln -s libblis.so /opt/blis/lib/libblis-mt.so
 
     curl -fsSL https://netlib.org/benchmark/hpl/hpl-{{ HPL_VERSION }}.tar.gz -o "$WORK/hpl.tgz"
     echo "{{ HPL_SHA256 }}  $WORK/hpl.tgz" | sha256sum -c -
 
-    build_hpl() {  # $1 = suffix, $2 = LIBS
+    build_hpl() {  # $1 = suffix, $2 = LIBS; honours OMPI_CC + EXTRA_{C,LD}FLAGS from env
         rm -rf "$WORK/hpl" && mkdir "$WORK/hpl"
         tar xzf "$WORK/hpl.tgz" -C "$WORK/hpl" --strip-components=1
         cd "$WORK/hpl"
-        ./configure CC=mpicc CFLAGS="-O3 -march={{ MARCH }} -fopenmp" LDFLAGS="-fopenmp" LIBS="$2"
+        # hpl-2.3's configure probes only a hardcoded BLAS list (OpenBLAS, MKL, ATLAS, ...,
+        # generic -lblas) and *ignores* the LIBS= we pass -- it errors "BLAS not found" if none
+        # of those are present, and otherwise links whichever it finds (e.g. system OpenBLAS)
+        # ahead of our library. Rewrite its first probe entry to be exactly the BLAS we want so
+        # configure detects and links our library ($2) and nothing else.
+        sed -i "s|^name1=OpenBLAS|name1=Selected BLAS|; s|^libs1=.*|libs1=$2|" configure
+        ./configure CC=mpicc \
+            CFLAGS="-O3 -march={{ MARCH }} -fopenmp ${EXTRA_CFLAGS:-}" \
+            LDFLAGS="-fopenmp ${EXTRA_LDFLAGS:-}" LIBS="$2"
         make -j"$JOBS"
         install -D -m 755 testing/xhpl /opt/hpl/bin/xhpl-"$1"
     }
-    build_hpl blis "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm"
+    build_hpl blis "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm -lpthread"
+    # Guard: xhpl-blis must use AOCL-BLIS (dynamic .so), never OpenBLAS.
+    if ldd /opt/hpl/bin/xhpl-blis | grep -qi openblas; then
+        echo "ERROR: xhpl-blis fell back to OpenBLAS" >&2; exit 1; fi
+    if ! ldd /opt/hpl/bin/xhpl-blis | grep -qi libblis; then
+        echo "ERROR: xhpl-blis is not linked against BLIS" >&2; exit 1; fi
+
+    # Third binary: HPL compiled with AOCC (AMD's Clang/LLVM) instead of gcc-14, built as
+    # aggressively as possible and statically linked, so it can be a self-contained
+    # competition binary if the vendor's pre-built HPL is not allowed. BLIS DGEMM speed is
+    # unchanged (hand-written assembly kernels), so this isolates every gain available from
+    # the compiler + LTO + link choices on HPL's own code (panel factorization/pivoting/swap).
+    #
+    #   -O3 -march=znver5          Zen 5 codegen (set by build_hpl)
+    #   -flto                      whole-program link-time optimization across HPL objects
+    #   -funroll-loops             unroll the hot copy/scale/swap loops
+    #   -mprefer-vector-width=512  let LLVM use full-width AVX-512 in HPL's own loops
+    #   -fno-math-errno            drop errno from libm calls (safe; HPL never reads errno)
+    #     NOTE: deliberately NOT using -ffast-math -- its reassociation can invalidate the
+    #     HPL residual check. We keep IEEE semantics so the run stays a valid Linpack result.
+    #   -fuse-ld=lld               LLVM linker, required for the LTO plugin
+    #   -static-openmp             embed AOCC's libomp so the binary needs no AOCC runtime
+    #   -Wl,-Bstatic -lblis-mt     embed BLIS; MPI/libm/libc/libnuma stay dynamic (must match host)
+    curl -fsSL "{{ AOCC_URL }}" -o "$WORK/aocc.tar"
+    echo "{{ AOCC_SHA256 }}  $WORK/aocc.tar" | sha256sum -c -
+    mkdir -p /opt/aocc && tar xf "$WORK/aocc.tar" -C /opt/aocc --strip-components=1
+    # AOCC 5.2 ships no setenv script; put its clang + runtime libs on PATH/LD_LIBRARY_PATH.
+    export PATH=/opt/aocc/bin:$PATH
+    export LD_LIBRARY_PATH=/opt/aocc/lib:${LD_LIBRARY_PATH:-}
+    clang --version | head -1
+    # Build a SECOND BLIS with AOCC so the fully-static AOCC HPL uses one consistent OpenMP
+    # runtime (LLVM libomp, embedded via -static-openmp). Statically linking the gcc-built
+    # BLIS (which needs GNU libgomp) into an AOCC/libomp binary would put two OpenMP runtimes
+    # in one process. BLIS compute kernels are hand-written assembly, so switching the
+    # compiler does not change DGEMM speed -- this only aligns the OpenMP runtime.
+    cd "$WORK/blis"
+    make distclean
+    # BLIS's configure reads the compiler from the CC/CXX *environment* (passing CC=clang as a
+    # positional arg breaks its option parser and silently drops --prefix -> /usr/local).
+    CC=clang CXX=clang++ ./configure --prefix=/opt/blis-aocc \
+        --enable-cblas --enable-threading=openmp amdzen
+    make -j"$JOBS"
+    make install
+    [ -e /opt/blis-aocc/lib/libblis-mt.a ] || { echo "AOCC BLIS static lib missing" >&2; exit 1; }
+    OMPI_CC=clang \
+    EXTRA_CFLAGS="-flto -funroll-loops -fno-math-errno -fomit-frame-pointer -mprefer-vector-width=512" \
+    EXTRA_LDFLAGS="-flto -fuse-ld=lld -static-openmp" \
+        build_hpl blis-aocc "-L/opt/blis-aocc/lib -Wl,-Bstatic -lblis-mt -Wl,-Bdynamic -lm -lpthread"
+    # Guard: the AOCC binary must statically embed AOCL-BLIS (bli_ symbols present) and must
+    # NOT have fallen back to OpenBLAS.
+    if ! nm /opt/hpl/bin/xhpl-blis-aocc | grep -q ' bli_'; then
+        echo "ERROR: xhpl-blis-aocc did not statically embed BLIS" >&2; exit 1; fi
+    if ldd /opt/hpl/bin/xhpl-blis-aocc | grep -qi openblas; then
+        echo "ERROR: xhpl-blis-aocc fell back to OpenBLAS" >&2; exit 1; fi
+    # The AOCC toolchain + its BLIS are build-time only now (static-openmp + static BLIS are
+    # embedded in the binary), so drop them from the final image.
+    rm -rf /opt/aocc /opt/blis-aocc
+
+    # Fourth binary: reference OpenBLAS build (gcc). Install OpenBLAS only now, after the BLIS
+    # binaries are built, so its presence can no longer hijack their BLAS auto-detection.
+    # Reset the compiler/flags the AOCC build set as command-prefix assignments (bash keeps
+    # those set after a shell-function call), so this is a clean gcc build.
+    unset EXTRA_CFLAGS EXTRA_LDFLAGS 2>/dev/null || true
+    export OMPI_CC=gcc-14
+    apt-get install -y --no-install-recommends libopenblas-openmp-dev
     build_hpl openblas "-lopenblas -lm"
+    if ! ldd /opt/hpl/bin/xhpl-openblas | grep -qi openblas; then
+        echo "ERROR: xhpl-openblas is not linked against OpenBLAS" >&2; exit 1; fi
+    rm -rf /var/lib/apt/lists/*
+
     cp "$WORK/hpl/testing/ptest/HPL.dat" /opt/hpl/HPL.dat.sample
     cd /
     rm -rf "$WORK"

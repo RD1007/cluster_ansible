@@ -89,8 +89,11 @@ not through Slurm. Two ways to keep Slurm from scheduling onto the node meanwhil
 1. **Drain the node** (`scontrol update nodename=X state=drain reason=hpl`), run
    the playbooks normally, resume it afterwards.
 2. **Run inside an exclusive job**, as the PACE tests do: an sbatch script runs
-   the playbooks against `localhost`. Copy `tests/pace/cpu-amd.sbatch` and its
-   vars file and change the `#SBATCH` lines (account, QoS, partition; `-C amd`
+   the playbooks against `localhost`. For the SCC26 cxl cluster this is ready to
+   go: `sbatch tests/cxl/cpu.sbatch` (from the `hpl-ansible` dir) builds the
+   znver5 image and runs bench -> sweep -> fine -> final with the tuned
+   `cxl-epyc9655` profile. For other sites, copy `tests/pace/cpu-amd.sbatch` and
+   its vars file and change the `#SBATCH` lines (account, QoS, partition; `-C amd`
    is PACE-specific; GPU gres names come from your `gres.conf`). The vars set
    `hpl_required_env: [SLURM_JOB_ID, HPL_TEST_ROOT]`, so they refuse to run
    outside a job.

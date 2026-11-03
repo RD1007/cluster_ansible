@@ -1,5 +1,6 @@
 # Hardware profile in hardware/<name>.yml; drives every HPL parameter.
-hw_profile: epyc9655-rtxpro6000
+# cxl-epyc9655 = the measured SCC26 cxl nodes (cxl05/07/09); see that file's header.
+hw_profile: cxl-epyc9655
 # Deep-merged over the profile's `tuning:` section, e.g.
 #   -e '{"hpl_tuning_overrides": {"cpu": {"layouts": ["ccd"], "blas": ["blis"]}}}'
 hpl_tuning_overrides: {}
