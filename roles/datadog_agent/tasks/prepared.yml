@@ -1,0 +1,28 @@
+---
+- name: Create the inactive configuration staging directory
+  ansible.builtin.file:
+    path: "{{ datadog_agent_prepared_dir }}"
+    state: directory
+    owner: root
+    group: dd-agent
+    mode: '0750'
+
+- name: Stage GPU Monitoring and log sources for later entitlement-controlled activation
+  ansible.builtin.copy:
+    dest: "{{ datadog_agent_prepared_dir }}/{{ item.name }}"
+    content: "{{ item.config | to_nice_yaml }}"
+    owner: root
+    group: dd-agent
+    mode: '0640'
+  loop:
+    - name: gpu-datadog.yaml
+      config:
+        gpu: {enabled: true}
+        collect_gpu_tags: true
+        enable_nvml_detection: true
+    - name: gpu-system-probe.yaml
+      config: "{{ datadog_agent_system_probe_config_gpu }}"
+    - name: slurm-logs.yaml
+      config: "{{ datadog_agent_checks_logs_slurm }}"
+    - name: nvidia-logs.yaml
+      config: "{{ datadog_agent_checks_logs_gpu }}"

@@ -13,7 +13,7 @@ ifeq ($(INV),cxl)
 WITH_ENV += $(PLAYBOOK) playbooks/cxl_preflight.yml &&
 endif
 
-.PHONY: cxl-site cxl-audit vendor-stack ssh-access opa nhc help deps check ping site \
+.PHONY: cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
 	bootstrap security network net-check gpu cxl slurm software monitoring \
 	adduser validate freeze power idle manifest cache-sources newapp \
 	bench dd-monitors booth show-users security-report
@@ -30,6 +30,7 @@ check: ## Lint + syntax-check every playbook + power-math test + inventory graph
 	./scripts/test-power-math.sh
 	ansible-playbook -i inventories/ubuntu-lab tests/ubuntu-lab.yml
 	ansible-playbook -i inventories/cxl tests/cxl-topology.yml
+	ansible-playbook -i inventories/cxl tests/cxl-monitoring.yml
 	@shopt -s nullglob; \
 	for pb in playbooks/*.yml; do \
 		echo "syntax-check: $$pb"; \
@@ -77,9 +78,20 @@ software: ## lmod, apptainer, HPC SDK, AMD toolchain, spack, pre-staged deps
 monitoring: ## Datadog agent, GPU + PDU telemetry, logs (no monitors/dashboards API calls)
 	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml
 
+monitoring-stage: ## Install and configure CXL Datadog offline, with telemetry services masked
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml -e datadog_agent_offline=true
+
+monitoring-activate: ## Validate the API key and activate baseline CXL host/Slurm monitoring
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml -e datadog_agent_offline=false
+
 adduser: ## CORE deliverable: add one user end to end. Usage: make adduser USER=gburdell3
 	@[ "$(origin USER)" = "command line" ] || { echo "usage: make adduser USER=gburdell3"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/adduser.yml -e target_user=$(USER)
+
+accounts: ## Enroll configured users, shared homes, project groups, keys and Slurm associations
+	$(WITH_ENV) $(PLAYBOOK) playbooks/accounts.yml
 
 validate: ## Acceptance suite; fails on any pending reboot
 	$(WITH_ENV) $(PLAYBOOK) playbooks/validate.yml

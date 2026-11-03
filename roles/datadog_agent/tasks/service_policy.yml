@@ -1,0 +1,51 @@
+---
+- name: Read currently installed service state
+  ansible.builtin.service_facts:
+
+- name: Stop existing telemetry services before staging
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ datadog_agent_service_units + ['scc26-submit-slurm-metrics.timer'] }}"
+  when:
+    - datadog_agent_offline | bool
+    - item in ansible_facts.services
+
+- name: Stop entitlement-gated services when their products are disabled
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: stopped
+    enabled: false
+  loop: "{{ datadog_agent_service_units | reject('equalto', 'datadog-agent.service') | list }}"
+  when:
+    - item in ansible_facts.services
+    - item != 'datadog-agent-sysprobe.service' or not (datadog_agent_gpu_monitoring_enabled | bool)
+
+- name: Persistently mask offline and entitlement-gated telemetry services
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    masked: true
+  loop: "{{ datadog_agent_service_units }}"
+  when: >-
+    datadog_agent_offline | bool or
+    (item == 'datadog-agent-sysprobe.service' and not (datadog_agent_gpu_monitoring_enabled | bool)) or
+    item not in ['datadog-agent.service', 'datadog-agent-sysprobe.service']
+
+- name: Unmask the core Agent only for explicit online activation
+  ansible.builtin.systemd_service:
+    name: datadog-agent.service
+    masked: false
+  when: not (datadog_agent_offline | bool)
+
+- name: Unmask system-probe only after GPU Monitoring is explicitly enabled
+  ansible.builtin.systemd_service:
+    name: datadog-agent-sysprobe.service
+    masked: false
+  when:
+    - not (datadog_agent_offline | bool)
+    - datadog_agent_gpu_monitoring_enabled | bool
+
+- name: Reload unit definitions after applying persistent masks
+  ansible.builtin.systemd_service:
+    daemon_reload: true

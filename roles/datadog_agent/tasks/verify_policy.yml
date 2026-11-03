@@ -1,0 +1,25 @@
+---
+- name: Validate Agent services remain masked in offline staging
+  ansible.builtin.command:
+    argv: [systemctl, is-enabled, "{{ item }}"]
+  loop: "{{ datadog_agent_service_units }}"
+  register: datadog_agent_mask_results
+  changed_when: false
+  failed_when: datadog_agent_mask_results.stdout | trim != 'masked'
+  when: datadog_agent_offline | bool
+
+- name: Validate offline Agent services are inactive
+  ansible.builtin.command:
+    argv: [systemctl, is-active, "{{ item }}"]
+  loop: "{{ datadog_agent_service_units }}"
+  register: datadog_agent_active_results
+  changed_when: false
+  failed_when: datadog_agent_active_results.stdout | trim != 'inactive'
+  when: datadog_agent_offline | bool
+
+- name: Confirm no persistent Datadog telemetry processes are running offline
+  ansible.builtin.command: pgrep -a -f ^/opt/datadog-agent/
+  register: datadog_agent_processes
+  changed_when: false
+  failed_when: datadog_agent_processes.rc != 1
+  when: datadog_agent_offline | bool

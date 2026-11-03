@@ -4,9 +4,52 @@
 - name: Datadog agent, GPU + PDU telemetry, logs
   hosts: all
   become: true
+  module_defaults:
+    ansible.builtin.apt:
+      policy_rc_d: 101
+  pre_tasks:
+    - name: Require a Datadog API key before activating monitoring
+      ansible.builtin.assert:
+        that: dd_api_key | default('') | length > 0
+        fail_msg: Save DD_API_KEY in the selected ignored environment file before running monitoring.
+      when:
+        - monitoring_enabled | default(true)
+        - not (datadog_agent_offline | default(false) | bool)
+
+    - name: Validate credentials at the selected Datadog site before activation
+      ansible.builtin.uri:
+        url: "https://api.{{ dd_site }}/api/v1/validate"
+        headers:
+          DD-API-KEY: "{{ dd_api_key }}"
+        return_content: true
+        status_code: 200
+      register: monitoring_key_validation
+      delegate_to: localhost
+      become: false
+      run_once: true  # noqa: run-once[task] — one organization/site for this linear play
+      no_log: true
+      when:
+        - monitoring_enabled | default(true)
+        - not (datadog_agent_offline | default(false) | bool)
+
+    - name: Require an authenticated Datadog organization before activation
+      ansible.builtin.assert:
+        that: monitoring_key_validation.json.valid | default(false)
+        fail_msg: Datadog API key/site validation failed; review the private environment settings.
+      when:
+        - monitoring_enabled | default(true)
+        - not (datadog_agent_offline | default(false) | bool)
+
+    - name: Require a device address when PDU monitoring is enabled
+      ansible.builtin.assert:
+        that: pdu_host | default('') | length > 0
+      when: monitoring_pdu_enabled | default(false)
   roles:
     - role: datadog_pdu
-      when: monitoring_enabled | default(true)
+      when:
+        - monitoring_enabled | default(true)
+        - monitoring_pdu_enabled | default(false)
+        - inventory_hostname in groups['head']
     - role: datadog_gpu
       when: monitoring_enabled | default(true)
     - role: datadog_agent

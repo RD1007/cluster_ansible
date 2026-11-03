@@ -8,5 +8,5 @@ set -euo pipefail
 running=$(squeue --noheader --states=RUNNING | wc -l | tr -d ' ')
 pending=$(squeue --noheader --states=PENDING | wc -l | tr -d ' ')
 
-echo "slurm.jobs.running:${running}|g" > /dev/udp/localhost/8125
-echo "slurm.jobs.pending:${pending}|g" > /dev/udp/localhost/8125
+echo "slurm.jobs.running:${running}|g|#cluster:{{ slurm_cluster_name }}" > /dev/udp/127.0.0.1/8125
+echo "slurm.jobs.pending:${pending}|g|#cluster:{{ slurm_cluster_name }}" > /dev/udp/127.0.0.1/8125

@@ -4,4 +4,6 @@ Description=Submit Slurm job counts to Datadog via DogStatsD
 
 [Service]
 Type=oneshot
+User=dd-agent
+Group=dd-agent
 ExecStart=/usr/local/sbin/scc26-submit-slurm-metrics.sh

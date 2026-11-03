@@ -2,7 +2,6 @@
 ansible_become_exe: /usr/bin/sudo.ws
 reboot_required_marker: /var/run/scc26-reboot-required.txt
 users_ssh_ldap_managed: false
-users_ssh_users: []
 users_ssh_shared_homes: true
 users_ssh_require_fixed_ids: true
 users_ssh_home_root: /shared/home
@@ -23,7 +22,8 @@ preflight_additional_required_env_vars:
   - {name: CXL05_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'CXL05_ADDRESS') }}"}
   - {name: CXL07_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'CXL07_ADDRESS') }}"}
   - {name: CXL09_ADDRESS, value: "{{ lookup('ansible.builtin.env', 'CXL09_ADDRESS') }}"}
-monitoring_enabled: false
+monitoring_enabled: true
+monitoring_pdu_enabled: false
 has_gpu: false
 slurm_discover_gpus: true
 slurm_isolation_enabled: true

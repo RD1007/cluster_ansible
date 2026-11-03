@@ -1,0 +1,30 @@
+---
+- name: Create the local administration helper directory
+  ansible.builtin.file:
+    path: /usr/local/libexec
+    state: directory
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Install the local offline validation helper
+  ansible.builtin.copy:
+    src: validate_offline.py
+    dest: /usr/local/libexec/cxl-datadog-validate.py
+    owner: root
+    group: root
+    mode: '0755'
+
+- name: Run local integrations as the unprivileged Agent user without telemetry
+  ansible.builtin.command:
+    argv:
+      - /opt/datadog-agent/embedded/bin/python
+      - /usr/local/libexec/cxl-datadog-validate.py
+  become: true
+  become_user: dd-agent
+  register: datadog_agent_local_validation
+  changed_when: false
+
+- name: Show local validation results
+  ansible.builtin.debug:
+    var: datadog_agent_local_validation.stdout

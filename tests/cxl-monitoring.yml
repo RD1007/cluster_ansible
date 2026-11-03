@@ -1,0 +1,54 @@
+---
+- name: Check CXL monitoring configuration without contacting Datadog or nodes
+  hosts: all
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Preserve inventory activation policy before loading check defaults
+      ansible.builtin.set_fact:
+        monitoring_inventory_policy:
+          offline: "{{ datadog_agent_offline }}"
+          gpu: "{{ datadog_agent_gpu_monitoring_enabled }}"
+          logs: "{{ datadog_agent_logs_enabled }}"
+
+    - name: Load the Agent configuration defaults
+      ansible.builtin.include_vars:
+        file: ../roles/datadog_agent/defaults/main.yml
+
+    - name: Restore the inventory activation policy
+      ansible.builtin.set_fact:
+        datadog_agent_offline: "{{ monitoring_inventory_policy.offline }}"
+        datadog_agent_gpu_monitoring_enabled: "{{ monitoring_inventory_policy.gpu }}"
+        datadog_agent_logs_enabled: "{{ monitoring_inventory_policy.logs }}"
+
+    - name: Verify optional PDU and native GPU configuration
+      ansible.builtin.assert:
+        that:
+          - monitoring_enabled
+          - not monitoring_pdu_enabled
+          - "'snmp' not in datadog_agent_effective_checks"
+          - datadog_agent_system_probe_config_gpu.gpu_monitoring.enabled
+          - not datadog_agent_config_gpu.gpu.enabled
+          - datadog_agent_offline
+          - not datadog_agent_logs_enabled
+          - "'slurm_logs' not in datadog_agent_effective_checks"
+          - "'nvidia_kernel_logs' not in datadog_agent_effective_checks"
+          - "'cluster_mounts' in datadog_agent_effective_checks"
+          - datadog_agent_version is version('7.82.1', '>=')
+          - "'disk' in datadog_agent_effective_checks"
+          - "'process' in datadog_agent_effective_checks"
+          - "'slurm' in datadog_agent_effective_checks"
+
+    - name: Verify cluster-wide Slurm collection runs only on the controller
+      ansible.builtin.assert:
+        that:
+          - datadog_agent_effective_checks.slurm.instances[0].collect_sinfo_stats == (inventory_hostname in groups['head'])
+          - datadog_agent_effective_checks.slurm.instances[0].collect_scontrol_stats
+          - >-
+            (datadog_agent_checks_logs_slurm.slurm_logs.logs | map(attribute='path')
+             | select('equalto', '/var/log/slurm/slurmctld.log') | list | length == 1)
+            == (inventory_hostname in groups['head'])
+          - >-
+            (datadog_agent_effective_checks.process.instances | map(attribute='name')
+             | select('equalto', 'slurmctld') | list | length == 1)
+            == (inventory_hostname in groups['head'])

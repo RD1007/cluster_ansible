@@ -31,6 +31,18 @@
   loop_control:
     label: "{{ item.name }}"
 
+- name: Keep personal home directories private on their backing server
+  ansible.builtin.file:
+    path: "{{ users_ssh_home_root }}/{{ item.name }}"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name if (item.uid is defined or item.gid is defined) else omit }}"
+    mode: "{{ users_ssh_home_mode }}"
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  when: not users_ssh_shared_homes or inventory_hostname == storage_nfs_server_host
+
 - name: Install each user's laptop key for their own login
   ansible.posix.authorized_key:
     user: "{{ item.name }}"

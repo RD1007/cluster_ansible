@@ -1,4 +1,21 @@
 ---
+datadog_agent_offline: false
+datadog_agent_gpu_monitoring_enabled: true
+datadog_agent_logs_enabled: true
+datadog_agent_submit_job_counts: true
+datadog_agent_service_units:
+  - datadog-agent.service
+  - datadog-agent-sysprobe.service
+  - datadog-agent-process.service
+  - datadog-agent-trace.service
+  - datadog-agent-security.service
+  - datadog-agent-otel.service
+  - datadog-agent-ddot.service
+  - datadog-agent-action.service
+  - datadog-agent-data-plane.service
+  - datadog-agent-installer.service
+  - datadog-agent-procmgr.service
+datadog_agent_prepared_dir: /etc/datadog-agent/prepared
 # Split into pieces that get combine()'d in tasks/main.yml rather than one
 # flat dict, so each concern (base identity, GPU, PDU, logs) is easy to
 # find and reason about on its own.
@@ -7,17 +24,81 @@ datadog_agent_config_base:
   tags: "{{ dd_tags }}"
   env: "{{ dd_env }}"
   hostname: "{{ dd_name_prefix }}-{{ inventory_hostname }}"
-  logs_enabled: true
+  logs_enabled: "{{ datadog_agent_logs_enabled | bool }}"
+  apm_config:
+    enabled: false
+  process_config:
+    process_collection:
+      enabled: false
+  remote_configuration:
+    enabled: false
+  telemetry:
+    enabled: false
 
 datadog_agent_config_gpu:
   gpu:
-    enabled: true
-  collect_gpu_tags: true
-  enable_nvml_detection: true
+    enabled: "{{ datadog_agent_gpu_monitoring_enabled | bool }}"
+  collect_gpu_tags: "{{ datadog_agent_gpu_monitoring_enabled | bool }}"
+  enable_nvml_detection: "{{ datadog_agent_gpu_monitoring_enabled | bool }}"
 
 datadog_agent_system_probe_config_gpu:
   gpu_monitoring:
     enabled: true
+
+datadog_agent_effective_checks: >-
+  {{ (datadog_agent_checks_pdu if (monitoring_pdu_enabled | default(false) and inventory_hostname in groups['head']) else {})
+     | combine(datadog_agent_checks_logs_slurm if datadog_agent_logs_enabled | bool else {})
+     | combine(datadog_agent_checks_slurm)
+     | combine(datadog_agent_checks_disk)
+     | combine(datadog_agent_checks_process)
+     | combine(datadog_agent_checks_mounts)
+     | combine(datadog_agent_checks_logs_gpu if (has_gpu | default(false) and datadog_agent_logs_enabled | bool) else {})
+     | combine(datadog_agent_checks_dcgm if (has_gpu | default(false) and datadog_gpu_backend in ['dcgm', 'both']) else {}) }}
+
+datadog_agent_checks_mounts:
+  cluster_mounts:
+    init_config: {}
+    instances:
+      - paths: [/projects, /shared/home]
+        min_collection_interval: 60
+
+datadog_agent_checks_slurm:
+  slurm:
+    init_config:
+      slurm_binaries_dir: /usr/bin/
+    instances:
+      - min_collection_interval: 60
+        collect_sinfo_stats: "{{ inventory_hostname in groups['head'] }}"
+        collect_sdiag_stats: "{{ inventory_hostname in groups['head'] }}"
+        collect_squeue_stats: "{{ inventory_hostname in groups['head'] }}"
+        collect_sacct_stats: "{{ inventory_hostname in groups['head'] }}"
+        collect_sshare_stats: "{{ inventory_hostname in groups['head'] }}"
+        collect_gpu_stats: "{{ inventory_hostname in groups['head'] }}"
+        collect_scontrol_stats: "{{ inventory_hostname in groups['compute'] }}"
+        sinfo_collection_level: 3
+        tags: ["cluster:{{ slurm_cluster_name }}"]
+
+datadog_agent_checks_disk:
+  disk:
+    init_config: {}
+    instances:
+      - use_mount: true
+        all_partitions: true
+        mount_point_include: ['^/$', '^/boot$', '^/boot/efi$', '^/projects$', '^/shared/home$']
+
+datadog_agent_checks_process:
+  process:
+    init_config: {}
+    instances: >-
+      {{ [{'name': 'munge', 'search_string': ['munged'], 'exact_match': true,
+           'thresholds': {'critical': [1, 100000]}}]
+         + ([{'name': 'slurmd', 'search_string': ['slurmd'], 'exact_match': true,
+              'thresholds': {'critical': [1, 100000]}}] if inventory_hostname in groups['compute'] else [])
+         + ([{'name': 'slurmctld', 'search_string': ['slurmctld'], 'exact_match': true, 'thresholds': {'critical': [1, 100000]}},
+             {'name': 'slurmdbd', 'search_string': ['slurmdbd'], 'exact_match': true, 'thresholds': {'critical': [1, 100000]}},
+             {'name': 'mariadb', 'search_string': ['mariadbd'], 'exact_match': true, 'thresholds': {'critical': [1, 100000]}},
+             {'name': 'nfs-server', 'search_string': ['nfsd'], 'exact_match': true, 'thresholds': {'critical': [1, 100000]}}]
+            if inventory_hostname in groups['head'] else []) }}
 
 # One poller for the one physical PDU — head only (see roles/datadog_pdu).
 datadog_agent_checks_pdu:
@@ -37,15 +118,23 @@ datadog_agent_checks_pdu:
 datadog_agent_checks_logs_slurm:
   slurm_logs:
     instances: []
-    logs:
-      - {type: file, path: /var/log/slurm/slurmctld.log, service: slurm, source: slurm}
-      - {type: file, path: /var/log/slurm/slurmd.log, service: slurm, source: slurm}
+    logs: >-
+      {{ [{'type': 'file', 'path': '/var/log/slurm/slurmd.log', 'service': 'slurm', 'source': 'slurm'}]
+         + ([{'type': 'file', 'path': '/var/log/slurm/slurmctld.log', 'service': 'slurm', 'source': 'slurm'},
+             {'type': 'file', 'path': '/var/log/slurm/slurmdbd.log', 'service': 'slurm', 'source': 'slurm'}]
+            if inventory_hostname in groups['head'] else []) }}
 
 datadog_agent_checks_logs_gpu:
   nvidia_kernel_logs:
     instances: []
     logs:
-      - {type: journald, service: nvidia, source: nvidia}
+      - type: journald
+        service: nvidia
+        source: nvidia
+        log_processing_rules:
+          - type: include_at_match
+            name: nvidia_gpu_events
+            pattern: 'NVRM|nvidia|NVIDIA|Xid'
 
 # Opt-in/legacy path (datadog_gpu_backend: dcgm|both) — roles/datadog_gpu
 # deploys the exporter itself; this is just the Agent-side scrape config,

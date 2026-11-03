@@ -29,8 +29,11 @@ power_budget_watts_env: ''
 power_safety_margin_env: ''
 power_psu_derate_env: ''
 power_platform_reserve_watts_env: ''
-pdu_host: ''
-dd_api_key: ''
-dd_app_key: ''
-dd_site: datadoghq.com
-dd_name_prefix: cxl
+pdu_host: "{{ lookup('ansible.builtin.env', 'PDU_HOST') }}"
+dd_api_key: "{{ lookup('ansible.builtin.env', 'DD_API_KEY') }}"
+dd_app_key: "{{ lookup('ansible.builtin.env', 'DD_APP_KEY') }}"
+dd_site: "{{ lookup('ansible.builtin.env', 'DD_SITE') | default('us5.datadoghq.com', true) }}"
+dd_name_prefix: "{{ lookup('ansible.builtin.env', 'DD_NAME_PREFIX') | default('phoenix', true) }}"
+dd_env: "{{ lookup('ansible.builtin.env', 'DD_ENV') | default('scc26', true) }}"
+dd_tags_csv: "{{ lookup('ansible.builtin.env', 'DD_TAGS') | default('team:phoenix,cluster:cxl,event:sc26', true) }}"
+dd_tags: "{{ dd_tags_csv.split(',') | map('trim') | reject('equalto', '') | list }}"

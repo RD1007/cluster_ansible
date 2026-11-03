@@ -290,6 +290,47 @@ target_groups (e.g. `[phoenix]`) and target_pubkey, then use
 `make adduser USER=NAME ANSIBLE_ARGS='-e @local/new-user.yml'`. Local groups
 are the initial identity approach; LDAP is not installed.
 
+### Enrolled individual accounts
+
+| Account | UID / primary GID | Shared home | Groups |
+|---|---|---|---|
+| rdillon9 | 20001 / 20001 | /shared/home/rdillon9 | sudo, phoenix |
+| ddiaz66 | 20002 / 20002 | /shared/home/ddiaz66 | sudo, phoenix |
+| otasci3 | 20003 / 20003 | /shared/home/otasci3 | sudo, phoenix |
+| alambert48 | 20006 / 20006 | /shared/home/alambert48 | sudo, phoenix |
+
+These accounts are configured on all three nodes and associated with the
+Slurm `phoenix` account in cluster `cxl`. Home directories are mode 0700.
+All enrolled users receive passwordless sudo and the administrator SSH-adoption bypass
+under the existing sudo-group policy. Personal login uses the enrolled
+public keys; no personal passwords were assigned. Temporary gatech access
+from bigbang0 remains available.
+
+The source of truth is `inventories/cxl/group_vars/all/users.yml`. Enroll
+the remaining teammates as their keys arrive, then apply:
+
+```bash
+INV=cxl ENV_FILE=.env.cxl make accounts
+```
+
+Reserved future UID/GID slots are sshi77=20004 and mdong72=20005.
+These reservations do not create accounts.
+
+From the appropriate person's laptop:
+
+```bash
+ssh -J gatech@BASTION_ADDRESS rdillon9@cxl09
+# Or: ssh -J gatech@BASTION_ADDRESS alambert48@cxl09
+```
+
+The jump-host login stays gatech; the destination username is personal.
+Private laptop keys are not copied to bigbang0 or the nodes.
+Enrollment verification passed for UID/GID consistency, home/key-file
+permissions, passwordless sudo, project-file creation and Slurm associations
+on all three nodes. rdillon9's actual laptop-key SSH login also passed on
+all three. alambert48's authorized key was checked against the supplied
+public key; Aiden should confirm login using his own private key.
+
 ## Verification scope and references
 
 Local checks cover role placement, exclusion of the jump host, ProxyJump

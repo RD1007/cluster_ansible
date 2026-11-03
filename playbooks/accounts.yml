@@ -1,0 +1,22 @@
+---
+- name: Enroll the configured individual cluster accounts
+  hosts: all
+  become: true
+  pre_tasks:
+    - name: Require shared homes to be mounted before account changes
+      ansible.builtin.command:
+        argv: [mountpoint, -q, "{{ users_ssh_home_root }}"]
+      changed_when: false
+      when: users_ssh_shared_homes | default(false)
+  roles:
+    - project_groups
+    - users_ssh
+
+- name: Ensure enrolled users can submit Slurm jobs
+  hosts: head
+  become: true
+  tasks:
+    - name: Apply the configured cluster-account associations
+      ansible.builtin.include_role:
+        name: slurm_controller
+        tasks_from: accounting

@@ -1,7 +1,7 @@
 ---
 slurm_partition_name: compute
 slurm_cluster_account: phoenix
-slurm_controller_existing_users: [gatech]
+slurm_controller_existing_users: "{{ ['gatech'] + (users_ssh_users | map(attribute='name') | list) }}"
 slurm_qos:
   - {name: normal, priority: 100}
   - {name: high, priority: 500}

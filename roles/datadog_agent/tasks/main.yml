@@ -2,21 +2,53 @@
 # datadog_agent_version comes from group_vars/all/datadog.yml and is
 # already in scope — not re-passed through vars: below, since include_role
 # exposes the calling context to the included role by default.
+- name: Establish telemetry service masks before package installation
+  ansible.builtin.include_tasks: service_policy.yml
+
+- name: Load the local shared-mount check before entering the vendor role
+  ansible.builtin.set_fact:
+    datadog_agent_mount_check_path: "{{ role_path }}/files/cluster_mounts.py"
+
 - name: Install and configure the Datadog Agent
   ansible.builtin.include_role:
     name: datadog.dd.agent
+    apply:
+      no_log: true
+  no_log: true
   vars:
-    datadog_api_key: "{{ dd_api_key }}"
+    datadog_api_key: "{{ '' if datadog_agent_offline | bool else dd_api_key }}"
+    datadog_enabled: "{{ not (datadog_agent_offline | bool) }}"
+    datadog_additional_groups: [adm, systemd-journal]
     datadog_config: >-
       {{ datadog_agent_config_base
          | combine(datadog_agent_config_gpu if (has_gpu | default(false)) else {}) }}
-    system_probe_config: >-
-      {{ datadog_agent_system_probe_config_gpu if (has_gpu | default(false)) else {} }}
-    datadog_checks: >-
-      {{ (datadog_agent_checks_pdu if inventory_hostname in groups['head'] else {})
-         | combine(datadog_agent_checks_logs_slurm)
-         | combine(datadog_agent_checks_logs_gpu if (has_gpu | default(false)) else {})
-         | combine(datadog_agent_checks_dcgm if (has_gpu | default(false) and datadog_gpu_backend in ['dcgm', 'both']) else {}) }}
+    system_probe_other_config: >-
+      {{ datadog_agent_system_probe_config_gpu
+         if (has_gpu | default(false) and datadog_agent_gpu_monitoring_enabled | bool) else {} }}
+    datadog_checks: "{{ datadog_agent_effective_checks }}"
+    datadog_custom_checks:
+      cluster_mounts: "{{ datadog_agent_mount_check_path }}"
+
+- name: Stage entitlement-gated GPU and log configurations outside active check paths
+  ansible.builtin.include_tasks: prepared.yml
+
+- name: Grant the Agent read access to existing Slurm logs
+  ansible.posix.acl:
+    path: /var/log/slurm
+    etype: user
+    entity: dd-agent
+    permissions: rX
+    recursive: true
+    state: present
+
+- name: Preserve Agent read access for newly created Slurm logs
+  ansible.posix.acl:
+    path: /var/log/slurm
+    etype: user
+    entity: dd-agent
+    permissions: rx
+    default: true
+    state: present
 
 - name: Submit Slurm job counts to Datadog (head only — the booth dashboard's job-throughput widget reads this)
   when: inventory_hostname in groups['head']
@@ -30,16 +62,29 @@
 
     - name: Deploy the systemd service + timer
       ansible.builtin.template:
-        src: "{{ item }}.j2"
+        src: "submit-slurm-metrics.{{ item }}.j2"
         dest: "/etc/systemd/system/scc26-submit-slurm-metrics.{{ item }}"
         mode: "0644"
       loop:
         - service
         - timer
 
-    - name: Enable and start the timer
+    - name: Apply the job-count timer activation policy
       ansible.builtin.systemd_service:
         name: scc26-submit-slurm-metrics.timer
-        enabled: true
-        state: started
+        enabled: "{{ not (datadog_agent_offline | bool) and datadog_agent_submit_job_counts | bool }}"
+        state: "{{ 'started' if (not (datadog_agent_offline | bool) and datadog_agent_submit_job_counts | bool) else 'stopped' }}"
         daemon_reload: true
+
+- name: Verify final telemetry service policy
+  ansible.builtin.include_tasks: verify_policy.yml
+
+- name: Validate CXL integrations locally while offline
+  ansible.builtin.include_tasks: validate_local.yml
+  when:
+    - datadog_agent_offline | bool
+    - inventory_hostname in ['cxl05', 'cxl07', 'cxl09']
+
+- name: Recheck offline safety after one-shot integration validation
+  ansible.builtin.include_tasks: verify_policy.yml
+  when: datadog_agent_offline | bool

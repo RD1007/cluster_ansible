@@ -1,31 +1,19 @@
-# datadog_agent
+# Datadog Agent
 
-Installs and configures the Datadog Agent by calling the official
-`datadog.dd.agent` role (from the `datadog.dd` collection,
-`requirements.yml`) rather than hand-rolling package management — reuses
-its real, verified variable names (`datadog_config`, `system_probe_config`,
-`datadog_checks`), confirmed by installing the collection and reading its
-own README/defaults rather than guessing at the shape.
+For deployment and activation commands, see [the CXL monitoring runbook](../../docs/17-cxl-monitoring.md).
 
-Assembles that config from smaller pieces defined in `defaults/main.yml`
-(base identity, GPU, PDU SNMP check, slurm/GPU-kernel logs) and
-`combine()`s only the ones that apply to a given host — GPU config only
-where `has_gpu`, the PDU check only on `head` (one poller for the one
-physical PDU, not one per node). Each piece is easy to find and change on
-its own rather than one flat, hard-to-read dict.
+The wrapper uses the official `datadog.dd.agent` role for Agent 7 package
+management and configuration. Baseline checks cover host metrics, Slurm,
+service processes, disk capacity and shared-mount presence. The GPU
+system-probe block is passed through `system_probe_other_config`.
 
-**Genericity**: `dd_api_key`/`dd_site`/`dd_name_prefix`/`dd_env`/`dd_tags`
-all come from `.env` via `group_vars/all/00-env.yml` — no org, team, or
-account name from any real Datadog org appears here.
+CXL defaults to offline staging: persistent service masks are installed
+before package installation, no API key is deployed, and the job-metric
+timer stays disabled. GPU Monitoring and log ingestion have independent
+opt-in flags and remain disabled during baseline activation. Their
+profiles and required log-read permissions are prepared in advance.
 
-Also deploys a small `squeue`-polling script + systemd timer (head only,
-every minute) that submits `slurm.jobs.running`/`slurm.jobs.pending` via
-DogStatsD — nothing else in this repo gets Slurm state into Datadog, and
-the booth dashboard's job-throughput widget (`datadog_monitors`, Phase 9)
-reads exactly this.
-
-## Usage
-
-```bash
-make monitoring
-```
+`make monitoring-activate INV=cxl ENV_FILE=.env.cxl` validates the private
+API key at the selected site before unmasking and enabling the core Agent.
+The playbook never targets bigbang0. API-managed dashboards/alerts and PDU
+polling remain separate, disabled stages.
