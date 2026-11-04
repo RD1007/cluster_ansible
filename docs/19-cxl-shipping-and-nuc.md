@@ -55,10 +55,9 @@ Prometheus/Grafana server is still pending.
   The proposed 450 W competition policy is not applied. CPU/GPU/wall-power
   budgeting and a measured PDU test remain required; GPU power alone is
   not a wall-power guarantee. No power cap was changed during this task.
-- cxl-monitor/ndctl-monitor fail on cxl05/cxl09. The recorded reasons are
-  cxl monitor built without libtracefs support and ndctl finding no DIMMs
-  to monitor. These are monitoring gaps, not proof of failed CXL memory.
-  No service/driver/memory reconfiguration was attempted to hide them.
+- CXL event monitoring was repaired on cxl05/cxl09 with a private tracefs-enabled
+  build. NVDIMM monitoring now skips hosts without NVDIMMs. Memory configuration
+  was unchanged; see [repair and OPA investigation](21-cxl-monitoring-and-opa.md).
 - Prometheus/Grafana on the NUC needs deployment against the software the
   team plans to provide. Node/GPU/Slurm exporters are now installed and can
   be scraped once NUC networking/firewall access is configured.

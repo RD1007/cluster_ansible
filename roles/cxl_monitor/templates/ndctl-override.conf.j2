@@ -1,0 +1,3 @@
+# ndctl monitors NVDIMMs, not CXL RAM devices. Skip when no NVDIMMs exist.
+[Unit]
+ConditionPathExistsGlob=/sys/bus/nd/devices/nmem*

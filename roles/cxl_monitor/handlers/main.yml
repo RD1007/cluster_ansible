@@ -1,0 +1,14 @@
+---
+- name: Restart CXL monitor with tracefs support
+  ansible.builtin.systemd_service:
+    name: cxl-monitor
+    enabled: true
+    state: restarted
+    daemon_reload: true
+
+- name: Reevaluate NVDIMM monitor hardware condition
+  ansible.builtin.systemd_service:
+    name: ndctl-monitor
+    enabled: true
+    state: restarted
+    daemon_reload: true

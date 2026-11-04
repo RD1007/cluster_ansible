@@ -13,7 +13,7 @@ ifeq ($(INV),cxl)
 WITH_ENV += $(PLAYBOOK) playbooks/cxl_preflight.yml &&
 endif
 
-.PHONY: exporters monitoring-remove network-boot cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
+.PHONY: cxl-monitors exporters monitoring-remove network-boot cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
 	bootstrap security network net-check gpu cxl slurm software monitoring \
 	adduser validate freeze power idle manifest cache-sources newapp \
 	bench dd-monitors booth show-users security-report
@@ -161,3 +161,7 @@ monitoring-remove: ## Purge retired Datadog from CXL nodes without autoremove or
 exporters: ## Deploy and locally validate CXL Prometheus host GPU Slurm and mount exporters
 	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/exporters.yml
+
+cxl-monitors: ## Repair CXL event monitoring on cxl05/cxl09 without changing memory configuration
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/cxl_monitoring.yml

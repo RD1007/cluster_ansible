@@ -1,0 +1,16 @@
+# Managed by Ansible. Only the monitor uses this private CLI/library build.
+[Unit]
+RequiresMountsFor=/sys/kernel/tracing
+After=sys-kernel-tracing.mount
+
+[Service]
+Environment=LD_LIBRARY_PATH={{ cxl_monitor_prefix }}/lib
+ExecStart=
+ExecStart={{ cxl_monitor_prefix }}/bin/cxl monitor --log=standard
+Restart=on-failure
+RestartSec=15
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/sys/kernel/tracing

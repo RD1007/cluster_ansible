@@ -91,6 +91,7 @@ def main():
         '/etc/fstab', '/etc/hosts', '/etc/hostname', '/etc/nsswitch.conf',
         '/etc/passwd', '/etc/group', '/etc/subuid', '/etc/subgid', '/etc/datadog-agent',
         '/etc/default', '/etc/sysctl.conf', '/etc/sysctl.d', '/etc/lmod',
+        '/etc/cxl-monitor', '/opt/cxl-monitor',
         '/etc/cxl-exporters', '/usr/local/libexec/cxl-exporters/health_textfile.py',
         '/usr/local/libexec/cxl-exporters/slurm_textfile.py',
         '/etc/scc26-cxl-detected', '/usr/share/lmod/lmod/init', '/apps/modulefiles',

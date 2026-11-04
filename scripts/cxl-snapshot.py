@@ -154,6 +154,12 @@ def main():
                     artifact = exporter_cache / name
                     if artifact.exists():
                         tar.add(artifact, arcname=str(artifact.relative_to(ROOT)), recursive=False)
+                monitor_cache = ROOT / 'local/cxl-monitor-artifacts'
+                for name in ('ndctl-v81.tar.gz', 'build-options.txt',
+                             'cxl-monitor-81-tracefs-ubuntu26-amd64.tar.gz'):
+                    artifact = monitor_cache / name
+                    if artifact.exists():
+                        tar.add(artifact, arcname=str(artifact.relative_to(ROOT)), recursive=False)
             enc.stdin.close()
             if enc.wait(timeout=120):
                 raise RuntimeError('Controller workspace encryption failed')

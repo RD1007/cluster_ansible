@@ -1,0 +1,5 @@
+---
+cxl_monitor_prefix: /opt/cxl-monitor/81-tracefs
+cxl_monitor_archive: "{{ playbook_dir }}/../local/cxl-monitor-artifacts/cxl-monitor-81-tracefs-ubuntu26-amd64.tar.gz"
+cxl_monitor_archive_sha256: 95a46e04ea0b69233af777556b14cea878fae38f6255c858ebd44f69a8e124a8
+cxl_monitor_source_sha256: e40784687ac2d0c176748c9ffb8bde541a12301b6fedb607a9a70c8fd1f94929

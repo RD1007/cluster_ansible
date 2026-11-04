@@ -1,0 +1,128 @@
+---
+- name: Verify the captured private monitor build before deployment
+  ansible.builtin.stat:
+    path: "{{ cxl_monitor_archive }}"
+    checksum_algorithm: sha256
+  delegate_to: localhost
+  become: false
+  register: cxl_monitor_archive_stat
+
+- name: Require the reviewed tracefs-enabled artifact
+  ansible.builtin.assert:
+    that: cxl_monitor_archive_stat.stat.checksum | default('') == cxl_monitor_archive_sha256
+    fail_msg: Restore the pinned CXL monitor artifact from the private handoff or rebuild using the recorded recipe.
+
+- name: Check for an existing trace instance and this role's ownership marker
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - /sys/kernel/tracing/instances/cxl_monitor
+    - /etc/systemd/system/cxl-monitor.service.d/90-tracefs-build.conf
+  register: cxl_monitor_existing
+
+- name: Refuse to compete with an unreviewed existing CXL trace consumer
+  ansible.builtin.assert:
+    that: not cxl_monitor_existing.results[0].stat.exists or cxl_monitor_existing.results[1].stat.exists
+    fail_msg: A CXL trace instance already exists without this role's marker; review its owner before changing the consumer.
+
+- name: Ensure the private artifact parent and override directories exist
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /opt/cxl-monitor
+    - /etc/cxl-monitor
+    - /etc/systemd/system/cxl-monitor.service.d
+    - /etc/systemd/system/ndctl-monitor.service.d
+
+- name: Install the isolated monitor build without replacing package-owned files
+  ansible.builtin.unarchive:
+    src: "{{ cxl_monitor_archive }}"
+    dest: /opt/cxl-monitor
+    owner: root
+    group: root
+    creates: "{{ cxl_monitor_prefix }}/bin/cxl"
+  notify: Restart CXL monitor with tracefs support
+
+- name: Require the existing tracefs runtime dependencies without upgrading them
+  ansible.builtin.apt:
+    name: [libtracefs1, libtraceevent1]
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Verify the private monitor binary resolves its tracefs library
+  ansible.builtin.command:
+    argv: [ldd, "{{ cxl_monitor_prefix }}/bin/cxl"]
+  environment:
+    LD_LIBRARY_PATH: "{{ cxl_monitor_prefix }}/lib"
+  register: cxl_monitor_linkage
+  changed_when: false
+  check_mode: false
+
+- name: Require complete library resolution and tracefs capability
+  ansible.builtin.assert:
+    that:
+      - "'libtracefs.so.1' in cxl_monitor_linkage.stdout"
+      - "'not found' not in cxl_monitor_linkage.stdout"
+
+- name: Record monitor build provenance
+  ansible.builtin.copy:
+    dest: /etc/cxl-monitor/build.json
+    content: >-
+      {{ {'version': '81', 'prefix': cxl_monitor_prefix,
+          'source': 'https://github.com/pmem/ndctl/archive/refs/tags/v81.tar.gz',
+          'source_sha256': cxl_monitor_source_sha256,
+          'artifact_sha256': cxl_monitor_archive_sha256,
+          'tracefs_enabled': true, 'memory_reconfiguration': false} | to_nice_json }}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Override only the CXL monitor executable and library search path
+  ansible.builtin.template:
+    src: cxl-override.conf.j2
+    dest: /etc/systemd/system/cxl-monitor.service.d/90-tracefs-build.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart CXL monitor with tracefs support
+
+- name: Make NVDIMM monitoring conditional on actual NVDIMM hardware
+  ansible.builtin.template:
+    src: ndctl-override.conf.j2
+    dest: /etc/systemd/system/ndctl-monitor.service.d/90-hardware-condition.conf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reevaluate NVDIMM monitor hardware condition
+
+- name: Clear only the two addressed stale monitor failures
+  ansible.builtin.command: systemctl reset-failed cxl-monitor.service ndctl-monitor.service
+  changed_when: false
+
+- name: Apply only the repaired monitoring service definitions
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the CXL monitor
+  ansible.builtin.systemd_service:
+    name: cxl-monitor
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Evaluate NVDIMM monitoring when hardware is present
+  ansible.builtin.systemd_service:
+    name: ndctl-monitor
+    enabled: true
+    state: started
+
+- name: Validate private CXL tracing and NVDIMM applicability
+  ansible.builtin.script:
+    cmd: validate_monitor.py
+    executable: /usr/bin/python3
+  register: cxl_monitor_validation
+  changed_when: false
