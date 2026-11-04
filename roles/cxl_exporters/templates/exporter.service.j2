@@ -1,0 +1,27 @@
+# Managed by Ansible: CXL Prometheus exporters.
+[Unit]
+Description={{ item.description }}
+After=network-online.target{{ ' munge.service slurmctld.service' if item.name == 'cxl-slurm-exporter' else '' }}
+Wants=network-online.target
+
+[Service]
+User={{ cxl_exporters_user }}
+Group={{ cxl_exporters_user }}
+ExecStart={{ item.command }}
+Restart=on-failure
+RestartSec=10
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CPUQuota=20%
+MemoryMax=256M
+TasksMax=64
+
+[Install]
+WantedBy=multi-user.target

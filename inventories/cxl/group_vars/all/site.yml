@@ -27,6 +27,7 @@ preflight_additional_required_env_vars:
 monitoring_enabled: false
 # Prometheus/Grafana will be deployed separately; never reinstall Datadog.
 monitoring_backend: prometheus
+cxl_exporters_enabled: true
 monitoring_pdu_enabled: false
 has_gpu: false
 slurm_discover_gpus: true

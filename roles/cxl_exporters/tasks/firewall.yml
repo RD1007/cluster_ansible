@@ -1,0 +1,45 @@
+---
+- name: Require individual IPv4 scrape sources rather than globally open ports
+  ansible.builtin.assert:
+    that: item is match('^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+/32$')
+  loop: "{{ cxl_exporters_scrape_sources }}"
+
+- name: Read this role's previous scrape-source policy
+  ansible.builtin.slurp:
+    src: /etc/cxl-exporters/scrape-sources.json
+  register: cxl_exporters_previous_sources
+  failed_when: false
+
+- name: Determine the exporter ports and previous scrape sources
+  ansible.builtin.set_fact:
+    cxl_exporters_ports: >-
+      {{ [cxl_exporters_node_port, cxl_exporters_gpu_port] }}
+    cxl_exporters_old_sources: >-
+      {{ (cxl_exporters_previous_sources.content | b64decode | from_json)
+         if cxl_exporters_previous_sources.content is defined else [] }}
+
+- name: Remove only this role's retired scrape-source rules
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item.0 }}" port port="{{ item.1 }}" protocol="tcp" accept'
+    zone: public
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: "{{ (cxl_exporters_old_sources | difference(cxl_exporters_scrape_sources)) | product(cxl_exporters_ports) | list }}"
+
+- name: Allow scraping only from explicitly configured NUC sources
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ item.0 }}" port port="{{ item.1 }}" protocol="tcp" accept'
+    zone: public
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: "{{ cxl_exporters_scrape_sources | product(cxl_exporters_ports) | list }}"
+
+- name: Persist only this role's scrape-source list
+  ansible.builtin.copy:
+    dest: /etc/cxl-exporters/scrape-sources.json
+    content: "{{ cxl_exporters_scrape_sources | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: "0644"

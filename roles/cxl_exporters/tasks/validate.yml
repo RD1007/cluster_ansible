@@ -1,0 +1,51 @@
+---
+- name: Fetch the local host metrics including shared mount and service checks
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ cxl_exporters_node_port }}/metrics"
+    return_content: true
+  register: cxl_exporters_node_response
+  retries: 5
+  delay: 2
+  until: cxl_exporters_node_response.status | default(0) == 200
+
+- name: Require actual host metrics and healthy expected shared mounts
+  ansible.builtin.assert:
+    that:
+      - "'node_cpu_seconds_total' in cxl_exporters_node_response.content"
+      - "'node_filesystem_avail_bytes' in cxl_exporters_node_response.content"
+      - "'cxl_mount_present{mountpoint=\"/projects\"} 1' in cxl_exporters_node_response.content"
+      - "'cxl_mount_present{mountpoint=\"/shared/home\"} 1' in cxl_exporters_node_response.content"
+      - "'cxl_health_collection_success 1' in cxl_exporters_node_response.content"
+      - cxl_exporters_node_response.content is not regex('cxl_service_active\{[^\n]*\} 0')
+      - "'node_scrape_collector_success{collector=\"cpu\"} 1' in cxl_exporters_node_response.content"
+      - "'node_scrape_collector_success{collector=\"meminfo\"} 1' in cxl_exporters_node_response.content"
+      - "'node_scrape_collector_success{collector=\"filesystem\"} 1' in cxl_exporters_node_response.content"
+      - "'node_scrape_collector_success{collector=\"netdev\"} 1' in cxl_exporters_node_response.content"
+      - "'node_scrape_collector_success{collector=\"textfile\"} 1' in cxl_exporters_node_response.content"
+
+- name: Fetch actual GPU metrics from the unprivileged NVML exporter
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ cxl_exporters_gpu_port }}/metrics"
+    return_content: true
+  register: cxl_exporters_gpu_response
+  retries: 5
+  delay: 2
+  until: cxl_exporters_gpu_response.status | default(0) == 200
+
+- name: Require GPU power and temperature metrics for all four GPUs
+  ansible.builtin.assert:
+    that:
+      - cxl_exporters_gpu_response.content | regex_findall('(?m)^nvidia_smi_power_draw_watts\{[^\n]+\} [0-9]') | length == cxl_exporters_expected_gpus
+      - cxl_exporters_gpu_response.content | regex_findall('(?m)^nvidia_smi_temperature_gpu\{[^\n]+\} [0-9]') | length == cxl_exporters_expected_gpus
+      - cxl_exporters_gpu_response.content | regex_findall('(?m)^nvidia_smi_memory_total_bytes\{[^\n]+\} [0-9]') | length == cxl_exporters_expected_gpus
+
+- name: Require actual Slurm resource counts from the controller textfile collector
+  ansible.builtin.assert:
+    that:
+      - "'cxl_slurm_collection_success 1' in cxl_exporters_node_response.content"
+      - "('cxl_slurm_nodes_total ' ~ cxl_exporters_expected_nodes) in cxl_exporters_node_response.content"
+      - "('cxl_slurm_cpus_total ' ~ cxl_exporters_expected_cpus) in cxl_exporters_node_response.content"
+      - "('cxl_slurm_gpus_total ' ~ (cxl_exporters_expected_gpus * cxl_exporters_expected_nodes)) in cxl_exporters_node_response.content"
+      - "'cxl_slurm_jobs_in_queue' in cxl_exporters_node_response.content"
+      - "'cxl_slurm_partition_cpus' in cxl_exporters_node_response.content"
+  when: inventory_hostname in groups['head']

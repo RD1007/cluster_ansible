@@ -1,0 +1,20 @@
+# Managed by Ansible.
+[Unit]
+Description=Publish shared mount and service health for Prometheus
+
+[Service]
+Type=oneshot
+User={{ cxl_exporters_user }}
+Group={{ cxl_exporters_user }}
+ExecStart=/usr/bin/python3 /usr/local/libexec/cxl-exporters/health_textfile.py --config /etc/cxl-exporters/health.json --output {{ cxl_exporters_textfile_dir }}/cxl_health.prom
+{% if inventory_hostname in groups['head'] %}
+ExecStart=/usr/bin/python3 /usr/local/libexec/cxl-exporters/slurm_textfile.py --output {{ cxl_exporters_textfile_dir }}/cxl_slurm.prom
+{% endif %}
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{ cxl_exporters_textfile_dir }}
+TimeoutStartSec=45
+CPUQuota=10%
+MemoryMax=64M

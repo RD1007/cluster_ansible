@@ -23,16 +23,16 @@ configuration; they are not a request to reinstall Datadog.
 The intended monitoring system is Prometheus/Grafana on the future Ubuntu
 26.04 NUC. Ansible is the deployment/control tool, not a replacement metrics
 collector. The team-provided monitoring software and the NUC are not yet
-available; no Prometheus/Grafana stack or compute-node exporters have been
-deployed by this change. Their installation can be completed through
-Ansible when the nodes become reachable at competition.
+available; the Prometheus/Grafana server remains pending. Compute-node exporters are
+now managed separately; see [CXL exporters](20-cxl-prometheus-exporters.md).
 
 Required coverage remains host CPU/memory/disk/network, NFS/shared mounts,
 Slurm controller/accounting/node health, NVIDIA GPU utilization/temperature/
 power, and eventual PDU wall power. GPU power is not total wall power. The
 PDU is not yet available, and application metrics/NCCL validation remain
-with application owners. Choose exporters and dashboards against the
-provided software rather than inventing an incompatible stack now.
+with application owners. The NUC stack should scrape the installed standard host and NVML metrics
+and the documented Slurm/health textfile metrics; adapt dashboards to those
+names. PDU collection and application-specific metrics remain separate.
 
 ## Bring up the NUC as an Ansible controller
 

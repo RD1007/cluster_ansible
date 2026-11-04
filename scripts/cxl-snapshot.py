@@ -148,6 +148,12 @@ def main():
                 if not vendor.exists() or sha256(vendor) != 'a42be74f4f5884404d100fb0caacecc633eba7c904e9f9698b0266ac35970474':
                     raise RuntimeError('Captured vendor distribution is missing or has a different checksum')
                 tar.add(vendor, arcname=str(vendor.relative_to(ROOT)), recursive=False)
+                exporter_cache = ROOT / 'local/exporter-artifacts'
+                for name in ('nvidia_gpu_exporter', 'GPU-LICENSE',
+                             'nvidia_gpu_exporter-nvml_1.17.0_linux_x86_64.tar.gz'):
+                    artifact = exporter_cache / name
+                    if artifact.exists():
+                        tar.add(artifact, arcname=str(artifact.relative_to(ROOT)), recursive=False)
             enc.stdin.close()
             if enc.wait(timeout=120):
                 raise RuntimeError('Controller workspace encryption failed')
@@ -158,7 +164,8 @@ def main():
     _, count = verify(workspace)
     index['artifacts'][workspace.name] = {'sha256': sha256(workspace), 'bytes': workspace.stat().st_size,
                                          'members': count, 'contains_private_env': True,
-                                         'contains_cornelis_distribution': True}
+                                         'contains_cornelis_distribution': True,
+                                         'contains_exporter_artifacts': (ROOT / 'local/exporter-artifacts/nvidia_gpu_exporter').exists()}
     (out / 'INDEX.json').write_text(json.dumps(index, indent=2) + '\n')
     (out / 'SHA256SUMS').write_text(''.join(
         sha256(p) + '  ' + p.name + '\n'

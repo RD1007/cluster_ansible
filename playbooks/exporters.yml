@@ -1,0 +1,31 @@
+---
+- name: Stage verified exporter binaries on the Ansible controller
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Require the reviewed CXL inventory before deploying exporters
+      ansible.builtin.assert:
+        that:
+          - groups['all'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - cxl_exporters_enabled | default(false) | bool
+          - datadog_retired | bool
+          - monitoring_backend == 'prometheus'
+
+    - name: Download and verify the pinned upstream exporter artifacts locally
+      ansible.builtin.command:
+        argv:
+          - "{{ ansible_playbook_python }}"
+          - "{{ playbook_dir }}/../scripts/stage-cxl-exporters.py"
+          - --directory
+          - "{{ playbook_dir }}/../local/exporter-artifacts"
+      delegate_to: localhost
+      run_once: true  # noqa: run-once[task]
+      changed_when: false
+      check_mode: false
+
+- name: Install host GPU and controller exporters without changing the vendor stack
+  hosts: all
+  become: true
+  serial: 1
+  roles:
+    - cxl_exporters

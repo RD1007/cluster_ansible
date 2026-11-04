@@ -5,7 +5,9 @@ configuration, repositories/keyrings, log ACLs, units/masks, supplemental
 Slurm sender and residual SysV links are removed. CXL inventory and the
 monitoring entry-point guard prevent reinstallation/activation. Ansible
 remains the deployment tool; Prometheus/Grafana is the planned monitoring
-system. No replacement stack/exporters have been installed yet.
+system. Host/GPU exporters and Slurm/shared-mount/service textfile collection are
+now installed; see [exporter setup](20-cxl-prometheus-exporters.md). The NUC
+Prometheus/Grafana server is still pending.
 
 ## Verified before shipping
 
@@ -57,10 +59,9 @@ system. No replacement stack/exporters have been installed yet.
   cxl monitor built without libtracefs support and ndctl finding no DIMMs
   to monitor. These are monitoring gaps, not proof of failed CXL memory.
   No service/driver/memory reconfiguration was attempted to hide them.
-- Prometheus/Grafana on the NUC and the chosen node/GPU/Slurm exporters need
-  implementation against the software the team plans to provide. They can
-  be deployed through the recovered Ansible controller once nodes become
-  reachable at competition.
+- Prometheus/Grafana on the NUC needs deployment against the software the
+  team plans to provide. Node/GPU/Slurm exporters are now installed and can
+  be scraped once NUC networking/firewall access is configured.
 - IPoIB addresses are not assigned. Native OPX MPI/RDMA already works;
   reserve addresses and confirm topology before enabling IPoIB.
 - NCCL transport/application validation remains separate from the verified

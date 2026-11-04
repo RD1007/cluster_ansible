@@ -10,6 +10,7 @@
           - datadog_retired | bool
           - not (monitoring_enabled | bool)
           - monitoring_backend == 'prometheus'
+          - cxl_exporters_enabled | bool
           - not (monitoring_pdu_enabled | bool)
           - not (dd_manage_monitors | bool)
           - not (preflight_monitoring_enabled | bool)

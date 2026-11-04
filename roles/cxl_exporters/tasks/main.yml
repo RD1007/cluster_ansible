@@ -1,0 +1,227 @@
+---
+- name: Require the installed Ubuntu CXL platform
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version is version('26.04', '==')
+      - ansible_facts.architecture == 'x86_64'
+      - cxl_exporters_enabled | bool
+      - datadog_retired | bool
+
+- name: Check staged exporter binary hashes before installing anything
+  ansible.builtin.stat:
+    path: "{{ cxl_exporters_artifact_dir }}/{{ item.name }}"
+    checksum_algorithm: sha256
+  loop:
+    - {name: nvidia_gpu_exporter, sha256: "{{ cxl_exporters_gpu_sha256 }}"}
+  delegate_to: localhost
+  become: false
+  register: cxl_exporters_artifacts
+
+- name: Require the pinned upstream binaries
+  ansible.builtin.assert:
+    that:
+      - item.stat.checksum | default('') == item.item.sha256
+  loop: "{{ cxl_exporters_artifacts.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Install only the pinned host exporter without recommended packages or upgrades
+  ansible.builtin.apt:
+    name: "{{ cxl_exporters_node_package }}"
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Create an unprivileged local metrics account
+  ansible.builtin.user:
+    name: "{{ cxl_exporters_user }}"
+    system: true
+    create_home: false
+    shell: /usr/sbin/nologin
+
+- name: Create exporter configuration and executable directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop: [/etc/cxl-exporters, /usr/local/libexec/cxl-exporters]
+
+- name: Create the health textfile directory
+  ansible.builtin.file:
+    path: "{{ cxl_exporters_textfile_dir }}"
+    state: directory
+    owner: "{{ cxl_exporters_user }}"
+    group: "{{ cxl_exporters_user }}"
+    mode: "0755"
+
+- name: Install the pinned GPU exporter
+  ansible.builtin.copy:
+    src: "{{ cxl_exporters_artifact_dir }}/nvidia_gpu_exporter"
+    dest: /usr/local/libexec/cxl-exporters/nvidia_gpu_exporter
+    owner: root
+    group: root
+    mode: "0755"
+  notify: Restart CXL GPU exporter
+
+- name: Retain the upstream exporter licenses
+  ansible.builtin.copy:
+    src: "{{ cxl_exporters_artifact_dir }}/{{ item }}"
+    dest: "/usr/local/libexec/cxl-exporters/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [GPU-LICENSE]
+
+- name: Define the host exporter listener and health textfile arguments
+  ansible.builtin.set_fact:
+    cxl_exporters_node_args: >-
+      --web.listen-address={{ cxl_exporters_listen_address }}:{{ cxl_exporters_node_port }}
+      --collector.textfile.directory={{ cxl_exporters_textfile_dir }}
+
+- name: Configure the host exporter listener and health textfiles
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    content: |
+      # Managed by Ansible. Scraping is restricted by the existing firewall.
+      ARGS="{{ cxl_exporters_node_args }}"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart CXL node exporter
+
+- name: Define the GPU and controller exporter services
+  ansible.builtin.set_fact:
+    cxl_exporters_services:
+      - name: cxl-gpu-exporter
+        description: NVIDIA GPU metrics for Prometheus using the existing NVML library
+        command: >-
+          /usr/local/libexec/cxl-exporters/nvidia_gpu_exporter
+          --collect.backend=nvml --collect.interval=30s --collect.timeout=5s
+          --query-field-names={{ cxl_exporters_gpu_fields }}
+          --web.listen-address={{ cxl_exporters_listen_address }}:{{ cxl_exporters_gpu_port }}
+          --web.network=tcp4 --log.level=warn
+        handler: Restart CXL GPU exporter
+
+- name: Install only the exporters assigned to this node
+  ansible.builtin.template:
+    src: exporter.service.j2
+    dest: "/etc/systemd/system/{{ item.name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: "{{ cxl_exporters_services }}"
+  loop_control:
+    label: "{{ item.name }}"
+  notify: "{{ item.handler }}"
+
+- name: Configure expected mount types and service health
+  ansible.builtin.copy:
+    dest: /etc/cxl-exporters/health.json
+    content: >-
+      {{ {'mounts': [
+          {'path': '/projects', 'types': ['ext4', 'xfs', 'btrfs', 'zfs'] if inventory_hostname in groups['storage'] else ['nfs', 'nfs4']},
+          {'path': '/shared/home', 'types': ['ext4', 'xfs', 'btrfs', 'zfs'] if inventory_hostname in groups['storage'] else ['nfs', 'nfs4']}
+        ], 'services': cxl_exporters_core_services + (cxl_exporters_head_services if inventory_hostname in groups['head'] else [])}
+        | to_nice_json }}
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the bounded shared-mount and service collector
+  ansible.builtin.copy:
+    src: health_textfile.py
+    dest: /usr/local/libexec/cxl-exporters/health_textfile.py
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Install the Slurm 25 JSON textfile collector on the controller
+  ansible.builtin.copy:
+    src: slurm_textfile.py
+    dest: /usr/local/libexec/cxl-exporters/slurm_textfile.py
+    owner: root
+    group: root
+    mode: "0755"
+  when: inventory_hostname in groups['head']
+
+- name: Check for this role's rejected experimental Slurm unit
+  ansible.builtin.stat:
+    path: /etc/systemd/system/cxl-slurm-exporter.service
+  register: cxl_exporters_old_slurm_unit
+
+- name: Stop only the rejected experimental Slurm endpoint when present
+  ansible.builtin.systemd_service:
+    name: cxl-slurm-exporter
+    enabled: false
+    state: stopped
+  when: cxl_exporters_old_slurm_unit.stat.exists
+
+- name: Remove the rejected Slurm exporter unit and binary after its compatibility test
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/systemd/system/cxl-slurm-exporter.service
+    - /usr/local/libexec/cxl-exporters/prometheus-slurm-exporter
+    - /usr/local/libexec/cxl-exporters/SLURM-LICENSE
+
+- name: Install the health collector timer and oneshot service
+  ansible.builtin.template:
+    src: "health.{{ item }}.j2"
+    dest: "/etc/systemd/system/cxl-health-metrics.{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [service, timer]
+
+- name: Reload exporter definitions without restarting cluster services
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Apply only exporter restarts
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the assigned exporters and health timer
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [prometheus-node-exporter, cxl-gpu-exporter, cxl-health-metrics.timer]
+
+- name: Refresh health metrics immediately as the unprivileged collector
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - /usr/local/libexec/cxl-exporters/health_textfile.py
+      - --config
+      - /etc/cxl-exporters/health.json
+      - --output
+      - "{{ cxl_exporters_textfile_dir }}/cxl_health.prom"
+  become: true
+  become_user: "{{ cxl_exporters_user }}"
+  changed_when: false
+  when: not ansible_check_mode
+
+- name: Refresh Slurm metrics immediately as the unprivileged collector
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - /usr/local/libexec/cxl-exporters/slurm_textfile.py
+      - --output
+      - "{{ cxl_exporters_textfile_dir }}/cxl_slurm.prom"
+  become: true
+  become_user: "{{ cxl_exporters_user }}"
+  changed_when: false
+  when:
+    - inventory_hostname in groups['head']
+    - not ansible_check_mode
+
+- name: Manage only explicitly supplied NUC scrape-source rules
+  ansible.builtin.include_tasks: firewall.yml
+
+- name: Validate local metric endpoints
+  ansible.builtin.include_tasks: validate.yml
+  when: not ansible_check_mode

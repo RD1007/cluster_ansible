@@ -148,6 +148,7 @@ make opa ANSIBLE_ARGS='-e opa_allow_reboot=false'
 make software
 make slurm
 make accounts
+make exporters
 ```
 
 Do not use these as a one-shot live-cluster update. In particular,

@@ -1,0 +1,20 @@
+---
+cxl_exporters_enabled: false
+cxl_exporters_artifact_dir: "{{ playbook_dir }}/../local/exporter-artifacts"
+cxl_exporters_user: cxl-metrics
+cxl_exporters_node_package: prometheus-node-exporter=1.10.2-1
+cxl_exporters_gpu_sha256: 6281210299a90f10f49475a4142613e1e0fa95b0b8b1f70ded36b9fa74945363
+cxl_exporters_listen_address: 0.0.0.0
+# Add the NUC's actual private /32 here later. No global port opening.
+cxl_exporters_scrape_sources: []
+cxl_exporters_node_port: 9100
+cxl_exporters_gpu_port: 9835
+cxl_exporters_textfile_dir: /var/lib/prometheus/node-exporter
+cxl_exporters_expected_gpus: 4
+cxl_exporters_expected_nodes: 3
+cxl_exporters_gpu_fields: >-
+  {{ ['uuid', 'index', 'name', 'driver_version', 'temperature.gpu', 'utilization.gpu', 'utilization.memory',
+      'memory.total', 'memory.used', 'memory.free', 'power.draw', 'power.limit'] | join(',') }}
+cxl_exporters_core_services: [ssh.socket, chrony.service, munge.service, slurmd.service, firewalld.service]
+cxl_exporters_head_services: [slurmctld.service, slurmdbd.service, mariadb.service, nfs-server.service]
+cxl_exporters_expected_cpus: 448

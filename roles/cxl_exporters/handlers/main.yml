@@ -1,0 +1,12 @@
+---
+- name: Restart CXL node exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    state: restarted
+    daemon_reload: true
+
+- name: Restart CXL GPU exporter
+  ansible.builtin.systemd_service:
+    name: cxl-gpu-exporter
+    state: restarted
+    daemon_reload: true

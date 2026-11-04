@@ -13,7 +13,7 @@ ifeq ($(INV),cxl)
 WITH_ENV += $(PLAYBOOK) playbooks/cxl_preflight.yml &&
 endif
 
-.PHONY: monitoring-remove network-boot cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
+.PHONY: exporters monitoring-remove network-boot cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
 	bootstrap security network net-check gpu cxl slurm software monitoring \
 	adduser validate freeze power idle manifest cache-sources newapp \
 	bench dd-monitors booth show-users security-report
@@ -28,6 +28,7 @@ deps: ## Install required Ansible collections
 check: ## Lint + syntax-check every playbook + power-math test + inventory graphs. No network, no nodes.
 	ansible-lint
 	./scripts/test-power-math.sh
+	python3 tests/test_exporter_health.py
 	ansible-playbook -i inventories/ubuntu-lab tests/ubuntu-lab.yml
 	ansible-playbook -i inventories/cxl tests/cxl-topology.yml
 	ansible-playbook -i inventories/cxl tests/cxl-monitoring.yml
@@ -156,3 +157,7 @@ nhc: ## Install and test node health checks without draining nodes
 monitoring-remove: ## Purge retired Datadog from CXL nodes without autoremove or other service changes
 	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/remove_datadog.yml
+
+exporters: ## Deploy and locally validate CXL Prometheus host GPU Slurm and mount exporters
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/exporters.yml

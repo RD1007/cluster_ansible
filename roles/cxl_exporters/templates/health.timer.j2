@@ -1,0 +1,11 @@
+# Managed by Ansible.
+[Unit]
+Description=Refresh Prometheus shared mount and service health
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+Unit=cxl-health-metrics.service
+
+[Install]
+WantedBy=timers.target
