@@ -97,6 +97,11 @@ not through Slurm. Two ways to keep Slurm from scheduling onto the node meanwhil
    is PACE-specific; GPU gres names come from your `gres.conf`). The vars set
    `hpl_required_env: [SLURM_JOB_ID, HPL_TEST_ROOT]`, so they refuse to run
    outside a job.
+3. **Multi-node (cxl05+cxl07, 26.15 TFLOPS)** uses the permitted AMD Zen HPL
+   binary over the Omni-Path fabric, not this container autotuner:
+   `sbatch tests/cxl/amd-hpl-multinode.sbatch` (tuned max-N) and
+   `amd-hpl-multinode-sweep.sbatch` (re-tune). Stage the vendor binary first and
+   point `AMD_HPL_DIR` at it; see `docs/17-multinode-hpl.md`.
 
 Images run with `apptainer exec --cleanenv`; the run scripts forward only the
 variables HPL needs (thread counts, BLAS settings, `CUDA_VISIBLE_DEVICES`).
