@@ -1,159 +1,80 @@
-# CXL monitoring: offline staging and competition activation
+# CXL monitoring and NUC handoff
 
-Target hosts: **cxl05, cxl07, cxl09 only**. bigbang0 is solely the SSH
-bastion and is not managed. The servers ship November 4, 2026; GitHub
-Education benefits may not activate until November 5. No temporary Datadog
-trial or API key is needed for staging.
+Datadog was retired on November 4, 2026. The CXL inventory sets
+`datadog_retired: true` and `monitoring_enabled: false`; the old Datadog
+entry point refuses installation/activation for this inventory. Do not run
+the historical staging or activation commands from earlier revisions.
 
-## Before shipping
-
-```bash
-INV=cxl ENV_FILE=.env.cxl make monitoring-stage
-```
-
-This installs Agent **7.82.3**, its bundled integrations and a local
-shared-mount check. It creates permanent systemd masks for the Agent,
-system-probe, process, trace, security, OTel and auxiliary telemetry services **before** package
-installation. Package post-install service starts are suppressed. The
-supplemental Slurm timer is stopped and disabled. No API key is written
-in offline mode, even if the controller environment contains one.
-
-The inventory defaults to offline mode, so ordinary `make monitoring`
-with this inventory also stages rather than activates. Configuration and
-masks are on disk and survive reboots; staging does not reboot nodes.
-
-| Prepared collection | Nodes | Activation policy |
-|---|---|---|
-| CPU, memory, network and default host checks | All three | Baseline activation |
-| Capacity of /, boot paths, /projects, /shared/home | All three | Baseline activation |
-| Shared-mount presence service checks | All three | Baseline activation |
-| Slurmd and Munge process health | All three | Baseline activation |
-| Slurm controller/accounting/MariaDB and NFS-server process health | cxl09 | Baseline activation |
-| Slurm partitions, queue, accounting and shares | cxl09 | Baseline activation |
-| Local Slurm job/PID statistics | All three | Baseline activation |
-| Native NVML GPU monitoring for four GPUs/node | All three | Disabled until entitlements confirmed |
-| Slurmd logs, plus controller/accounting logs on cxl09 | All three | Disabled until entitlements confirmed |
-| Filtered NVIDIA/Xid kernel journal events | All three | Disabled until entitlements confirmed |
-| Supplemental custom job gauges via local DogStatsD | cxl09 | Disabled; optional |
-| PDU/SNMP wall power | None yet | Requires hardware and verified profile |
-
-Inactive GPU/log profiles are under `/etc/datadog-agent/prepared/`, outside
-`conf.d`. Agent user membership and Slurm log ACLs are prepared now. They
-do not grant sudo or job-submission privileges. Hostnames are
-`phoenix-cxl05`, `phoenix-cxl07`, `phoenix-cxl09`; Slurm checks run every
-60 seconds. CPU and network checks are built into the Agent's normal host
-collection; no separate per-node exporter is needed.
-
-Mount checks inspect `/proc/self/mountinfo`; they detect missing mounts,
-not a hung NFS server. Capacity checks and NFS-server process checks add
-coverage. `/projects` and `/shared/home` currently share cxl09's root
-filesystem. GPU power does not equal total wall power. No PDU is available.
-
-## Local validation while offline
-
-Persistent services must stay masked and inactive. One-shot check commands
-print results locally; do not start the Agent daemon for testing.
+To repeat its explicit removal:
 
 ```bash
-ssh -J gatech@209.234.162.155 gatech@cxl09 \
-  'systemctl is-enabled datadog-agent; systemctl is-active datadog-agent'
+INV=cxl ENV_FILE=.env.cxl make monitoring-remove
 ```
 
-Expected: `masked`, `inactive` (systemctl returns nonzero for these states).
-Repeat for cxl05 and cxl07. The deployment itself checks all service masks
-and that no Datadog processes remain running. GPU discovery with
-`nvidia-smi` is local and does not enable Datadog GPU Monitoring.
+The removal targets only cxl05/cxl07/cxl09, one at a time. It purges only
+the Agent and signing-key packages, removes Datadog units/masks, its Slurm
+submission timer/script, repository/key files, service account and log ACLs.
+It does not run autoremove or change NVIDIA, Cornelis, MPI, Slurm or NFS
+services. Older encrypted snapshots intentionally retain historical
+configuration; they are not a request to reinstall Datadog.
 
-Authenticated intake, host visibility, alert delivery and billing
-entitlements cannot be verified without the student organization. A
-reboot is not required by the monitoring installation.
+## Replacement plan
 
-## Recorded staging result: November 3, 2026
+The intended monitoring system is Prometheus/Grafana on the future Ubuntu
+26.04 NUC. Ansible is the deployment/control tool, not a replacement metrics
+collector. The team-provided monitoring software and the NUC are not yet
+available; no Prometheus/Grafana stack or compute-node exporters have been
+deployed by this change. Their installation can be completed through
+Ansible when the nodes become reachable at competition.
 
-Deployment completed successfully on cxl05, cxl07 and cxl09. On each node:
+Required coverage remains host CPU/memory/disk/network, NFS/shared mounts,
+Slurm controller/accounting/node health, NVIDIA GPU utilization/temperature/
+power, and eventual PDU wall power. GPU power is not total wall power. The
+PDU is not yet available, and application metrics/NCCL validation remain
+with application owners. Choose exporters and dashboards against the
+provided software rather than inventing an incompatible stack now.
 
-- Agent 7.82.3 installed; US5 configured; deployed API key empty.
-- CPU, memory, network, uptime, disk, process, Slurm and shared-mount
-  one-shot checks passed as dd-agent with zero check errors.
-- NVML initialized and detected four GPUs (twelve total); kernel BTF present.
-- Active and prepared YAML parsed successfully.
-- Slurmd log readability and kernel-journal access were checked as dd-agent
-  on all three nodes.
-- All eleven listed Datadog service units were masked and inactive after
-  testing; no Datadog processes remained. The head-node job timer was
-  stopped and disabled.
+## Bring up the NUC as an Ansible controller
 
-`make check` passed lint, inventory/configuration tests and every playbook
-syntax check. No reboot or Datadog intake test was performed. Live native
-GPU collection and log ingestion remain untested until their products are
-authorized and activated. No applications or MPI settings were changed.
+The portable handoff is generated under the ignored `local/nuc-handoff/`
+directory. Its README records the exact artifact paths and controller
+versions; no SSH destination has been assumed and nothing was deployed to
+a NUC or to bigbang0.
 
-## At the competition
+On the Ubuntu 26.04 NUC, install Python 3, venv, Git, GnuPG, OpenSSH client,
+and Make. Create a controller venv using the supplied pinned requirements,
+restore the repository bundle and saved workspace, and unpack the supplied
+Ansible collections. The handoff README contains the copy/paste sequence.
+Run offline syntax/inventory checks before any deployment.
 
-Create the student Datadog organization in **US5**. Save its API key
-privately on the Ansible laptop, in the ignored file
-`/home/ryan/School-Assignments/super-computing/cluster_ansible/.env.cxl`:
+The encrypted workspace includes `.env.cxl` and the captured Cornelis
+installer. Transfer its recovery passphrase separately and keep it private.
+The laptop's private SSH key is deliberately excluded. Enroll a NUC public
+key once it exists, or use the existing authorized workstation identity
+through a trusted operator-controlled SSH agent. Update `SSH_KEY` in the
+NUC's private environment file to the identity actually available there.
 
-```ini
-DD_API_KEY=YOUR_PRIVATE_KEY
-DD_SITE=us5.datadoghq.com
-```
+Ansible control/monitoring on the NUC does not itself move slurmctld,
+slurmdbd, MariaDB or NFS away from cxl09. Migrate those services separately
+with accounting/key/state recovery and an explicit maintenance plan.
 
-```bash
-chmod 600 .env.cxl
-INV=cxl ENV_FILE=.env.cxl make monitoring-activate
-```
+## Management access after shipping
 
-Activation verifies the API key against the US5 API before unmasking and
-starting the core Agent. It uses the already installed package and check
-files. The core Agent is enabled for reboot startup. GPU Monitoring, log
-ingestion, APM, process-collection and security products remain disabled.
-No application key is required for this baseline collection.
+Current nodes obtain their management addresses through DHCP on eno1np0:
+cxl05 10.22.51.5, cxl07 10.22.51.7, cxl09 10.22.51.9, gateway/DNS
+10.22.255.254. The firewall permits SSH from the existing bastion's internal
+address and trusts the three existing node addresses. These are current
+lab observations, not confirmed competition-site addressing.
 
-If shipping changes the access path or node addresses, first update the
-private CXL address/bastion variables, verify SSH, and apply the matching
-cluster name-resolution/firewall configuration. Datadog needs DNS and
-outbound HTTPS to its US5 endpoints.
+Before connecting the competition LAN, agree on DHCP/reservations, gateway,
+DNS, routing and NUC source address. One possible continuity plan is to
+reproduce the existing private LAN/gateway on an isolated competition
+network; do not duplicate bigbang0's live IP while connected to its lab LAN.
+An alternative requires updating node firewall/host records from a working
+console or already-authorized access path. Changing only the public
+ProxyJump destination will not bypass source-restricted firewalls.
 
-```bash
-ssh -J gatech@209.234.162.155 gatech@cxl09 \
-  'sudo -n datadog-agent status'
-```
-
-Repeat on cxl05 and cxl07. Confirm all three hosts, Slurm checks and storage
-metrics arrive in the US5 organization. Host availability alerts and
-threshold dashboards are a separate account-side step; API-managed
-monitors remain disabled (`dd_manage_monitors: false`).
-
-Only after confirming the education plan covers the desired GPU/log
-features, explicitly enable them:
-
-```bash
-INV=cxl ENV_FILE=.env.cxl make monitoring-activate \
-  ANSIBLE_ARGS='-e datadog_agent_gpu_monitoring_enabled=true -e datadog_agent_logs_enabled=true'
-```
-
-Either flag can be enabled separately. This renders the staged profiles
-into active configuration and allows system-probe only when GPU Monitoring
-is enabled. Once adopted, persist the approved flags in the inventory so
-future runs retain them. Verify twelve GPUs in the UI and check log intake.
-No exporter, driver or CUDA installation is needed at this step.
-
-To return to offline mode, run `make monitoring-stage` with the same
-inventory/environment. This clears the deployed API key and stops/masks
-telemetry again.
-
-## Version and implementation references
-
-Agent 7.82.3 includes the 7.82.1 Hopper/Blackwell multi-GPU kernel-panic fix
-and 7.82.2 NVML concurrency fixes; 7.82.0 is excluded. The official Ansible
-role's `system_probe_other_config` renders GPU settings at the top level
-of system-probe.yaml. NVML checks and integration behavior should still be
-verified against the actual competition environment before enabling the
-GPU product. Application/benchmark validation is deferred.
-
-- [GPU Monitoring setup](https://docs.datadoghq.com/gpu_monitoring/setup/)
-- [Agent releases](https://github.com/DataDog/datadog-agent/releases/tag/7.82.3)
-- [Slurm integration](https://docs.datadoghq.com/integrations/slurm/)
-- [Agent commands](https://docs.datadoghq.com/agent/configuration/agent-commands/)
-- [API keys](https://docs.datadoghq.com/account_management/api-app-keys/)
+Keep a BMC/physical console path and the current working administrator key.
+The old bastion is not a permanent dependency that can simply be assumed
+present at competition. Confirm whether the Cornelis switch ships; do not
+apply the older ConnectX triangle configuration or guess IPoIB addressing.

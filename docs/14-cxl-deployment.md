@@ -4,6 +4,14 @@ The administrators installed Ubuntu 26.04.1 Server on cxl05, cxl07 and
 cxl09. This workflow configures the installed systems; it does not install
 an OS, partition disks, flash firmware, or reboot machines automatically.
 
+Datadog is retired for CXL. See [monitoring and NUC handoff](17-cxl-monitoring.md)
+for the current plan; historical monitoring commands below are superseded.
+
+For the current rebuild sequence, MPI workarounds and encrypted snapshots,
+see [CXL rebuild and recovery](18-cxl-rebuild-and-recovery.md). The dated
+handoff below records earlier observations; subsequent GPU/RDMA validation
+is described in that recovery guide.
+
 ## November 2 handoff
 
 The hardware teammate reports that Ubuntu installation, NVIDIA open driver
@@ -297,6 +305,8 @@ are the initial identity approach; LDAP is not installed.
 | rdillon9 | 20001 / 20001 | /shared/home/rdillon9 | sudo, phoenix |
 | ddiaz66 | 20002 / 20002 | /shared/home/ddiaz66 | sudo, phoenix |
 | otasci3 | 20003 / 20003 | /shared/home/otasci3 | sudo, phoenix |
+| sshi77 | 20004 / 20004 | /shared/home/sshi77 | sudo, phoenix |
+| mdong72 | 20005 / 20005 | /shared/home/mdong72 | sudo, phoenix |
 | alambert48 | 20006 / 20006 | /shared/home/alambert48 | sudo, phoenix |
 
 These accounts are configured on all three nodes and associated with the
@@ -306,15 +316,12 @@ under the existing sudo-group policy. Personal login uses the enrolled
 public keys; no personal passwords were assigned. Temporary gatech access
 from bigbang0 remains available.
 
-The source of truth is `inventories/cxl/group_vars/all/users.yml`. Enroll
-the remaining teammates as their keys arrive, then apply:
+The source of truth is `inventories/cxl/group_vars/all/users.yml`. All six
+team accounts are enrolled. Apply future account/key updates with:
 
 ```bash
 INV=cxl ENV_FILE=.env.cxl make accounts
 ```
-
-Reserved future UID/GID slots are sshi77=20004 and mdong72=20005.
-These reservations do not create accounts.
 
 From the appropriate person's laptop:
 
@@ -330,6 +337,25 @@ permissions, passwordless sudo, project-file creation and Slurm associations
 on all three nodes. rdillon9's actual laptop-key SSH login also passed on
 all three. alambert48's authorized key was checked against the supplied
 public key; Aiden should confirm login using his own private key.
+
+## Optional spare Ethernet port at boot
+
+The disconnected `eno2np1` port is optional on all three CXL nodes. The
+management interface `eno1np0` remains required. This prevents the
+installer's network-online check from waiting 120 seconds for an unused
+port before NFS and Slurm startup.
+
+```bash
+INV=cxl ENV_FILE=.env.cxl make network-boot
+```
+
+The focused play runs one node at a time. The common role writes
+`/etc/netplan/90-cluster-optional-interfaces.yaml`, verifies that the merged
+configuration changes only the requested optional flags, runs
+`netplan generate`, reloads systemd unit definitions and tests the corrected
+wait-online service. It does not apply/restart networking or reboot nodes.
+The same policy is included in subsequent bootstrap runs. A full reboot
+acceptance test is a separate coordinated operation.
 
 ## Verification scope and references
 

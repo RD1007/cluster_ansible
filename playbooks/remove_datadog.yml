@@ -1,0 +1,17 @@
+---
+- name: Remove retired Datadog monitoring from the CXL nodes
+  hosts: all
+  become: true
+  serial: 1
+  gather_facts: false
+  pre_tasks:
+    - name: Require the reviewed CXL hosts and explicit retirement policy
+      ansible.builtin.assert:
+        that:
+          - groups['all'] | sort == ['cxl05', 'cxl07', 'cxl09']
+          - datadog_retired | default(false) | bool
+          - not (monitoring_enabled | default(true) | bool)
+        fail_msg: Use the retired CXL inventory; this removal never targets the jump host.
+      tags: [always]
+  roles:
+    - datadog_remove

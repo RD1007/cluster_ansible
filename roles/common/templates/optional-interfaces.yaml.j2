@@ -1,0 +1,8 @@
+# Managed by Ansible: optional interfaces do not delay network-online.target.
+network:
+  version: 2
+  ethernets:
+{% for interface in common_netplan_optional_interfaces %}
+    {{ interface }}:
+      optional: true
+{% endfor %}

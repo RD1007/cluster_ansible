@@ -1,7 +1,5 @@
 ---
-# Enroll accounts as their public keys arrive. Future reserved UID/GID slots:
-# mdong72=20005.
-# No accounts are created for those names until explicitly enrolled here.
+# Individual accounts use consistent UID/GID values and shared homes on all CXL nodes.
 users_ssh_users:
   - name: rdillon9
     uid: 20001
@@ -27,6 +25,12 @@ users_ssh_users:
     admin: true
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIApHVKiJYoYNCHBiV6ZMO3dKSwtykyLs8SBRf3j71Jwm sshi51117@gmail.com
+  - name: mdong72
+    uid: 20005
+    gid: 20005
+    admin: true
+    groups: [phoenix]
+    pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ+hE1rwDHBj15Iw9cutPb+65Ijxtz4k8UJhThfxzE+/ mdong3728@proton.me
   - name: alambert48
     uid: 20006
     gid: 20006

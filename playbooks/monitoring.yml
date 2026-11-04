@@ -8,6 +8,11 @@
     ansible.builtin.apt:
       policy_rc_d: 101
   pre_tasks:
+    - name: Refuse Datadog installation or activation on retired inventories
+      ansible.builtin.assert:
+        that: not (datadog_retired | default(false) | bool)
+        fail_msg: Datadog is retired for this inventory; use the planned Prometheus/Grafana deployment.
+
     - name: Require a Datadog API key before activating monitoring
       ansible.builtin.assert:
         that: dd_api_key | default('') | length > 0

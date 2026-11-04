@@ -1,0 +1,72 @@
+---
+- name: Read the effective network configuration before adding optional interfaces
+  ansible.builtin.command: netplan get
+  register: common_netplan_before
+  changed_when: false
+
+- name: Require optional interfaces to be configured spare Ethernet ports
+  ansible.builtin.assert:
+    that:
+      - item in (common_netplan_before.stdout | from_yaml).network.ethernets
+      - item != ansible_facts.default_ipv4.interface
+    fail_msg: Refusing to make an unknown interface or the default-route interface optional.
+  loop: "{{ common_netplan_optional_interfaces }}"
+
+- name: Render the optional-interface overlay for configuration comparison
+  ansible.builtin.set_fact:
+    common_netplan_optional_config: "{{ lookup('ansible.builtin.template', 'optional-interfaces.yaml.j2') | from_yaml }}"
+
+- name: Persist optional Ethernet interfaces without replacing installer configuration
+  ansible.builtin.template:
+    src: optional-interfaces.yaml.j2
+    dest: "{{ common_netplan_optional_path }}"
+    owner: root
+    group: root
+    mode: '0600'
+    backup: true
+  register: common_netplan_overlay
+
+- name: Read the merged network configuration
+  ansible.builtin.command: netplan get
+  register: common_netplan_after
+  changed_when: false
+
+- name: Require the overlay to change only the requested optional flags
+  ansible.builtin.assert:
+    that:
+      - >-
+        (common_netplan_after.stdout | from_yaml) ==
+        ((common_netplan_before.stdout | from_yaml) | combine(common_netplan_optional_config, recursive=true))
+
+- name: Regenerate Netplan output without applying network configuration
+  ansible.builtin.command: netplan generate
+  changed_when: true
+  when: common_netplan_overlay.changed  # noqa: no-handler -- generation must finish before inspecting the unit
+
+- name: Regenerate systemd boot-readiness units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: common_netplan_overlay.changed  # noqa: no-handler -- generation must finish before inspecting the unit
+
+- name: Read the regenerated boot-readiness command
+  ansible.builtin.systemd_service:
+    name: systemd-networkd-wait-online.service
+  register: common_netplan_wait_command
+
+- name: Require optional interfaces to be excluded from the boot-readiness command
+  ansible.builtin.assert:
+    that:
+      - item not in common_netplan_wait_command.status.ExecStart
+      - ansible_facts.default_ipv4.interface in common_netplan_wait_command.status.ExecStart
+  loop: "{{ common_netplan_optional_interfaces }}"
+
+- name: Run the corrected readiness service without restarting networking
+  ansible.builtin.systemd_service:
+    name: systemd-networkd-wait-online.service
+    state: "{{ 'restarted' if common_netplan_overlay.changed else 'started' }}"
+
+- name: Verify network boot readiness succeeds
+  ansible.builtin.systemd_service:
+    name: systemd-networkd-wait-online.service
+  register: common_netplan_readiness
+  failed_when: common_netplan_readiness.status.ActiveState != 'active'

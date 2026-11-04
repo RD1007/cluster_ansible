@@ -1,0 +1,144 @@
+---
+- name: Read service state before stopping only Datadog units
+  ansible.builtin.service_facts:
+
+- name: Read the dedicated Datadog user ID before package removal
+  ansible.builtin.command: id -u dd-agent
+  register: datadog_remove_uid
+  changed_when: false
+  failed_when: datadog_remove_uid.rc not in [0, 1]
+  check_mode: false
+
+- name: Discover installed Datadog units including the supplemental timer
+  ansible.builtin.command:
+    argv:
+      - systemctl
+      - list-unit-files
+      - --no-legend
+      - --no-pager
+      - 'datadog*'
+      - 'scc26-submit-slurm-metrics.*'
+  register: datadog_remove_units
+  changed_when: false
+  check_mode: false
+
+- name: Stop and disable installed Datadog services and its Slurm timer
+  ansible.builtin.systemd_service:
+    name: "{{ item.split()[0] }}"
+    state: stopped
+    enabled: false
+  loop: "{{ datadog_remove_units.stdout_lines }}"
+
+- name: Remove Datadog read ACLs from existing Slurm logs
+  ansible.posix.acl:
+    path: /var/log/slurm
+    entity: "{{ datadog_remove_uid.stdout }}"
+    etype: user
+    recursive: true
+    state: absent
+  when: datadog_remove_uid.rc == 0
+
+- name: Remove default Datadog read ACLs from Slurm log directories
+  ansible.posix.acl:
+    path: /var/log/slurm
+    entity: "{{ datadog_remove_uid.stdout }}"
+    etype: user
+    default: true
+    recursive: true
+    state: absent
+  when: datadog_remove_uid.rc == 0
+
+- name: Purge only the Datadog Agent and its signing-key package
+  ansible.builtin.apt:
+    name: [datadog-agent, datadog-signing-keys]
+    state: absent
+    purge: true
+    autoremove: false
+    policy_rc_d: 101
+
+- name: Find Datadog repositories keyrings unit masks and helper files
+  ansible.builtin.find:
+    paths:
+      - /etc/apt/sources.list.d
+      - /etc/apt/preferences.d
+      - /etc/cron.d
+      - /etc/init.d
+      - /etc/rc0.d
+      - /etc/rc1.d
+      - /etc/rc2.d
+      - /etc/rc3.d
+      - /etc/rc4.d
+      - /etc/rc5.d
+      - /etc/rc6.d
+      - /etc/rcS.d
+      - /etc/apt/keyrings
+      - /etc/apt/trusted.gpg.d
+      - /usr/share/keyrings
+      - /etc/systemd/system
+      - /etc/logrotate.d
+      - /etc/sudoers.d
+      - /usr/local/sbin
+      - /var/lib/apt/lists
+    patterns: ['*datadog*', '*dd-agent*', '*datadoghq*', 'scc26-submit-slurm-metrics.*']
+    file_type: any
+    recurse: false
+  register: datadog_remove_files
+  tags: [datadog-files]
+
+- name: Remove Datadog-specific repository keys masks and helper files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ datadog_remove_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  tags: [datadog-files]
+
+- name: Remove residual Datadog configuration logs and bundled runtime
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: absent
+  loop:
+    - /etc/datadog-agent
+    - /opt/datadog-agent
+    - /var/log/datadog
+    - /var/lib/datadog-agent
+    - /run/datadog
+    - /usr/local/sbin/scc26-submit-slurm-metrics.sh
+
+- name: Remove the dedicated Datadog service account
+  ansible.builtin.user:
+    name: dd-agent
+    state: absent
+    remove: false
+
+- name: Remove the dedicated Datadog group
+  ansible.builtin.group:
+    name: dd-agent
+    state: absent
+
+- name: Reload unit definitions after removing Datadog units
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Read remaining packages
+  ansible.builtin.package_facts:
+    manager: apt
+
+- name: Verify Datadog packages are absent
+  ansible.builtin.assert:
+    that:
+      - "'datadog-agent' not in ansible_facts.packages"
+      - "'datadog-signing-keys' not in ansible_facts.packages"
+
+  when: not ansible_check_mode
+
+- name: Verify no process remains under the old Datadog user ID
+  ansible.builtin.command:
+    argv: [pgrep, -u, "{{ datadog_remove_uid.stdout }}"]
+  register: datadog_remove_processes
+  changed_when: false
+  failed_when: datadog_remove_processes.rc != 1
+  when:
+    - datadog_remove_uid.rc == 0
+    - not ansible_check_mode

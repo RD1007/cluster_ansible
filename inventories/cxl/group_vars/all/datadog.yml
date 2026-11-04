@@ -1,4 +1,6 @@
 ---
+# Retired November 4: preserved values are historical, not an activation plan.
+datadog_retired: true
 # Non-secret Datadog config. DD_API_KEY/DD_APP_KEY/DD_SITE/DD_NAME_PREFIX/
 # DD_ENV/DD_TAGS come from .env via 00-env.yml; these knobs are the same
 # regardless of whose org it is, so they live here instead.

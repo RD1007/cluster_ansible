@@ -34,3 +34,7 @@ common_sysctl:
   net.ipv4.tcp_rmem: "4096 87380 268435456"
   net.ipv4.tcp_wmem: "4096 65536 268435456"
   vm.swappiness: 10
+
+# Leave management and storage connectivity required; opt in only known spares.
+common_netplan_optional_interfaces: []
+common_netplan_optional_path: /etc/netplan/90-cluster-optional-interfaces.yaml

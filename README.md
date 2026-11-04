@@ -15,6 +15,10 @@ numbered doc per subsystem.
 For **cxl05/cxl07/cxl09 through bigbang0**, use the dedicated
 [CXL deployment walkthrough](docs/14-cxl-deployment.md) and `INV=cxl`.
 bigbang0 is an unmanaged jump host; cxl09 hosts the controller and storage.
+For rebuild order and encrypted configuration backups, see the
+[CXL recovery guide](docs/18-cxl-rebuild-and-recovery.md).
+Current pre-shipping observations and remaining work are in the
+[shipping and NUC handoff status](docs/19-cxl-shipping-and-nuc.md).
 
 All managed nodes target **Ubuntu 26.04 LTS**. For the fresh CPU-only
 pho-storage1 node, follow [the staged single-node walkthrough](docs/12-ubuntu-single-node.md)

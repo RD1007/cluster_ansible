@@ -144,3 +144,13 @@ Application and GPU-buffer communication validation remain deferred.
 
 [NVIDIA Ubuntu installation guide](https://docs.nvidia.com/datacenter/tesla/driver-installation-guide/ubuntu.html)
 documents the keyring, branch-pinning and open-driver installation order.
+
+## November 4 recovery update
+
+The package reconstruction above remains the vendor installation recipe.
+The partner's later MPI fixes (DKMS version, RDMA naming, memlock, PMIx hash,
+GDRCopy disable and CPU-only libfabric) are also required for the working
+cluster. Native OPX MPI and direct GPU-memory transfers covering all twelve
+GPUs have now passed. See [rebuild and recovery](18-cxl-rebuild-and-recovery.md)
+for the staged order, reboot controls, validation scope and encrypted backups.
+No wipe-and-rebuild rehearsal has been performed.

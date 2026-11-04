@@ -40,3 +40,7 @@
   loop: "{{ common_sysctl | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+
+- name: Configure optional spare Ethernet interfaces for boot readiness
+  ansible.builtin.include_tasks: netplan_optional.yml
+  when: common_netplan_optional_interfaces | length > 0

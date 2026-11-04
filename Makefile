@@ -13,7 +13,7 @@ ifeq ($(INV),cxl)
 WITH_ENV += $(PLAYBOOK) playbooks/cxl_preflight.yml &&
 endif
 
-.PHONY: cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
+.PHONY: monitoring-remove network-boot cxl-site cxl-audit vendor-stack ssh-access accounts monitoring-stage monitoring-activate opa nhc help deps check ping site \
 	bootstrap security network net-check gpu cxl slurm software monitoring \
 	adduser validate freeze power idle manifest cache-sources newapp \
 	bench dd-monitors booth show-users security-report
@@ -56,6 +56,9 @@ security: ## firewalld, AppArmor, sshd hardening, sudoers, auditd, users, NFS ho
 
 ssh-access: ## Apply SSH policy and the temporary bastion-password toggle
 	$(WITH_ENV) $(PLAYBOOK) playbooks/ssh_access.yml
+
+network-boot: ## Apply optional Ethernet boot-readiness policy without restarting networking
+	$(WITH_ENV) $(PLAYBOOK) playbooks/network_boot.yml
 
 network: ## Derive and apply the fabric triangle from fabric.yml
 	$(WITH_ENV) $(PLAYBOOK) playbooks/network.yml
@@ -149,3 +152,7 @@ opa: ## Install verified Cornelis OPA packages on compute nodes
 
 nhc: ## Install and test node health checks without draining nodes
 	$(WITH_ENV) $(PLAYBOOK) playbooks/nhc.yml
+
+monitoring-remove: ## Purge retired Datadog from CXL nodes without autoremove or other service changes
+	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
+	$(WITH_ENV) $(PLAYBOOK) playbooks/remove_datadog.yml

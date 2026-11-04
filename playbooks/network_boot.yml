@@ -1,0 +1,13 @@
+---
+- name: Configure optional Ethernet boot readiness one node at a time
+  hosts: all
+  become: true
+  serial: 1
+  order: sorted
+  any_errors_fatal: true
+  tasks:
+    - name: Apply the inventory's optional-interface policy
+      ansible.builtin.include_role:
+        name: common
+        tasks_from: netplan_optional
+      when: common_netplan_optional_interfaces | default([]) | length > 0
