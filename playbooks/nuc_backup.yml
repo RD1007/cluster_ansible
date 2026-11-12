@@ -1,0 +1,61 @@
+---
+- name: Back up monitoring configuration and consistent Grafana state privately
+  hosts: nuc
+  become: true
+  vars:
+    nuc_backup_local_dir: "{{ playbook_dir }}/../local/nuc-backups/{{ ansible_facts['date_time']['iso8601_basic_short'] }}"
+  tasks:
+    - name: Create private controller destination
+      ansible.builtin.file:
+        path: "{{ nuc_backup_local_dir }}"
+        state: directory
+        mode: "0700"
+      delegate_to: localhost
+      become: false
+    - name: Create private remote scratch directory
+      ansible.builtin.tempfile:
+        state: directory
+        prefix: phoenix-monitoring-backup-
+      register: nuc_backup_scratch
+    - name: Capture and fetch monitoring recovery files
+      block:
+        - name: Take an online SQLite backup without copying a live database file
+          ansible.builtin.command:
+            argv:
+              - /usr/bin/python3
+              - -c
+              - >-
+                import sqlite3,sys;
+                src=sqlite3.connect('file:/var/lib/grafana/grafana.db?mode=ro',uri=True);
+                dst=sqlite3.connect(sys.argv[1]);src.backup(dst);dst.close();src.close()
+              - "{{ nuc_backup_scratch.path }}/grafana.db"
+          changed_when: true
+        - name: Create a restricted configuration and Grafana database archive
+          ansible.builtin.command:
+            argv:
+              - tar
+              - -czf
+              - "{{ nuc_backup_scratch.path }}/monitoring.tar.gz"
+              - /etc/grafana
+              - /etc/prometheus
+              - /etc/systemd/system/prometheus.service.d
+              - /etc/systemd/system/prometheus-alertmanager.service.d
+              - /etc/default/prometheus-node-exporter
+              - "{{ nuc_backup_scratch.path }}/grafana.db"
+          changed_when: true
+        - name: Fetch into the private ignored backup directory
+          ansible.builtin.fetch:
+            src: "{{ nuc_backup_scratch.path }}/monitoring.tar.gz"
+            dest: "{{ nuc_backup_local_dir }}/monitoring.tar.gz"
+            flat: true
+        - name: Restrict the local archive containing Grafana credentials
+          ansible.builtin.file:
+            path: "{{ nuc_backup_local_dir }}/monitoring.tar.gz"
+            mode: "0600"
+          delegate_to: localhost
+          become: false
+      always:
+        - name: Remove remote scratch files
+          ansible.builtin.file:
+            path: "{{ nuc_backup_scratch.path }}"
+            state: absent

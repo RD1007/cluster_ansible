@@ -1,0 +1,14 @@
+---
+nuc_monitoring_prometheus_package: prometheus=2.53.5+ds1-3
+nuc_monitoring_alertmanager_package: prometheus-alertmanager=0.28.1+ds-3
+nuc_monitoring_node_exporter_package: prometheus-node-exporter=1.10.2-1
+nuc_monitoring_grafana_version: 13.2.5
+nuc_monitoring_grafana_url: https://apt.grafana.com/pool/main/g/grafana/grafana_13.2.5_40359240686_linux_amd64.deb
+nuc_monitoring_grafana_sha256: 3c8d7874f2e14120044c3f131a47c25bd9412e449f9037e298bc6419630c73b7
+nuc_monitoring_grafana_admin_password: >-
+  {{ lookup('ansible.builtin.password', playbook_dir + '/../local/nuc-secrets/grafana-admin length=32 chars=ascii_letters,digits') }}
+nuc_monitoring_grafana_viewer_password: >-
+  {{ lookup('ansible.builtin.password', playbook_dir + '/../local/nuc-secrets/grafana-viewer length=32 chars=ascii_letters,digits') }}
+nuc_monitoring_test_targets: []
+nuc_monitoring_competition_enabled: false
+nuc_monitoring_competition_nodes: []

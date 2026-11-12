@@ -1,0 +1,7 @@
+---
+- name: Explicitly stage DCGM for a later single-node compatibility trial
+  hosts: gpu
+  become: true
+  serial: 1
+  roles:
+    - dcgm_optional

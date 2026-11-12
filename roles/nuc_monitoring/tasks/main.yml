@@ -1,0 +1,264 @@
+---
+- name: Require the reviewed Ubuntu NUC
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version is version('26.04', '==')
+
+- name: Create the controller secret directory outside Git
+  ansible.builtin.file:
+    path: "{{ playbook_dir }}/../local/nuc-secrets"
+    state: directory
+    mode: "0700"
+  delegate_to: localhost
+  become: false
+
+- name: Install pinned monitoring packages with service starts suppressed
+  ansible.builtin.apt:
+    name: ["{{ nuc_monitoring_prometheus_package }}", "{{ nuc_monitoring_alertmanager_package }}", "{{ nuc_monitoring_node_exporter_package }}"]
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Download the pinned Grafana OSS package
+  ansible.builtin.get_url:
+    url: "{{ nuc_monitoring_grafana_url }}"
+    dest: "/var/cache/grafana-{{ nuc_monitoring_grafana_version }}.deb"
+    checksum: "sha256:{{ nuc_monitoring_grafana_sha256 }}"
+    mode: "0644"
+
+- name: Install Grafana without an automatic first start
+  ansible.builtin.apt:
+    deb: "/var/cache/grafana-{{ nuc_monitoring_grafana_version }}.deb"
+    policy_rc_d: 101
+    install_recommends: false
+
+- name: Create service configuration directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - /etc/systemd/system/prometheus.service.d
+    - /etc/systemd/system/prometheus-alertmanager.service.d
+    - /etc/grafana/provisioning/datasources
+    - /etc/grafana/provisioning/dashboards
+    - /var/lib/grafana/phoenix-dashboards
+
+- name: Install tested alert rules
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-alerts.yml"
+    dest: /etc/prometheus/phoenix-alerts.yml
+    owner: root
+    group: prometheus
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  notify: Restart NUC Prometheus
+
+- name: Configure Prometheus scrape targets
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: /etc/prometheus/prometheus.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/promtool check config %s
+  notify: Restart NUC Prometheus
+
+- name: Keep Prometheus local and bound its storage
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/prometheus.service.d/90-phoenix.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/usr/bin/prometheus --config.file=/etc/prometheus/prometheus.yml \
+        --storage.tsdb.path=/var/lib/prometheus/metrics2 --storage.tsdb.retention.time=30d \
+        --storage.tsdb.retention.size=50GB --web.listen-address=127.0.0.1:9090
+      Restart=on-failure
+      MemoryHigh=3G
+      MemoryMax=4G
+    mode: "0644"
+  notify: Restart NUC Prometheus
+
+- name: Configure dashboard-only alert routing
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /etc/prometheus/alertmanager.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/amtool check-config %s
+  notify: Restart NUC Alertmanager
+
+- name: Keep Alertmanager local with no gossip listener
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/prometheus-alertmanager.service.d/90-phoenix.conf
+    content: |
+      [Service]
+      ExecStart=
+      ExecStart=/usr/bin/prometheus-alertmanager --config.file=/etc/prometheus/alertmanager.yml \
+        --storage.path=/var/lib/prometheus/alertmanager --web.listen-address=127.0.0.1:9093 --cluster.listen-address=
+      Restart=on-failure
+      MemoryMax=512M
+    mode: "0644"
+  notify: Restart NUC Alertmanager
+
+- name: Keep the NUC exporter local
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    # systemd EnvironmentFile does not expand shell variables such as $ARGS.
+    # YAML folding creates one assignment containing all literal arguments.
+    content: >
+      ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
+      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server).service"
+    mode: "0644"
+  notify: Restart NUC Node Exporter
+
+- name: Store the generated Grafana bootstrap password privately
+  ansible.builtin.copy:
+    dest: /etc/grafana/phoenix-admin-password
+    content: "{{ nuc_monitoring_grafana_admin_password }}"
+    owner: root
+    group: grafana
+    mode: "0640"
+  no_log: true
+  notify: Restart NUC Grafana
+
+- name: Configure authenticated local Grafana
+  ansible.builtin.template:
+    src: grafana.ini.j2
+    dest: /etc/grafana/grafana.ini
+    owner: root
+    group: grafana
+    mode: "0640"
+  notify: Restart NUC Grafana
+
+- name: Provision the local Prometheus datasource
+  ansible.builtin.copy:
+    dest: /etc/grafana/provisioning/datasources/phoenix.yml
+    content: |
+      apiVersion: 1
+      datasources:
+        - name: Phoenix Prometheus
+          uid: phoenix-prometheus
+          type: prometheus
+          access: proxy
+          url: http://127.0.0.1:9090
+          isDefault: true
+          editable: false
+    mode: "0644"
+  notify: Restart NUC Grafana
+
+- name: Provision version-controlled dashboards
+  ansible.builtin.copy:
+    dest: /etc/grafana/provisioning/dashboards/phoenix.yml
+    content: |
+      apiVersion: 1
+      providers:
+        - name: Phoenix
+          orgId: 1
+          folder: Phoenix
+          type: file
+          disableDeletion: true
+          allowUiUpdates: false
+          updateIntervalSeconds: 30
+          options:
+            path: /var/lib/grafana/phoenix-dashboards
+    mode: "0644"
+  notify: Restart NUC Grafana
+
+- name: Install dashboard JSON definitions
+  ansible.builtin.copy:
+    src: dashboards/
+    dest: /var/lib/grafana/phoenix-dashboards/
+    owner: root
+    group: grafana
+    mode: "0644"
+  notify: Restart NUC Grafana
+
+- name: Apply monitoring configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable monitoring services at boot
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+    daemon_reload: true
+  loop: [prometheus, prometheus-alertmanager, prometheus-node-exporter, grafana-server]
+
+- name: Wait for Grafana readiness
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/health
+  register: nuc_monitoring_grafana_health
+  until: nuc_monitoring_grafana_health.status == 200
+  retries: 20
+  delay: 3
+
+- name: Look up the read-only booth account
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/users/lookup?loginOrEmail=booth
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+    status_code: [200, 404]
+  register: nuc_monitoring_booth_account
+  no_log: true
+
+- name: Create the read-only booth account
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/admin/users
+    method: POST
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      name: Booth display
+      login: booth
+      email: booth@localhost
+      password: "{{ nuc_monitoring_grafana_viewer_password }}"
+    status_code: 200
+  when: nuc_monitoring_booth_account.status == 404
+  no_log: true
+  changed_when: true
+
+- name: Verify each provisioned dashboard through the Grafana API
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:3000/api/dashboards/uid/phoenix-{{ item }}"
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+  loop: [overview, gpus, slurm, hosts, nuc]
+  no_log: true
+  register: nuc_monitoring_dashboard_check
+  until: nuc_monitoring_dashboard_check.status == 200
+  retries: 10
+  delay: 3
+
+- name: Read booth account permissions
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/org/users
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+  register: nuc_monitoring_org_users
+  no_log: true
+
+- name: Require the booth account to have only Viewer access
+  ansible.builtin.assert:
+    that: >-
+      nuc_monitoring_org_users.json | selectattr('login', 'equalto', 'booth')
+      | map(attribute='role') | list == ['Viewer']
+  no_log: true
+
+- name: Verify dashboards, real scrape results and local-only listeners
+  ansible.builtin.script:
+    cmd: validate_nuc.py
+    executable: /usr/bin/python3
+  changed_when: false

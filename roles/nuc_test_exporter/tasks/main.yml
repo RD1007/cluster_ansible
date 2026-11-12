@@ -1,0 +1,49 @@
+---
+- name: Require the explicit temporary Ubuntu test host
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'mgt-pho-storage1'
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version is version('26.04', '==')
+      - nuc_test_scrape_source == '130.207.113.43/32'
+
+- name: Install only Node Exporter without starting before configuration
+  ansible.builtin.apt:
+    name: prometheus-node-exporter=1.10.2-1
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Bind the test exporter to its management address
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    content: 'ARGS="--web.listen-address=130.207.113.186:9100"
+'
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart temporary Node Exporter
+
+- name: Allow only the NUC source through the existing firewall
+  ansible.posix.firewalld:
+    rich_rule: 'rule family="ipv4" source address="{{ nuc_test_scrape_source }}" port port="9100" protocol="tcp" accept'
+    zone: public
+    permanent: true
+    immediate: true
+    state: enabled
+
+- name: Start the temporary exporter at boot
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    enabled: true
+    state: started
+
+- name: Apply the exporter listener
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify real host metrics without touching Slurm
+  ansible.builtin.uri:
+    url: http://130.207.113.186:9100/metrics
+    return_content: true
+  register: nuc_test_exporter_metrics
+  failed_when: "'node_cpu_seconds_total' not in nuc_test_exporter_metrics.content"

@@ -1,0 +1,55 @@
+---
+- name: Require a fresh NUC staging target
+  ansible.builtin.assert:
+    that: inventory_hostname == 'brainard-6'
+
+- name: Read existing services before staging Slurm
+  ansible.builtin.service_facts:
+
+- name: Refuse to stage over a running controller or database daemon
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services.get('slurmctld.service', {}).get('state', 'stopped') != 'running'
+      - ansible_facts.services.get('slurmdbd.service', {}).get('state', 'stopped') != 'running'
+    fail_msg: Staging must not interrupt an active Slurm control plane.
+
+- name: Install matching Slurm packages without starting services
+  ansible.builtin.apt:
+    name:
+      - slurmctld=25.11.2-1ubuntu2
+      - slurmdbd=25.11.2-1ubuntu2
+      - slurm-client=25.11.2-1ubuntu2
+      - slurm-wlm-basic-plugins=25.11.2-1ubuntu2
+      - slurm-wlm-mysql-plugin=25.11.2-1ubuntu2
+      - munge
+      - mariadb-server
+      - python3-pymysql
+    state: present
+    policy_rc_d: 101
+    install_recommends: false
+
+- name: Keep staged Slurm and database services disabled and masked
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: false
+    masked: true
+    state: stopped
+  loop: [slurmctld, slurmdbd, munge, mariadb]
+
+- name: Verify staged controller version without starting it
+  ansible.builtin.command: /usr/sbin/slurmctld -V
+  register: nuc_slurm_stage_version
+  changed_when: false
+  failed_when: "'25.11.2' not in nuc_slurm_stage_version.stdout"
+
+- name: Record staging state without credentials
+  ansible.builtin.copy:
+    dest: /etc/slurm/NUC-STAGED.txt
+    content: |
+      Slurm 25.11.2 packages staged only. Controller/accounting/Munge/MariaDB masked.
+      No competition keys, controller state or accounting database were restored.
+      Use docs/22-nuc-monitoring.md migration procedure before activation.
+      Do not unmask or start this as a second controller for the existing cluster.
+    owner: root
+    group: root
+    mode: "0644"

@@ -1,0 +1,63 @@
+---
+- name: Reboot only the NUC and verify automatic monitoring recovery
+  hosts: nuc
+  become: true
+  serial: 1
+  tasks:
+    - name: Require the reviewed NUC
+      ansible.builtin.assert:
+        that: inventory_hostname == 'brainard-6'
+
+    - name: Confirm the staged control plane is still masked
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, "{{ item }}"]
+      loop: [slurmctld, slurmdbd, munge, mariadb]
+      register: nuc_reboot_staged
+      changed_when: false
+      failed_when: nuc_reboot_staged.stdout != 'masked'
+
+    - name: Verify monitoring health before reboot
+      ansible.builtin.script:
+        cmd: ../roles/nuc_monitoring/files/validate_nuc.py
+        executable: /usr/bin/python3
+      changed_when: false
+
+    - name: Reboot and require a changed boot ID and recovered SSH
+      ansible.builtin.reboot:
+        reboot_timeout: 420
+        connect_timeout: 10
+        post_reboot_delay: 15
+        msg: Approved SCC monitoring reboot-recovery test
+
+    - name: Verify all monitoring services start automatically
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [prometheus, prometheus-alertmanager, prometheus-node-exporter, grafana-server]
+      register: nuc_reboot_service
+      changed_when: false
+      until: nuc_reboot_service.stdout == 'active'
+      retries: 12
+      delay: 5
+
+    - name: Verify real scrapes, Grafana health and local-only listeners after reboot
+      ansible.builtin.script:
+        cmd: ../roles/nuc_monitoring/files/validate_nuc.py
+        executable: /usr/bin/python3
+      changed_when: false
+
+    - name: Verify provisioned dashboards remain available after reboot
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:3000/api/dashboards/uid/phoenix-{{ item }}"
+        user: admin
+        password: "{{ lookup('ansible.builtin.file', playbook_dir + '/../local/nuc-secrets/grafana-admin') }}"
+        force_basic_auth: true
+      loop: [overview, gpus, slurm, hosts, nuc]
+      no_log: true
+
+    - name: Require the staged control plane to remain masked after reboot
+      ansible.builtin.command:
+        argv: [systemctl, is-enabled, "{{ item }}"]
+      loop: [slurmctld, slurmdbd, munge, mariadb]
+      register: nuc_reboot_still_staged
+      changed_when: false
+      failed_when: nuc_reboot_still_staged.stdout != 'masked'

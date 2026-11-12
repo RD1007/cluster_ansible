@@ -1,0 +1,323 @@
+{
+  "uid": "phoenix-slurm",
+  "title": "Phoenix \u2014 Slurm",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "1m",
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "tags": [
+    "phoenix",
+    "ansible"
+  ],
+  "links": [
+    {
+      "type": "dashboards",
+      "tags": [
+        "phoenix"
+      ],
+      "title": "Phoenix dashboards",
+      "asDropdown": true
+    }
+  ],
+  "templating": {
+    "list": [
+      {
+        "name": "cluster",
+        "label": "Environment",
+        "type": "custom",
+        "query": "cxl,nuc,phoenix-test",
+        "current": {
+          "text": "cxl",
+          "value": "cxl"
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Registered nodes: expected 3",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_nodes_total{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "Configured GPUs: expected 12",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_gpus_total{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Configured CPUs: expected 448",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_cpus_total{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Allocated GPUs",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 8,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_gpus_allocated{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "Allocated CPUs",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_cpus_allocated{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Jobs currently in queue",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 16,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_jobs_in_queue{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "title": "Node state flags (can overlap)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "cxl_slurm_nodes{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "title": "Slurm collector age",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 24,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - cxl_slurm_collection_timestamp_seconds{cluster=\"cxl\"}",
+          "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    }
+  ]
+}

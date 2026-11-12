@@ -1,0 +1,6 @@
+---
+- name: Stage the NUC controller without activating or migrating the cluster
+  hosts: nuc
+  become: true
+  roles:
+    - nuc_slurm_stage

@@ -1,0 +1,20 @@
+---
+- name: Remove only the temporary monitoring deployment
+  hosts: monitoring_test
+  become: true
+  tasks:
+    - name: Require explicit temporary host
+      ansible.builtin.assert:
+        that: inventory_hostname == 'mgt-pho-storage1'
+    - name: Remove the NUC-specific exporter access rule
+      ansible.posix.firewalld:
+        rich_rule: 'rule family="ipv4" source address="{{ nuc_test_scrape_source }}" port port="9100" protocol="tcp" accept'
+        zone: public
+        permanent: true
+        immediate: true
+        state: disabled
+    - name: Remove the newly installed exporter without autoremove
+      ansible.builtin.apt:
+        name: prometheus-node-exporter
+        state: absent
+        purge: true

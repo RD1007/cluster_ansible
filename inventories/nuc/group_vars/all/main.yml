@@ -1,0 +1,15 @@
+---
+ansible_python_interpreter: /usr/bin/python3
+# Match the Ubuntu 26 sudo compatibility setting used by the other inventories.
+ansible_become_exe: /usr/bin/sudo.ws
+nuc_test_scrape_source: 130.207.113.43/32
+# Temporary target; removing this entry and reapplying removes it from Prometheus.
+nuc_monitoring_test_targets:
+  - targets: ['130.207.113.186:9100']
+    labels: {cluster: phoenix-test, node: mgt-pho-storage1, environment: test}
+# Enable only after Chicago management networking and firewall access are verified.
+nuc_monitoring_competition_enabled: false
+nuc_monitoring_competition_nodes:
+  - {name: cxl05, address: 10.22.51.5}
+  - {name: cxl07, address: 10.22.51.7}
+  - {name: cxl09, address: 10.22.51.9}

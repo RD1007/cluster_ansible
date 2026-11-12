@@ -165,3 +165,13 @@ exporters: ## Deploy and locally validate CXL Prometheus host GPU Slurm and moun
 cxl-monitors: ## Repair CXL event monitoring on cxl05/cxl09 without changing memory configuration
 	@[ "$(INV)" = "cxl" ] || { echo "Use INV=cxl ENV_FILE=.env.cxl"; exit 1; }
 	$(WITH_ENV) $(PLAYBOOK) playbooks/cxl_monitoring.yml
+
+.PHONY: nuc-monitoring nuc-slurm-stage nuc-test-cleanup
+nuc-monitoring: ## Deploy NUC monitoring and the separate temporary host exporter
+	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_monitoring.yml
+
+nuc-slurm-stage: ## Stage matching NUC Slurm packages; leave control-plane services masked
+	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_slurm_stage.yml
+
+nuc-test-cleanup: ## Remove temporary exporter; remove its scrape target separately
+	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_test_cleanup.yml

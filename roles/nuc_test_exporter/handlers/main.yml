@@ -1,0 +1,5 @@
+---
+- name: Restart temporary Node Exporter
+  ansible.builtin.systemd_service:
+    name: prometheus-node-exporter
+    state: restarted

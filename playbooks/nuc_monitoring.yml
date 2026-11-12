@@ -1,0 +1,12 @@
+---
+- name: Prepare the temporary host monitoring target
+  hosts: monitoring_test
+  become: true
+  roles:
+    - nuc_test_exporter
+
+- name: Install the NUC monitoring server
+  hosts: nuc
+  become: true
+  roles:
+    - nuc_monitoring

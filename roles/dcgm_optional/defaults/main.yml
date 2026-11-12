@@ -1,0 +1,4 @@
+---
+dcgm_optional_enabled: false
+# Pin and inspect this candidate again against the node's NVIDIA repository before opt-in.
+dcgm_optional_package: datacenter-gpu-manager-4-cuda13=1:4.7.0-1

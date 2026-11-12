@@ -1,0 +1,67 @@
+rule_files:
+  - ../phoenix-alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'up{job="temporary-host",cluster="phoenix-test",node="mgt-pho-storage1"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: TargetDown
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: TargetDown
+        exp_alerts:
+          - exp_labels: {job: temporary-host, cluster: phoenix-test, node: mgt-pho-storage1, severity: critical}
+            exp_annotations: {summary: Exporter unreachable on mgt-pho-storage1}
+      - eval_time: 4m
+        alertname: GPUCountWrong
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: ClusterResourcesUnexpected
+        exp_alerts: []
+  - interval: 1m
+    input_series:
+      - series: 'up{job="cxl-gpus",cluster="cxl",node="cxl05"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: GPUCountWrong
+        exp_alerts:
+          - exp_labels: {job: cxl-gpus, cluster: cxl, node: cxl05, severity: critical}
+            exp_annotations: {summary: Expected four GPU temperature series on cxl05}
+  - interval: 1m
+    input_series:
+      - series: 'up{job="cxl-hosts-and-slurm",cluster="cxl",node="cxl09"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: SlurmMetricsMissing
+        exp_alerts:
+          - exp_labels: {job: cxl-hosts-and-slurm, cluster: cxl, node: cxl09, severity: critical}
+            exp_annotations: {summary: Slurm collector metrics absent on cxl09}
+  - interval: 1m
+    input_series:
+      - series: 'cxl_health_collection_timestamp_seconds{cluster="cxl",node="cxl05"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 6m
+        alertname: HealthCollectionStale
+        exp_alerts:
+          - exp_labels: {cluster: cxl, node: cxl05, severity: warning}
+            exp_annotations: {summary: Health collection stale on cxl05}
+  - interval: 1m
+    input_series:
+      - series: 'nvidia_smi_temperature_gpu{cluster="cxl",node="cxl05",uuid="gpu1"}'
+        values: '40+0x10'
+      - series: 'nvidia_smi_temperature_gpu{cluster="cxl",node="cxl05",uuid="gpu2"}'
+        values: '40+0x10'
+      - series: 'nvidia_smi_temperature_gpu{cluster="cxl",node="cxl05",uuid="gpu3"}'
+        values: '40+0x10'
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: GPUCountWrong
+        exp_alerts:
+          - exp_labels: {cluster: cxl, node: cxl05, severity: critical}
+            exp_annotations: {summary: Expected four GPU temperature series on cxl05}

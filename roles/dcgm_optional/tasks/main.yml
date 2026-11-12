@@ -1,0 +1,52 @@
+---
+- name: Require explicit opt-in on exactly one reviewed GPU node
+  ansible.builtin.assert:
+    that:
+      - dcgm_optional_enabled | bool
+      - ansible_play_hosts_all | length == 1
+      - inventory_hostname in ['cxl05', 'cxl07', 'cxl09']
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version is version('26.04', '==')
+    fail_msg: DCGM is an optional single-node trial; use --limit and explicit opt-in during a maintenance window.
+
+- name: Read existing NVIDIA inventory without exercising GPUs
+  ansible.builtin.command: nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
+  register: dcgm_optional_gpus
+  changed_when: false
+
+- name: Require the expected four Blackwell GPUs
+  ansible.builtin.assert:
+    that:
+      - dcgm_optional_gpus.stdout_lines | length == 4
+      - "'RTX PRO 6000' in dcgm_optional_gpus.stdout"
+
+- name: Simulate the exact DCGM installation first
+  ansible.builtin.command:
+    argv: [apt-get, --simulate, --no-install-recommends, install, "{{ dcgm_optional_package }}"]
+  register: dcgm_optional_simulation
+  changed_when: false
+
+- name: Reject driver changes, upgrades and removals in the proposed dependency plan
+  ansible.builtin.assert:
+    that:
+      - dcgm_optional_simulation.stdout is not regex('(?m)^Remv ')
+      - dcgm_optional_simulation.stdout is not regex('(?m)^Inst .*\\[')
+      - dcgm_optional_simulation.stdout is not regex('(?m)^Inst (nvidia-driver|linux-|cuda-drivers|libnvidia)')
+    fail_msg: DCGM would change existing packages or drivers; review dependencies manually instead.
+
+- name: Install only the reviewed DCGM package with automatic service starts suppressed
+  ansible.builtin.apt:
+    name: "{{ dcgm_optional_package }}"
+    state: present
+    install_recommends: false
+    policy_rc_d: 101
+
+- name: Keep DCGM staged but inactive until hardware validation
+  ansible.builtin.systemd_service:
+    name: nvidia-dcgm
+    state: stopped
+    enabled: false
+
+- name: Read DCGM version without launching diagnostics
+  ansible.builtin.command: dcgmi --version
+  changed_when: false
