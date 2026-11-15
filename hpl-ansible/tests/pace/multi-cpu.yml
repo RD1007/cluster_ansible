@@ -1,0 +1,24 @@
+# Vars for tests/pace/multi-cpu.sbatch: 2 cpu-small nodes, 8 cores each, CPU only.
+# Checks tune.yml -> multinode.yml across real nodes; not a performance test.
+hw_profile: pace-small
+# only run inside the Slurm job, with paths from common.sh
+hpl_required_env: [SLURM_JOB_ID, HPL_TEST_ROOT, HPL_TEST_INVENTORY]
+hpl_test_root: "{{ lookup('env', 'HPL_TEST_ROOT') }}"
+build_dir: "{{ hpl_test_root }}/build"
+# node-local and the same path on every node, as on the cluster (own hw.json per node)
+hpl_workdir: "/tmp/hpl-{{ lookup('env', 'USER') }}-{{ lookup('env', 'SLURM_JOB_ID') }}"
+results_dir: "{{ playbook_dir }}/results/pace-multi-cpu"
+hpl_copy_images: false
+cpu_image_variants: [{name: portable, march: x86-64-v4}]
+hpl_cpu_sif: "{{ build_dir }}/hpl-cpu-portable.sif"
+hpl_run_gpu: false
+hpl_stages:
+  - {mode: cpu, stage: sweep}
+hpl_multi_stages:
+  - {mode: cpu, stage: sweep}
+  - {mode: cpu, stage: final}
+# InfiniBand through UCX (the default, opx, is for the team's Omni-Path cluster)
+hpl_multi_net: ucx
+# no sudo on PACE: leave GPU power limits and clocks alone
+gpu_power_limit_w: ""
+gpu_clock_lock_mhz: ""

@@ -1,0 +1,9 @@
+# Everything runs on the node the Slurm job landed on.
+all:
+  children:
+    build:
+      hosts:
+        localhost: {ansible_connection: local}
+    hpl_nodes:
+      hosts:
+        localhost: {ansible_connection: local}

@@ -1,0 +1,27 @@
+---
+# hpl-ansible settings for the competition nodes. hpl-ansible/group_vars/all.yml
+# has every setting with its default; these override it. Run from hpl-ansible/,
+# inside an allocation holding the nodes (docs/18-hpl-ansible.md):
+#   salloc -N 3 --exclusive --gpus-per-node=4
+#   ansible-playbook -i ../inventories/scc26 build.yml prep.yml bringup.yml
+
+# Network between nodes. OPEN: the team's Nov 14 proposal says 2x Cornelis CN5000
+# Omni-Path per node; fabric.yml and docs/13-hardware-proposal.md say 2x ConnectX-7
+# with RoCE. hpl-ansible's default is opx (Omni-Path). On ConnectX-7 use ucx
+# (UCX over RDMA, NCCL's IB plugin). Neither sends HPL's data over TCP, and the
+# wrong one stops with an error rather than falling back.
+# hpl_multi_net: ucx
+
+# opx only: the host libfabric per mode. CPU runs need the build without CUDA
+# (roles/libfabric_cpu, libfabric_cpu_prefix); GPU runs the vendor's CUDA build,
+# which must be libfabric 2.x for NCCL's OFI plugin.
+hpl_host_libfabric:
+  cpu: /apps/libfabric-nocuda/lib/libfabric.so.1
+  gpu: /usr/lib/x86_64-linux-gnu/libfabric.so.1
+
+# Slurm has GPU gres (gres.conf AutoDetect=nvml), so srun steps must ask for the GPUs
+hpl_srun_args: --mpi=pmix --gpus-per-node=4
+
+# GPU power: hpl-ansible's prep.yml applies gpu_power_limit_w (300 W, the team's
+# starting cap). power.yml derives gpu_power_cap from the older 9335 numbers;
+# if a role applies that too, the last one to run wins. Pick one.

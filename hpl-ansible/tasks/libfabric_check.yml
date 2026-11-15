@@ -1,0 +1,30 @@
+# Does the host's libfabric for this mode (hpl_host_libfabric[mode]) load inside an
+# image, bound over the
+# image's own copy the way rank.sh binds it? Catches a missing file, a libfabric 1.x
+# where NCCL's OFI plugin needs 2.x, or one built against a newer glibc.
+# lf: {mode, sif}. hpl_image_libfabric_user names the library in each image that
+# loads libfabric; ldd of it, with the bind in place, must find everything.
+# lf_fatal: fail the task (multinode.yml) or only record the result (bringup.yml).
+# Results collect in lf_results[mode].
+- name: "Host libfabric loads in the {{ lf.mode }} image"
+  ansible.builtin.shell: |
+    set -o pipefail
+    if [[ ! -e {{ hpl_host_libfabric[lf.mode] | quote }} ]]; then
+        echo "hpl_host_libfabric.{{ lf.mode }} {{ hpl_host_libfabric[lf.mode] }} does not exist on $(hostname -s)"; exit 1
+    fi
+    out=$(apptainer exec --cleanenv --bind {{ (hpl_host_libfabric[lf.mode] ~ ':' ~ hpl_image_libfabric[lf.mode]) | quote }} \
+          {{ lf.sif | quote }} ldd {{ hpl_image_libfabric_user[lf.mode] | quote }} 2>&1) || true
+    if grep -qE 'not found' <<< "$out" || ! grep -q 'libfabric\.so' <<< "$out"; then
+        echo "{{ lf.mode }} image can't load the host libfabric {{ hpl_host_libfabric[lf.mode] }}:"
+        echo "$out" | grep -E 'not found|fabric|No such|rror' ; exit 1
+    fi
+    echo "$out" | grep -E 'libfabric'
+  args:
+    executable: /bin/bash
+  register: lf_result
+  changed_when: false
+  failed_when: lf_fatal | default(true) and lf_result.rc != 0
+
+- name: "Host libfabric loads in the {{ lf.mode }} image | record"
+  ansible.builtin.set_fact:
+    lf_results: "{{ lf_results | default({}) | combine({lf.mode: {'rc': lf_result.rc, 'out': lf_result.stdout}}) }}"

@@ -1,0 +1,17 @@
+# Vars for tests/cxl/cpu.sbatch: SCC26 cxl EPYC 9655 (Zen 5) node, image built in the job.
+hw_profile: cxl-epyc9655
+# inventory is localhost: only run inside the Slurm job, with paths from common.sh
+hpl_required_env: [SLURM_JOB_ID, HPL_TEST_ROOT]
+hpl_test_root: "{{ lookup('env', 'HPL_TEST_ROOT') }}"
+build_dir: "{{ hpl_test_root }}/build"
+hpl_workdir: "{{ hpl_test_root }}/cpu"
+results_dir: "{{ playbook_dir }}/results/cxl-cpu"
+hpl_copy_images: false
+# cxl nodes ARE Zen 5, so build the native znver5 image (matches the tuned config).
+cpu_image_variants: [{name: znver5, march: znver5}]
+hpl_cpu_sif: "{{ build_dir }}/hpl-cpu-znver5.sif"
+hpl_run_gpu: false
+# The node should already be OS-tuned (THP=always, numa_balancing=0, performance
+# governor). To have prep.yml enforce it + drop caches before each stage, set this
+# true (needs passwordless sudo for the Ansible user):
+# apply_system_tuning: true

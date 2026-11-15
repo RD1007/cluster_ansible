@@ -1,0 +1,81 @@
+{# Report of bringup.yml. L = the launcher's hostvars (node sets, cross-node results). #}
+{% set entries = [] %}
+{% for h in groups['hpl_nodes'] %}
+{% for c in hostvars[h].br_node | default([]) %}
+{% set _ = entries.append({'where': h, 'check': c.check, 'status': c.status | trim, 'detail': c.detail | trim}) %}
+{% endfor %}
+{% endfor %}
+{% for l in L.br_cross | default([]) %}
+{% set f = l.split('|') %}
+{% set _ = entries.append({'where': 'across nodes', 'check': f[1], 'status': f[2], 'detail': f[3] | default('')}) %}
+{% endfor %}
+{% for c in L.br_smoke | default([]) %}
+{% set _ = entries.append({'where': 'tiny HPL', 'check': c.check, 'status': c.status | trim, 'detail': c.detail | trim}) %}
+{% endfor %}
+{% set fails = entries | selectattr('status', 'equalto', 'FAIL') | list %}
+{% set warns = entries | selectattr('status', 'equalto', 'WARN') | list %}
+{% set maps = L.br_maps | default({}) %}
+hpl-ansible bring-up report, {{ now(fmt='%Y-%m-%d %H:%M') }}
+Network: hpl_multi_net={{ L.hpl_multi_net }}    launcher: {{ L.multi_launcher | default('?') }}
+Node sets: CPU runs {{ (L.multi_hosts | default({})).cpu | default([]) | join(',') }}; GPU runs {{ (L.multi_hosts | default({})).gpu | default([]) | join(',') }}
+
+Summary: {{ entries | selectattr('status', 'equalto', 'PASS') | list | length }} PASS, {{ warns | length }} WARN, {{ fails | length }} FAIL
+{% for e in fails %}
+  FAIL  [{{ e.where }}] {{ e.check }}: {{ e.detail }}
+{% endfor %}
+{% for e in warns %}
+  WARN  [{{ e.where }}] {{ e.check }}: {{ e.detail }}
+{% endfor %}
+
+== Each node
+{% for h in groups['hpl_nodes'] %}
+-- {{ h }} ({{ hostvars[h].hw_profile }})
+{% for e in entries if e.where == h and e.status != 'SKIP' %}
+  {{ '%-4s' | format(e.status) }}  {{ e.check }}: {{ e.detail }}
+{% endfor %}
+{% endfor %}
+
+== Across nodes (Slurm, SSH, MPI in the images with the {{ L.hpl_multi_net }} settings)
+{% for e in entries if e.where == 'across nodes' %}
+  {{ '%-4s' | format(e.status) }}  {{ e.check }}: {{ e.detail }}
+{% else %}
+  not run{{ ' (bringup_net: false)' if not L.bringup_net | bool else '' }}
+{% endfor %}
+{% if L.br_links | default([]) %}
+
+== NIC links: MPI ping between two nodes, one NIC pinned on each ({{ (L.hpl_multi_net_presets[L.hpl_multi_net].cpu | default({})).HPL_NIC_VAR | default('') }})
+{% for l in L.br_links %}
+{% set f = l.split('|') %}
+  {{ '%-4s' | format(f[5]) }}  {{ f[1] }} NIC {{ f[2] }} <-> {{ f[3] }} NIC {{ f[4] }}: {{ f[6] | default('') }}
+{% endfor %}
+{% endif %}
+{% if maps %}
+{% for k, v in maps.items() %}
+  NIC map for the {{ k }} node set: {{ v }}
+{% endfor %}
+{% if maps.cpu is defined %}
+  Written to results/bringup/nic-map.yml (hpl_nic_map) for multinode.yml.
+{% endif %}
+{% endif %}
+
+== Tiny HPL across nodes (a few seconds per mode, settings as multinode.yml)
+{% for e in entries if e.where == 'tiny HPL' %}
+  {{ '%-4s' | format(e.status) }}  {{ e.check }}: {{ e.detail }}
+{% else %}
+  not run{{ ' (bringup_smoke: false)' if not L.bringup_smoke | bool else '' }}
+{% endfor %}
+
+== Next
+{% if fails %}
+- Fix the FAILs first, then rerun bringup.yml. BIOS settings (NPS, SMT, CXL) and the
+  power cap are the team's decisions: report them, don't change them alone.
+{% endif %}
+- Single-node runs take hours and load every node: check squeue and ask the team
+  first, and watch the PDU (10 kW limit) and GPU temperatures meanwhile:
+    nvidia-smi --query-gpu=index,temperature.gpu,power.draw,clocks.sm,clocks_event_reasons.active --format=csv -l 2
+  GPU preflight only (minutes):
+    ansible-playbook tune.yml -e '{"hpl_stages": [{"mode": "gpu", "stage": "preflight"}]}'
+  Everything:
+    ansible-playbook tune.yml
+- Then across nodes:
+    ansible-playbook multinode.yml{{ ' -e @results/bringup/nic-map.yml' if maps.cpu is defined else '' }}

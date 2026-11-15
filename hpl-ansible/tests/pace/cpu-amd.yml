@@ -1,0 +1,21 @@
+# Vars for tests/pace/cpu-amd.sbatch: EPYC 9534 node, image built in the job.
+hw_profile: pace-genoa
+# inventory is localhost: only run inside the Slurm job, with paths from common.sh
+hpl_required_env: [SLURM_JOB_ID, HPL_TEST_ROOT]
+hpl_test_root: "{{ lookup('env', 'HPL_TEST_ROOT') }}"
+build_dir: "{{ hpl_test_root }}/build"
+hpl_workdir: "{{ hpl_test_root }}/cpu-amd"
+results_dir: "{{ playbook_dir }}/results/pace-cpu-amd"
+hpl_copy_images: false
+# -march=znver5 code may not run on Zen 4; the portable image runs on any AVX-512 CPU
+cpu_image_variants: [{name: portable, march: x86-64-v4}]
+hpl_cpu_sif: "{{ build_dir }}/hpl-cpu-portable.sif"
+hpl_run_gpu: false
+# also exercises the backup build: same BLIS, compiled in the image for this CPU
+hpl_compile_variants:
+  - name: blis-native
+    lalib: -L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm
+    cflags: -O3 -march=native -fomit-frame-pointer -funroll-loops -fopenmp
+# no sudo on PACE: leave GPU power limits and clocks alone
+gpu_power_limit_w: ""
+gpu_clock_lock_mhz: ""

@@ -1,0 +1,39 @@
+# Launcher and the nodes each mode runs on, shared by multinode.yml and bringup.yml.
+#   gpu: every hpl_nodes host with GPUs (all must have the same GPU count)
+#   cpu: hosts with the launcher's hw_profile (mixed CPUs run at the slowest node's speed)
+# hpl_multi_launcher / hpl_multi_{gpu,cpu}_hosts override. Needs hw (tasks/setup.yml).
+- name: Choose launcher and node sets
+  vars:
+    nodes: "{{ groups['hpl_nodes'] | select('in', ansible_play_hosts) | list }}"
+    launcher: "{{ hpl_multi_launcher or nodes[0] }}"
+    auto_gpu: >-
+      {{ nodes | map('extract', hostvars) | selectattr('hw.gpu.count', 'defined')
+         | selectattr('hw.gpu.count', 'gt', 0) | map(attribute='inventory_hostname') | list }}
+    auto_cpu: >-
+      {{ nodes | map('extract', hostvars) | selectattr('hw_profile', 'equalto', hostvars[launcher].hw_profile)
+         | map(attribute='inventory_hostname') | list }}
+  ansible.builtin.set_fact:
+    multi_launcher: "{{ launcher }}"
+    multi_hosts:
+      gpu: "{{ hpl_multi_gpu_hosts if hpl_multi_gpu_hosts is not none else auto_gpu }}"
+      cpu: "{{ hpl_multi_cpu_hosts if hpl_multi_cpu_hosts is not none else auto_cpu }}"
+    # modes that will run across nodes
+    multi_modes: >-
+      {{ hpl_multi_stages | map(attribute='mode') | unique
+         | select('in', (['cpu'] if hpl_run_cpu | bool else []) + (['gpu'] if hpl_run_gpu | bool else []))
+         | list }}
+
+- name: Slurm node names per set, cores per GPU rank
+  ansible.builtin.set_fact:
+    # srun --nodelist wants Slurm's names (slurm_node_name if the inventory's differ)
+    multi_slurm_names:
+      cpu: "{% for h in multi_hosts.cpu %}{{ hostvars[h].slurm_node_name | default(h) }}{{ '' if loop.last else ',' }}{% endfor %}"
+      gpu: "{% for h in multi_hosts.gpu %}{{ hostvars[h].slurm_node_name | default(h) }}{{ '' if loop.last else ',' }}{% endfor %}"
+    # hpl.sh binds each GPU rank to its share of cores; size it for the smallest node
+    multi_cpus_per_rank: >-
+      {%- set ns = namespace(v=1000000) -%}
+      {%- for h in multi_hosts.gpu -%}
+      {%- set c = hostvars[h].hw.cpu -%}{%- set g = hostvars[h].hw.gpu.count | default(0) -%}
+      {%- if g > 0 -%}{%- set ns.v = [ns.v, (c.sockets * c.cores_per_socket) // g] | min -%}{%- endif -%}
+      {%- endfor -%}
+      {{ ns.v if ns.v < 1000000 else 0 }}

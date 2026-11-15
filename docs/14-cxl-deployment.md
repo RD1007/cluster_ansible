@@ -197,6 +197,13 @@ The teammate-installed fabric is preserved; `opa_enabled` is false for CXL.
 The following package-management procedure is for later integration after
 reviewing their working installation, not part of the current bring-up.
 This fabric uses the OPA role, not the old ConnectX/RoCE triangle role.
+
+Although the vendor packages are preserved as-is, the installed stack needed
+four corrections before MPI would run over `opx` (driver version, IB device
+names, locked memory, PMIx). These are applied idempotently by `make opa` with
+`opa_fabric_fixes_enabled: true` and verified across all three nodes. For how to
+run GPU vs CPU-only MPI jobs over the fabric, and the full fix list, see
+[MPI over the Omni-Path fabric](16-mpi-fabric.md).
 Provide a Cornelis release appropriate for the exact adapter model, Ubuntu
 26.04 kernel, and CUDA version. A generic Ubuntu filter in the vendor
 download library is not proof that any particular package supports this
