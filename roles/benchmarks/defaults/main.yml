@@ -4,13 +4,13 @@ benchmarks_dir: /apps/benchmarks
 # Relative paths are copied out of the image onto the shared case
 # directory. Absolute paths are used as-is and must already be on the
 # shared filesystem so every node sees the same case.
-mfc_case: examples/2D_shockbubble/case.py
-mfc_targets: pre_process simulation post_process
-mfc_cpu_tasks: 4
-mfc_walltime: "02:00:00"
+benchmarks_mfc_case: examples/2D_shockbubble/case.py
+benchmarks_mfc_targets: pre_process simulation post_process
+benchmarks_mfc_cpu_tasks: 4
+benchmarks_mfc_walltime: "02:00:00"
 
 # NVIDIA HPC SDK baked into the SIF for the OpenACC build. Same package
 # the nvidia_hpc_sdk role installs on GPU nodes.
-mfc_nvhpc_package: nvhpc-26-9
-mfc_nvhpc_repo: https://developer.download.nvidia.com/hpc-sdk/ubuntu/amd64
-mfc_nvhpc_key_url: https://developer.download.nvidia.com/hpc-sdk/ubuntu/DEB-GPG-KEY-NVIDIA-HPC-SDK
+benchmarks_mfc_nvhpc_package: nvhpc-26-9
+benchmarks_mfc_nvhpc_repo: https://developer.download.nvidia.com/hpc-sdk/ubuntu/amd64
+benchmarks_mfc_nvhpc_key_url: https://developer.download.nvidia.com/hpc-sdk/ubuntu/DEB-GPG-KEY-NVIDIA-HPC-SDK

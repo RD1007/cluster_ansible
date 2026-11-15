@@ -28,10 +28,10 @@
 #SBATCH -J mfc-{{ cluster_name }}
 #SBATCH -A {{ slurm_cluster_account }}
 #SBATCH -p {{ slurm_partition_name }}
-#SBATCH -N {{ mfc_nodes | default(1) }}
+#SBATCH -N {{ benchmarks_mfc_nodes | default(1) }}
 #SBATCH --gres=gpu:{{ gpus_per_node }}
 #SBATCH --ntasks-per-node={{ gpus_per_node }}
-#SBATCH -t {{ mfc_walltime }}
+#SBATCH -t {{ benchmarks_mfc_walltime }}
 #SBATCH -o mfc-%j.out
 #SBATCH -e mfc-%j.err
 export MFC_MODE="${MFC_MODE:-gpu}"
@@ -39,9 +39,9 @@ export MFC_MODE="${MFC_MODE:-gpu}"
 #SBATCH -J mfc-{{ cluster_name }}
 #SBATCH -A {{ slurm_cluster_account }}
 #SBATCH -p {{ slurm_partition_name }}
-#SBATCH -N {{ mfc_nodes | default(1) }}
-#SBATCH --ntasks={{ mfc_cpu_tasks }}
-#SBATCH -t {{ mfc_walltime }}
+#SBATCH -N {{ benchmarks_mfc_nodes | default(1) }}
+#SBATCH --ntasks={{ benchmarks_mfc_cpu_tasks }}
+#SBATCH -t {{ benchmarks_mfc_walltime }}
 #SBATCH -o mfc-%j.out
 #SBATCH -e mfc-%j.err
 export MFC_MODE="${MFC_MODE:-cpu}"

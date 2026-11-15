@@ -15,8 +15,8 @@ set -euo pipefail
 
 ROOT="{{ benchmarks_dir }}/mfc"
 SIF="${MFC_SIF:-${ROOT}/mfc.sif}"
-CASE_SPEC="${MFC_CASE:-{{ mfc_case }}}"
-TARGETS="${MFC_TARGETS:-{{ mfc_targets }}}"
+CASE_SPEC="${MFC_CASE:-{{ benchmarks_mfc_case }}}"
+TARGETS="${MFC_TARGETS:-{{ benchmarks_mfc_targets }}}"
 MODE="${MFC_MODE:-auto}"
 SRUN_MPI="${MFC_SRUN_MPI:-pmix}"
 RANK_SH="${ROOT}/mfc-rank.sh"
