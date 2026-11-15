@@ -1,15 +1,28 @@
 ---
-# Scaffolded, not built — MFC's own ./mfc.sh build wrapper handles the
-# actual CPU+GPU Fortran build; the right flags for this hardware
-# (--gpu, MPI backend) need the real toolchain in front of you to pick
-# correctly, so build.sh documents the command instead of guessing the
-# flags. Spencer Bryngelson at Georgia Tech supports MFC — home advantage
-# worth using here.
+# Deploys the recipe. build.sh is what produces mfc.sif (a CPU build and
+# an OpenACC build of the pinned commit, in one image). It is not invoked
+# here: the NVIDIA HPC SDK download and the two compiles are a long step
+# the operator runs once. make bench BENCH=mfc submits mfc.sbatch, which
+# calls mfc-run.sh.
+- name: Create the MFC directory
+  ansible.builtin.file:
+    path: "{{ benchmarks_dir }}/mfc"
+    state: directory
+    mode: "0755"
+  become: true
+
 - name: Clone MFC at the pinned commit
   ansible.builtin.git:
     repo: "{{ sw.mfc.git }}"
     dest: "{{ benchmarks_dir }}/mfc/src"
     version: "{{ sw.mfc.commit }}"
+  become: true
+
+- name: Deploy the MFC Apptainer definition
+  ansible.builtin.template:
+    src: mfc.def.j2
+    dest: "{{ benchmarks_dir }}/mfc/mfc.def"
+    mode: "0644"
   become: true
 
 - name: Deploy the MFC build script
@@ -19,9 +32,26 @@
     mode: "0755"
   become: true
 
-- name: Deploy the MFC sbatch template
+- name: Deploy the MFC run script
   ansible.builtin.template:
-    src: mfc.sbatch.j2
-    dest: "{{ benchmarks_dir }}/mfc/mfc.sbatch"
+    src: mfc-run.sh.j2
+    dest: "{{ benchmarks_dir }}/mfc/mfc-run.sh"
+    mode: "0755"
+  become: true
+
+- name: Deploy the MFC per-rank launcher
+  ansible.builtin.template:
+    src: mfc-rank.sh.j2
+    dest: "{{ benchmarks_dir }}/mfc/mfc-rank.sh"
+    mode: "0755"
+  become: true
+
+- name: Deploy the MFC sbatch scripts
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ benchmarks_dir }}/mfc/{{ item.dest }}"
     mode: "0644"
+  loop:
+    - {src: mfc.sbatch.j2, dest: mfc.sbatch}
+    - {src: mfc-cpu.sbatch.j2, dest: mfc-cpu.sbatch}
   become: true

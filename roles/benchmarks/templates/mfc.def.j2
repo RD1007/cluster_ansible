@@ -1,0 +1,136 @@
+Bootstrap: docker
+From: ubuntu:22.04
+
+%labels
+    MFC_VERSION {{ sw.mfc.version }}
+    MFC_COMMIT {{ sw.mfc.commit }}
+
+%files
+    src /opt/mfc-src
+
+%post
+    exec /bin/bash <<'MFC_POST'
+    set -euxo pipefail
+    export DEBIAN_FRONTEND=noninteractive
+    export TZ=UTC
+
+    apt-get update
+    apt-get install -y --no-install-recommends \
+        build-essential gfortran make cmake git wget ca-certificates gnupg \
+        pkg-config libnuma-dev libhwloc-dev libucx-dev \
+        patch bc file \
+        python3 python3-venv python3-pip python-is-python3
+
+    install -d /usr/share/keyrings
+    wget -O /usr/share/keyrings/nvidia-hpcsdk.asc "{{ mfc_nvhpc_key_url }}"
+    echo "deb [arch=amd64 signed-by=/usr/share/keyrings/nvidia-hpcsdk.asc] {{ mfc_nvhpc_repo }} /" \
+        > /etc/apt/sources.list.d/nvhpc.list
+    apt-get update
+    apt-get install -y {{ mfc_nvhpc_package }}
+
+    nv_ver="{{ mfc_nvhpc_package }}"
+    nv_ver="${nv_ver#nvhpc-}"
+    nv_ver="${nv_ver//-/.}"
+    nvroot="/opt/nvidia/hpc_sdk/Linux_x86_64/${nv_ver}"
+    test -x "${nvroot}/compilers/bin/nvfortran"
+    cuda_home="$(find "${nvroot}/cuda" -mindepth 1 -maxdepth 1 -type d | sort | tail -1)"
+    test -n "${cuda_home}"
+
+    wget -O /tmp/openmpi.tar.bz2 "{{ sw.openmpi.url }}"
+{% if sw.openmpi.sha256 | default('') | length > 0 %}
+    echo "{{ sw.openmpi.sha256 }}  /tmp/openmpi.tar.bz2" | sha256sum -c -
+{% endif %}
+    tar -xf /tmp/openmpi.tar.bz2 -C /tmp
+    ompi_src="/tmp/openmpi-{{ sw.openmpi.version }}"
+
+    build_ompi() {
+        local prefix="$1"
+        shift
+        rm -rf /tmp/ompi-build
+        mkdir /tmp/ompi-build
+        (
+            cd /tmp/ompi-build
+            "${ompi_src}/configure" \
+                --prefix="${prefix}" \
+                --with-ucx \
+                --disable-man-pages \
+                "$@"
+            make -j"$(nproc)"
+            make install
+        )
+        rm -rf /tmp/ompi-build
+    }
+
+    export CC=gcc CXX=g++ FC=gfortran
+    build_ompi /opt/openmpi-cpu
+    export PATH="${nvroot}/compilers/bin:${PATH}"
+    export LD_LIBRARY_PATH="${nvroot}/compilers/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+    export CC=nvc CXX=nvc++ FC=nvfortran
+    build_ompi /opt/openmpi-gpu --with-cuda="${cuda_home}"
+
+    cp -a /opt/mfc-src /opt/MFC-cpu
+    cp -a /opt/mfc-src /opt/MFC-gpu
+    rm -rf /opt/mfc-src
+
+    # MFC's install path includes a hash of the case, so the image has to
+    # compile the case the job will run. Any other case is rebuilt later
+    # into a writable directory (MFC_REBUILD=1).
+    mfc_case="{{ mfc_case }}"
+    case_flag=()
+    if [[ "${mfc_case}" != /* && -f "/opt/MFC-cpu/${mfc_case}" ]]; then
+        case_flag=(-i "${mfc_case}")
+    fi
+
+    export OMPI_ALLOW_RUN_AS_ROOT=1
+    export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+    export PATH="/opt/openmpi-cpu/bin:${PATH}"
+    export LD_LIBRARY_PATH="/opt/openmpi-cpu/lib"
+    export CC=gcc CXX=g++ FC=gfortran
+    cd /opt/MFC-cpu
+    ./mfc.sh build "${case_flag[@]}" -j "$(nproc)"
+
+    export PATH="/opt/openmpi-gpu/bin:${nvroot}/compilers/bin:${PATH}"
+    export LD_LIBRARY_PATH="/opt/openmpi-gpu/lib:${nvroot}/compilers/lib"
+    export CC=nvc CXX=nvc++ FC=nvfortran
+    cd /opt/MFC-gpu
+    ./mfc.sh build --gpu acc "${case_flag[@]}" -j "$(nproc)"
+
+    gpu_libs="/opt/openmpi-gpu/lib:${nvroot}/compilers/lib"
+    for libdir in "${nvroot}/math_libs/"*/lib64 "${cuda_home}/lib64"; do
+        if [[ -d "${libdir}" ]]; then
+            gpu_libs="${gpu_libs}:${libdir}"
+        fi
+    done
+
+    cat > /opt/mfc-env-cpu.sh <<'EOF'
+export PATH="/opt/openmpi-cpu/bin:${PATH}"
+export LD_LIBRARY_PATH="/opt/openmpi-cpu/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}"
+export OMPI_ALLOW_RUN_AS_ROOT=1
+export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+export OMPI_MCA_btl_vader_single_copy_mechanism=none
+export OMPI_MCA_btl=^openib
+export PMIX_MCA_gds=hash
+export UCX_POSIX_USE_PROC_LINK=n
+EOF
+
+    cat > /opt/mfc-env-gpu.sh <<EOF
+export PATH="/opt/openmpi-gpu/bin:${nvroot}/compilers/bin:\${PATH}"
+export LD_LIBRARY_PATH="${gpu_libs}\${LD_LIBRARY_PATH:+:\${LD_LIBRARY_PATH}}"
+export OMPI_ALLOW_RUN_AS_ROOT=1
+export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+export OMPI_MCA_btl_vader_single_copy_mechanism=none
+export OMPI_MCA_btl=^openib
+export PMIX_MCA_gds=hash
+export UCX_POSIX_USE_PROC_LINK=n
+EOF
+
+    rm -rf /var/lib/apt/lists/* /tmp/openmpi.tar.bz2 /tmp/openmpi-{{ sw.openmpi.version }}
+MFC_POST
+
+%environment
+    export OMPI_ALLOW_RUN_AS_ROOT=1
+    export OMPI_ALLOW_RUN_AS_ROOT_CONFIRM=1
+
+%runscript
+    echo "Use mfc-run.sh on the host. It selects the CPU or GPU tree." >&2
+    exit 1

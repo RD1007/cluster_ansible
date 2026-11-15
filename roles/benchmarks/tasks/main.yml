@@ -22,5 +22,5 @@
 - name: WRF (source, pinned commit)
   ansible.builtin.include_tasks: wrf.yml
 
-- name: MFC (source, pinned commit — Spencer Bryngelson at Georgia Tech supports this one)
+- name: MFC (Apptainer image built from the pinned commit)
   ansible.builtin.include_tasks: mfc.yml

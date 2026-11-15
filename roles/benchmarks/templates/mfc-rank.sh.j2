@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# One MPI rank. srun starts this on the host; the MFC binary runs inside the image.
+# PMIx and Slurm variables are forwarded so the OpenMPI inside the image can
+# join the host allocation. mpirun is not used here: it cannot start ranks on
+# other nodes from inside the image.
+set -euo pipefail
+
+bin="${1:?MFC binary path inside the image}"
+mode="${MFC_MODE:?}"
+sif="${MFC_SIF:?}"
+case_dir="${MFC_CASE_DIR:?}"
+
+if [[ "${mode}" == gpu ]]; then
+    # One rank, one GPU. A comma-separated list is the whole node's set;
+    # pick this rank's entry so a node with fewer GPUs still lines up.
+    if [[ "${CUDA_VISIBLE_DEVICES:-}" == *,* ]]; then
+        IFS=',' read -ra _mfc_devs <<< "${CUDA_VISIBLE_DEVICES}"
+        _mfc_idx="${SLURM_LOCALID:-0}"
+        if [[ "${_mfc_idx}" -ge "${#_mfc_devs[@]}" ]]; then
+            echo "Rank ${_mfc_idx} on $(hostname -s) but only ${#_mfc_devs[@]} GPU(s) are visible." >&2
+            exit 1
+        fi
+        export CUDA_VISIBLE_DEVICES="${_mfc_devs[${_mfc_idx}]}"
+    elif [[ -z "${CUDA_VISIBLE_DEVICES:-}" ]]; then
+        export CUDA_VISIBLE_DEVICES="${SLURM_LOCALID:-0}"
+    fi
+    export HIP_VISIBLE_DEVICES="${CUDA_VISIBLE_DEVICES}"
+fi
+
+for v in $(compgen -e); do
+    case "${v}" in
+        PMIX_*|PMI_*|SLURM_*|PRTE_*|OMPI_*|UCX_*|FI_*|NCCL_*|NVSHMEM_*|CUDA_VISIBLE_DEVICES|HIP_VISIBLE_DEVICES)
+            export "APPTAINERENV_${v}=${!v}"
+            ;;
+    esac
+done
+
+args=(exec --cleanenv --writable-tmpfs --bind "${case_dir}:${case_dir}")
+if [[ "${mode}" == gpu ]]; then
+    args+=(--nv)
+fi
+if [[ -n "${MFC_BUILD_OVERLAY:-}" ]]; then
+    args+=(--bind "${MFC_BUILD_OVERLAY}:/opt/MFC-${mode}/build")
+fi
+if [[ -n "${MFC_APPTAINER_EXTRA:-}" ]]; then
+    # shellcheck disable=SC2206
+    extra=(${MFC_APPTAINER_EXTRA})
+    args+=("${extra[@]}")
+fi
+
+exec apptainer "${args[@]}" "${sif}" \
+    bash -c "source /opt/mfc-env-${mode}.sh && cd $(printf '%q' "${case_dir}") && exec $(printf '%q' "${bin}")"

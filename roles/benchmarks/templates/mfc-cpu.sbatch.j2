@@ -1,0 +1,16 @@
+#!/bin/bash
+# CPU-only MFC case. One node, {{ mfc_cpu_tasks }} ranks, the CPU tree in mfc.sif.
+# Override the rank count at submit time: sbatch --ntasks=16 mfc-cpu.sbatch
+#
+# Single-node GPU and multi-node GPU jobs use mfc.sbatch instead.
+#SBATCH -J mfc-cpu-{{ cluster_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -p {{ slurm_partition_name }}
+#SBATCH -N 1
+#SBATCH --ntasks={{ mfc_cpu_tasks }}
+#SBATCH -t {{ mfc_walltime }}
+#SBATCH -o mfc-%j.out
+#SBATCH -e mfc-%j.err
+
+export MFC_MODE=cpu
+exec "{{ benchmarks_dir }}/mfc/mfc-run.sh"

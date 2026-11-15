@@ -23,17 +23,18 @@ sbatch template yet), and **no modulefiles at all** — benchmark jobs
   and an anonymous pull token; both came back 401). HPL also gets the
   existing `hpl/data/generate_hpl_dat_files.py` sweep generator, reused
   **verbatim** rather than reinvented.
-- **WRF, MFC** — source, at a pinned commit (a real tag, `git
-  ls-remote`-verified — WRF v4.8.0, MFC v5.6.1 — never a branch). Neither
-  is actually built here: WRF's `./configure` is an interactive menu and
-  MFC's real GPU/MPI-backend flags both need a human with the actual
-  toolchain in front of them to choose correctly. MFC is supported by
-  Spencer Bryngelson at Georgia Tech — home-team advantage worth using
-  during competition week.
+- **WRF** — source, at a pinned commit (a real tag, `git ls-remote`-verified
+  — v4.8.0, never a branch). It is not actually built here: `./configure`
+  is an interactive menu.
+- **MFC** — one Apptainer image built from the pinned commit (v5.6.1).
+  `build.sh` produces `mfc.sif` with a CPU tree and an OpenACC tree.
+  `mfc-run.sh` runs the case: CPU-only, one GPU node, or several nodes
+  that do not have the same GPU count (one MPI rank per GPU, started
+  with `srun` so the image is not asked to launch ranks on other nodes).
 
-**None of this is built, run, or tuned in this repo** — PLAN.md's stated
-limits are explicit about that. What exists is the scaffolding to start
-from on day one, not a finished, benchmarked cluster.
+Ansible deploys these recipes and does not run or tune them. MFC's image
+is produced by running `build.sh` on a build host. What exists is the
+scaffolding to start from on day one, not a finished, benchmarked cluster.
 
 ## Pre-caching before travel
 
