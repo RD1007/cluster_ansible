@@ -1,12 +1,49 @@
 #!/bin/bash
-# Scaffolded by roles/benchmarks — edit freely, this is a starting point.
+# Default MFC submission for this inventory.
+# The image is mfc.sif. mfc-run.sh selects the CPU or GPU tree and starts
+# one Apptainer process per MPI rank via srun, so the same image covers:
+#
+#   CPU, one node (no GPUs in the allocation):
+#     sbatch {{ benchmarks_dir }}/mfc/mfc-cpu.sbatch
+#     sbatch --ntasks=16 {{ benchmarks_dir }}/mfc/mfc-cpu.sbatch
+#
+#   GPU, one node (this file, on an inventory with GPUs):
+#     sbatch {{ benchmarks_dir }}/mfc/mfc.sbatch
+#
+#   GPU, several nodes, one rank per GPU on each node. Counts may differ.
+#   Give every node the GPUs it should use. Exclusive gives the step room
+#   to place one task per GPU:
+#     MFC_MODE=gpu sbatch -N 3 --exclusive --gres=gpu:4 {{ benchmarks_dir }}/mfc/mfc.sbatch
+#
+#   Known unequal counts are a heterogeneous job. Put the directives in a
+#   copy of this file (a line that merely mentions the directive is not
+#   submitted). Two components, 4 GPUs then 2:
+#     #SBATCH -N 1 --gres=gpu:4 --ntasks-per-node=4
+#     #SBATCH hetjob
+#     #SBATCH -N 1 --gres=gpu:2 --ntasks-per-node=2
+#   Then: MFC_MODE=gpu sbatch that-file
+#
+# Case and stages, optional: MFC_CASE=path/to/case.py MFC_TARGETS="simulation"
+{% if (gpus_per_node | default(0) | int) > 0 %}
 #SBATCH -J mfc-{{ cluster_name }}
 #SBATCH -A {{ slurm_cluster_account }}
-#SBATCH -N 1 --gres=gpu:{{ gpus_per_node | default(0) }}
-#SBATCH -t 2:00:00
+#SBATCH -p {{ slurm_partition_name }}
+#SBATCH -N {{ benchmarks_mfc_nodes | default(1) }}
+#SBATCH --gres=gpu:{{ gpus_per_node }}
+#SBATCH --ntasks-per-node={{ gpus_per_node }}
+#SBATCH -t {{ benchmarks_mfc_walltime }}
 #SBATCH -o mfc-%j.out
 #SBATCH -e mfc-%j.err
-
-cd $SLURM_SUBMIT_DIR
-module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
-"{{ benchmarks_dir }}/mfc/src/mfc.sh" run <case-dir> -j {{ ansible_facts.processor_vcpus | default(4) }}
+export MFC_MODE="${MFC_MODE:-gpu}"
+{% else %}
+#SBATCH -J mfc-{{ cluster_name }}
+#SBATCH -A {{ slurm_cluster_account }}
+#SBATCH -p {{ slurm_partition_name }}
+#SBATCH -N {{ benchmarks_mfc_nodes | default(1) }}
+#SBATCH --ntasks={{ benchmarks_mfc_cpu_tasks }}
+#SBATCH -t {{ benchmarks_mfc_walltime }}
+#SBATCH -o mfc-%j.out
+#SBATCH -e mfc-%j.err
+export MFC_MODE="${MFC_MODE:-cpu}"
+{% endif %}
+exec "{{ benchmarks_dir }}/mfc/mfc-run.sh"

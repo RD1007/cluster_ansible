@@ -1,0 +1,264 @@
+#!/usr/bin/env bash
+# Run one MFC case inside mfc.sif.
+#
+# MFC_MODE=cpu|gpu|auto   auto: GPU when the allocation requested GPUs
+# MFC_CASE                case.py, or a path relative to the image tree
+# MFC_TARGETS             stages, default pre_process simulation post_process
+# MFC_REBUILD=1           let this case compile into a writable build dir
+# MFC_N                   ranks for a CPU run outside Slurm
+# MFC_SRUN_MPI            srun --mpi value, default pmix
+# MFC_APPTAINER_EXTRA     extra arguments inserted before the image path
+#
+# Inside Slurm every rank is: srun → mfc-rank.sh → apptainer exec <binary>.
+# Outside Slurm this is a single node and mpirun runs inside the image.
+set -euo pipefail
+
+ROOT="{{ benchmarks_dir }}/mfc"
+SIF="${MFC_SIF:-${ROOT}/mfc.sif}"
+CASE_SPEC="${MFC_CASE:-{{ benchmarks_mfc_case }}}"
+TARGETS="${MFC_TARGETS:-{{ benchmarks_mfc_targets }}}"
+MODE="${MFC_MODE:-auto}"
+SRUN_MPI="${MFC_SRUN_MPI:-pmix}"
+RANK_SH="${ROOT}/mfc-rank.sh"
+
+if [[ ! -f "${SIF}" ]]; then
+    echo "No ${SIF}. Build it with: sudo ${ROOT}/build.sh" >&2
+    exit 1
+fi
+
+if [[ "${MODE}" == auto ]]; then
+    if [[ -n "${SLURM_JOB_GPUS:-}${SLURM_GPUS:-}${SLURM_GPUS_ON_NODE:-}" ]]; then
+        MODE=gpu
+    else
+        MODE=cpu
+    fi
+fi
+case "${MODE}" in
+    cpu|gpu) ;;
+    *) echo "MFC_MODE must be auto, cpu, or gpu (got ${MODE})" >&2; exit 1 ;;
+esac
+
+if [[ "${CASE_SPEC}" == /* ]]; then
+    case_py="${CASE_SPEC}"
+    if [[ ! -f "${case_py}" ]]; then
+        echo "Case file not found: ${case_py}" >&2
+        exit 1
+    fi
+else
+    rel_dir="$(dirname "${CASE_SPEC}")"
+    base="$(basename "${CASE_SPEC}")"
+    dest="${ROOT}/cases/${SLURM_JOB_ID:-local}/$(basename "${rel_dir}")"
+    mkdir -p "${dest}"
+    if [[ ! -f "${dest}/${base}" ]]; then
+        apptainer exec --bind "${dest}:${dest}" "${SIF}" \
+            cp -a "/opt/MFC-${MODE}/${rel_dir}/." "${dest}/"
+    fi
+    case_py="${dest}/${base}"
+fi
+case_dir="$(dirname "${case_py}")"
+
+if [[ "${MFC_REBUILD:-0}" == 1 ]]; then
+    MFC_BUILD_OVERLAY="${ROOT}/work/${MODE}"
+    mkdir -p "${MFC_BUILD_OVERLAY}"
+    if [[ ! -d "${MFC_BUILD_OVERLAY}/install" ]]; then
+        apptainer exec --bind "${MFC_BUILD_OVERLAY}:/cache" "${SIF}" \
+            bash -c "cp -a /opt/MFC-${MODE}/build/. /cache/"
+    fi
+    rebuild_flag=()
+else
+    MFC_BUILD_OVERLAY=""
+    rebuild_flag=(--no-build)
+fi
+export MFC_BUILD_OVERLAY
+
+apptainer_cmd() {
+    local -a cmd=(apptainer exec --cleanenv --writable-tmpfs --bind "${case_dir}:${case_dir}")
+    if [[ "${MODE}" == gpu ]]; then
+        cmd+=(--nv)
+    fi
+    if [[ -n "${MFC_BUILD_OVERLAY}" ]]; then
+        cmd+=(--bind "${MFC_BUILD_OVERLAY}:/opt/MFC-${MODE}/build")
+    fi
+    if [[ -n "${MFC_APPTAINER_EXTRA:-}" ]]; then
+        # shellcheck disable=SC2206
+        local extra=(${MFC_APPTAINER_EXTRA})
+        cmd+=("${extra[@]}")
+    fi
+    cmd+=("${SIF}")
+    "${cmd[@]}" "$@"
+}
+
+field() {
+    local line="$1" key="$2" token
+    # shellcheck disable=SC2086
+    for token in ${line}; do
+        if [[ "${token}" == "${key}="* ]]; then
+            printf '%s\n' "${token#"${key}"=}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+declare -a hosts=() counts=()
+
+if [[ -n "${SLURM_JOB_ID:-}" ]]; then
+    # A heterogeneous job's SLURM_JOB_ID is "<id>+0" inside the first
+    # component. Asking scontrol for that id returns only that component,
+    # so the other nodes (and their GPU counts) never appear.
+    job_id="${SLURM_JOB_ID%%+*}"
+    while IFS= read -r line; do
+        nodelist="$(field "${line}" NodeList || true)"
+        numtasks="$(field "${line}" NumTasks || true)"
+        [[ -z "${nodelist}" || "${nodelist}" == "(null)" || -z "${numtasks}" ]] && continue
+        mapfile -t component_hosts < <(scontrol show hostnames "${nodelist}")
+        [[ "${#component_hosts[@]}" -eq 0 ]] && continue
+        base=$((numtasks / ${#component_hosts[@]}))
+        rem=$((numtasks % ${#component_hosts[@]}))
+        for i in "${!component_hosts[@]}"; do
+            n="${base}"
+            if [[ "${i}" -lt "${rem}" ]]; then
+                n=$((n + 1))
+            fi
+            hosts+=("${component_hosts[$i]}")
+            counts+=("${n}")
+        done
+    done < <(scontrol -o show job "${job_id}")
+
+    if [[ "${#hosts[@]}" -eq 0 ]]; then
+        mapfile -t hosts < <(scontrol show hostnames "${SLURM_JOB_NODELIST}")
+        per="${SLURM_NTASKS:-1}"
+        per=$((per / ${#hosts[@]}))
+        [[ "${per}" -lt 1 ]] && per=1
+        for _ in "${hosts[@]}"; do
+            counts+=("${per}")
+        done
+    fi
+
+    if [[ "${MODE}" == gpu ]]; then
+        probe=(srun --export=ALL --ntasks-per-node=1)
+        het=0
+        if [[ -n "${SLURM_HET_SIZE:-}" && "${SLURM_HET_SIZE}" -gt 1 ]]; then
+            het=1
+            probe+=(--het-group="$(seq -s, 0 $((SLURM_HET_SIZE - 1)))")
+        fi
+        declare -A gpu_of=()
+        while read -r tag host ngpu; do
+            [[ "${tag}" == MFCNODE ]] || continue
+            gpu_of["${host}"]=$((ngpu))
+        done < <("${probe[@]}" bash -c 'n=${SLURM_GPUS_ON_NODE:-0}; if [[ ${n} -eq 0 ]]; then n=$(nvidia-smi -L 2>/dev/null | wc -l); fi; echo MFCNODE $(hostname -s) ${n}')
+        counts=()
+        for host in "${hosts[@]}"; do
+            key="${host%%.*}"
+            ngpu="${gpu_of[${key}]:-${gpu_of[${host}]:-0}}"
+            if [[ "${ngpu}" -lt 1 ]]; then
+                echo "GPU mode: ${host} has no GPU in this allocation." >&2
+                exit 1
+            fi
+            counts+=("${ngpu}")
+        done
+    else
+        het=0
+        [[ -n "${SLURM_HET_SIZE:-}" && "${SLURM_HET_SIZE}" -gt 1 ]] && het=1
+    fi
+else
+    het=0
+    if [[ "${MODE}" == gpu ]]; then
+        if ! total="$(nvidia-smi -L 2>/dev/null | wc -l)"; then
+            echo "GPU mode needs nvidia-smi on this machine." >&2
+            exit 1
+        fi
+        total=$((total))
+    else
+        total="${MFC_N:-$(nproc)}"
+    fi
+    if [[ "${total}" -lt 1 ]]; then
+        echo "No ranks to launch (mode=${MODE})." >&2
+        exit 1
+    fi
+    hosts=("$(hostname -s)")
+    counts=("${total}")
+fi
+
+total=0
+uniform=1
+first="${counts[0]}"
+for n in "${counts[@]}"; do
+    if [[ "${n}" -lt 1 ]]; then
+        echo "Refusing to launch a node with ${n} ranks (mode=${MODE})." >&2
+        exit 1
+    fi
+    [[ "${n}" == "${first}" ]] || uniform=0
+    total=$((total + n))
+done
+
+if [[ "${uniform}" -eq 1 && "${het}" -eq 0 ]]; then
+    dry_nodes="${#hosts[@]}"
+    dry_tpn="${first}"
+else
+    # mfc.sh records nodes × tasks-per-node. Asymmetric placements have no
+    # single tasks-per-node, so record the real rank count as one node.
+    dry_nodes=1
+    dry_tpn="${total}"
+fi
+
+gpu_flag=()
+[[ "${MODE}" == gpu ]] && gpu_flag=(--gpu acc)
+
+# shellcheck disable=SC2086
+apptainer_cmd bash -c "source /opt/mfc-env-${MODE}.sh && cd /opt/MFC-${MODE} && ./mfc.sh run $(printf '%q' "${case_py}") --name mfcjob --nodes ${dry_nodes} --tasks-per-node ${dry_tpn} ${rebuild_flag[*]:-} ${gpu_flag[*]:-} --dry-run -t ${TARGETS}"
+
+script="${case_dir}/mfcjob.sh"
+if [[ ! -f "${script}" ]]; then
+    echo "mfc.sh did not write ${script}" >&2
+    exit 1
+fi
+mapfile -t bins < <(grep -oE '/opt/MFC-[^ "]+/bin/(pre_process|simulation|post_process)' "${script}" | awk '!seen[$0]++')
+if [[ "${#bins[@]}" -eq 0 ]]; then
+    echo "No pre_process, simulation, or post_process binary listed in ${script}" >&2
+    exit 1
+fi
+for bin in "${bins[@]}"; do
+    if ! apptainer_cmd test -x "${bin}"; then
+        echo "Missing ${bin}. Rebuild this case with MFC_REBUILD=1, or rebuild the image." >&2
+        exit 1
+    fi
+done
+
+echo "MFC ${MODE}: ${total} ranks across ${#hosts[@]} node(s), case ${case_py}"
+
+if [[ -z "${SLURM_JOB_ID:-}" ]]; then
+    for bin in "${bins[@]}"; do
+        apptainer_cmd bash -c "source /opt/mfc-env-${MODE}.sh && cd $(printf '%q' "${case_dir}") && mpirun -np ${total} $(printf '%q' "${bin}")"
+    done
+    exit 0
+fi
+
+run_dir="${ROOT}/run/${SLURM_JOB_ID}"
+mkdir -p "${run_dir}"
+hostfile="${run_dir}/hostfile"
+: > "${hostfile}"
+for i in "${!hosts[@]}"; do
+    for ((r = 0; r < counts[i]; r++)); do
+        printf '%s\n' "${hosts[$i]}" >> "${hostfile}"
+    done
+done
+
+export MFC_MODE="${MODE}"
+export MFC_SIF="${SIF}"
+export MFC_CASE_DIR="${case_dir}"
+
+cmd=(srun --mpi="${SRUN_MPI}" --kill-on-bad-exit=1 --export=ALL)
+if [[ "${het}" -eq 1 ]]; then
+    cmd+=(--het-group="$(seq -s, 0 $((SLURM_HET_SIZE - 1)))")
+fi
+if [[ "${uniform}" -eq 1 && "${het}" -eq 0 ]]; then
+    cmd+=(--nodes="${#hosts[@]}" --ntasks-per-node="${first}")
+else
+    export SLURM_HOSTFILE="${hostfile}"
+    cmd+=(--distribution=arbitrary --ntasks="${total}")
+fi
+
+for bin in "${bins[@]}"; do
+    "${cmd[@]}" "${RANK_SH}" "${bin}"
+done

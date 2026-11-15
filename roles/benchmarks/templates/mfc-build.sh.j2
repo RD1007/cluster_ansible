@@ -1,10 +1,38 @@
 #!/usr/bin/env bash
-# Scaffolded by roles/benchmarks — edit freely, this is a starting point,
-# not a working build. MFC's own ./mfc.sh build wrapper does the real
-# work; the right --gpu/MPI-backend flags need the real toolchain in front
-# of you to pick correctly.
+# Build /apps/benchmarks/mfc/mfc.sif from the pinned MFC checkout.
+# The image contains two trees:
+#   /opt/MFC-cpu  gfortran + OpenMPI, no GPU
+#   /opt/MFC-gpu  nvfortran + OpenMPI, OpenACC
+# Both trees are compiled for the default case (benchmarks_mfc_case). One image covers
+# a CPU-only job, a single GPU node, and a multi-node job whose nodes do
+# not have the same GPU count. mfc-run.sh picks the tree. A different case
+# is compiled on the shared filesystem with MFC_REBUILD=1.
+#
+# Needs network (Ubuntu packages, the NVIDIA HPC SDK, the OpenMPI tarball)
+# and root, because this definition installs packages. Run it once, on a
+# build host, before the case jobs:
+#   sudo /apps/benchmarks/mfc/build.sh
+# Set MFC_REBUILD=1 to overwrite an existing image.
 set -euo pipefail
-cd "$(dirname "$0")/src"
+cd "$(dirname "$0")"
 
-module load gcc/{{ sw.gcc.version }} openmpi/{{ sw.openmpi.version }}
-./mfc.sh build   # add --gpu once nvidia_hpc_sdk's nvfortran is confirmed working
+sif="mfc.sif"
+if [[ -f "${sif}" && "${MFC_REBUILD:-0}" != 1 ]]; then
+    echo "${sif} already exists. Set MFC_REBUILD=1 to rebuild."
+    exit 0
+fi
+if [[ "$(id -u)" -ne 0 ]]; then
+    echo "apptainer build of mfc.def installs packages. Run: sudo $0" >&2
+    exit 1
+fi
+if [[ ! -f src/mfc.sh ]]; then
+    echo "Missing $(pwd)/src (the pinned MFC checkout)." >&2
+    exit 1
+fi
+
+args=()
+if [[ "${MFC_REBUILD:-0}" == 1 ]]; then
+    args+=(--force)
+fi
+apptainer build "${args[@]}" "${sif}" mfc.def
+echo "Built $(pwd)/${sif}"
