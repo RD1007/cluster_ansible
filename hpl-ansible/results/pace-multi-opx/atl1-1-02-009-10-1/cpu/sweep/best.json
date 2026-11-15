@@ -1,0 +1,35 @@
+{
+  "name": "cpu/sweep/case01",
+  "layout": "socket",
+  "ranks": 2,
+  "threads": 4,
+  "blas": "openblas",
+  "env": {},
+  "tv": "WR11C2R4",
+  "n": 14592,
+  "nb": 192,
+  "p": 1,
+  "q": 2,
+  "time": 5.22,
+  "gflops": 397.09,
+  "pmap": 0,
+  "depths": [
+    1
+  ],
+  "bcasts": [
+    1
+  ],
+  "rfacts": [
+    1
+  ],
+  "ndivs": [
+    2
+  ],
+  "pfacts": [
+    2
+  ],
+  "nbmins": [
+    4
+  ],
+  "check": "PASSED"
+}

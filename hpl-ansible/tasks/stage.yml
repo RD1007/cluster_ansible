@@ -1,0 +1,103 @@
+# One HPL stage: plan -> run -> parse -> fetch. `st` = {mode, stage}.
+# multinode.yml reuses it with stage_root (its work dir), stage_plan_args (hosts,
+# srun options) and stage_results (results subfolder) set; tune.yml leaves them unset.
+# bringup.yml also sets stage_hw (a hw.json with tiny problem sizes).
+- name: "{{ st.mode }}/{{ st.stage }}"
+  when:
+    - hpl_run_cpu | bool if st.mode == 'cpu' else hpl_run_gpu | bool
+    - not (hpl_mode_failed | default({}))[st.mode] | default(false)
+  vars:
+    stage_dir: "{{ stage_root | default(hpl_workdir) }}/{{ st.mode }}/{{ st.stage }}"
+    tool: python3 {{ hpl_workdir }}/hplgen.py
+  block:
+    - name: "{{ st.mode }}/{{ st.stage }} | already done?"
+      ansible.builtin.stat:
+        path: "{{ stage_dir }}/best.json"
+      register: done
+
+    - name: "{{ st.mode }}/{{ st.stage }} | plan"
+      ansible.builtin.command: >-
+        {{ tool }} plan --hw {{ stage_hw | default(hpl_workdir ~ '/hw.json') }} --mode {{ st.mode }} --stage {{ st.stage }}
+        --root {{ stage_root | default(hpl_workdir) }} --bin-dir {{ hpl_bin_dir }}
+        --cpu-sif {{ hpl_cpu_sif }} --gpu-sif {{ hpl_gpu_sif }} {{ stage_plan_args | default('') }}
+      register: plan
+      when: not (hpl_resume | bool and done.stat.exists)
+
+    - name: "{{ st.mode }}/{{ st.stage }} | planned cases"
+      ansible.builtin.debug:
+        var: plan.stdout_lines
+      when: plan is not skipped
+
+    - name: "{{ st.mode }}/{{ st.stage }} | drop caches, compact memory"
+      ansible.builtin.shell: sync && echo 3 > /proc/sys/vm/drop_caches && echo 1 > /proc/sys/vm/compact_memory
+      become: true
+      when: plan is not skipped and apply_system_tuning | bool
+      changed_when: true
+
+    - name: "{{ st.mode }}/{{ st.stage }} | run (tail -f {{ stage_dir }}/case*/hpl.log)"
+      ansible.builtin.command: bash {{ stage_dir }}/run_all.sh
+      environment: "{{ stage_env | default(hpl_run_env) }}"
+      async: "{{ hpl_stage_timeout }}"
+      poll: 30
+      register: run
+      failed_when: false
+      when: plan is not skipped
+
+    # Multi-node only: what the network setting did. NCCL logs the network it used
+    # (NCCL_DEBUG=INFO in the presets); Open MPI only shows up here if a named
+    # transport couldn't start.
+    - name: "{{ st.mode }}/{{ st.stage }} | network"
+      when: stage_results is defined and run is not skipped
+      ansible.builtin.shell: |
+        cd {{ stage_dir | quote }} || exit 0
+        grep -h -o -E 'Using network [A-Za-z0-9_]+' case*/hpl.log | sort | uniq -c
+        grep -h -m1 -E 'cannot be selected|No components were able to be opened|NET/Plugin.*(fail|Fail|could not)' case*/hpl.log | sort -u | head -3
+        true
+      register: net
+      changed_when: false
+
+    - name: "{{ st.mode }}/{{ st.stage }} | network used"
+      when: net is not skipped
+      vars:
+        net_env: >-
+          {%- for k, v in stage_env.items() if k is match('^(OMPI_MCA_(pml|mtl|btl)|FI_PROVIDER|UCX_TLS|NCCL_NET.*)$') -%}
+          {{ k }}={{ v }} {% endfor -%}
+      ansible.builtin.debug:
+        msg: "{{ ['hpl_multi_net=' ~ hpl_multi_net ~ ': ' ~ net_env] + net.stdout_lines }}"
+
+    - name: "{{ st.mode }}/{{ st.stage }} | parse"
+      ansible.builtin.command: "{{ tool }} parse {{ stage_dir }}"
+      register: parsed
+      changed_when: false
+      failed_when: false
+
+    - name: "{{ st.mode }}/{{ st.stage }} | results"
+      ansible.builtin.debug:
+        msg: "{{ parsed.stdout_lines + ([] if run is skipped else run.stdout_lines | default([]) | select('search', 'failed') | list) }}"
+
+    - name: "{{ st.mode }}/{{ st.stage }} | fetch results"
+      ansible.builtin.fetch:
+        src: "{{ stage_dir }}/{{ item }}"
+        dest: "{{ results_dir }}/{{ stage_results | default(inventory_hostname) }}/{{ st.mode }}/{{ st.stage }}/"
+        flat: true
+        fail_on_missing: false
+      loop: [results.csv, best.json]
+
+    # NCCL can't be told "anything but sockets" without naming a network, and the
+    # ucx preset lets it pick HPC-X's IB plugin itself; so check what it used.
+    # Stops the play: later stages would run over TCP too.
+    - name: "{{ st.mode }}/{{ st.stage }} | not over TCP"
+      when: net is not skipped and hpl_multi_net != 'tcp'
+      ansible.builtin.assert:
+        that: net.stdout is not search('Using network Socket')
+        fail_msg: >-
+          NCCL sent HPL's data over TCP sockets ("Using network Socket") although
+          hpl_multi_net is {{ hpl_multi_net }}; see {{ stage_dir }}/case*/hpl.log.
+          Fix the network, or set hpl_multi_net: tcp to run over IP on purpose.
+        quiet: true
+
+    # later stages of this mode need a best.json, so stop the mode here
+    - name: "{{ st.mode }}/{{ st.stage }} | mark mode failed"
+      ansible.builtin.set_fact:
+        hpl_mode_failed: "{{ hpl_mode_failed | default({}) | combine({st.mode: true}) }}"
+      when: parsed.rc != 0

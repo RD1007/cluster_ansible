@@ -1,0 +1,22 @@
+all:
+  children:
+    # Any x86-64 Linux host with Apptainer >= 1.2 and --fakeroot (or root).
+    build:
+      hosts:
+        localhost:
+          ansible_connection: local
+    # The benchmark nodes (3-node cluster, see ../CLAUDE.md). Fill in when the
+    # hardware arrives. hw_profile defaults to epyc9655-rtxpro6000 (group_vars).
+    # slurm_node_name: the node's name in Slurm, if it differs from the inventory
+    # name; multinode.yml passes it to srun --nodelist.
+    hpl_nodes:
+      hosts:
+        node1:
+          ansible_host: CHANGE_ME
+          # ansible_user: you
+          # slurm_node_name: node1
+        node2:
+          ansible_host: CHANGE_ME
+        node3:
+          ansible_host: CHANGE_ME
+          hw_profile: epyc9355-rtxpro6000

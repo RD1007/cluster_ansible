@@ -1,0 +1,15 @@
+{
+  "name": "gpu/preflight/case00",
+  "ranks": 2,
+  "env": {
+    "HPL_EMULATE_DOUBLE_PRECISION": 0
+  },
+  "tv": "WR0",
+  "n": 20480,
+  "nb": 512,
+  "p": 1,
+  "q": 2,
+  "time": 2.19,
+  "gflops": 2617.0,
+  "check": "PASSED"
+}

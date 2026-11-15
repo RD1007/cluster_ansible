@@ -1,0 +1,49 @@
+# PACE Phoenix gpu-rtxpro-blackwell node, 2 of its 8 RTX PRO 6000 Blackwell (Server
+# Edition) GPUs and 16 of its 64 cores. For tests/pace/multi-gpu.sbatch: checks that
+# multinode.yml works across real GPU nodes (srun, PMIx into the NVIDIA image, one
+# rank per GPU, NCCL between nodes). 2 GPUs per node because the nodes are shared and
+# 4 free GPUs on two nodes at once is rare. Use pace-rtxpro for 4.
+cpu:
+  model: Intel Xeon 6737P (16 of 64 cores)
+  sockets: 2
+  cores_per_socket: 8             # the job's share: 2 tasks x 8 cpus
+  ccds_per_socket: 1
+  nps: 1
+  base_ghz: 2.0
+  dp_flops_per_cycle: 32
+  march: x86-64-v4
+
+memory:
+  ddr_gib: 120                    # the job's --mem=128G, not the node's RAM
+  cxl_gib: 0
+  use_cxl: false
+  os_reserve_gib: 8
+
+gpu:
+  model: NVIDIA RTX PRO 6000 Blackwell
+  count: 2
+  sm: 120
+  usable_mem_gib: 94
+  fp64_tflops: 1.97
+  nvlink: false
+
+tuning:
+  cpu:                            # unused (hpl_run_cpu: false) but needed for estimates
+    expected_efficiency: 0.75
+    sweep_seconds: 60
+    final_mem_fraction: 0.5
+    layouts: [socket]
+    blas: [openblas]
+    nbs: [256]
+    grids_per_layout: 1
+    fine: {}
+  gpu:
+    hpl_script: /workspace/hpl.sh
+    expected_efficiency: 0.70
+    preflight_n: 20480
+    sweep_seconds: 20
+    final_mem_fraction: 0.5       # keeps the multi-node final to about a minute
+    nbs: [512]                    # the 4-GPU PACE winner (job 14519677)
+    grids_per_layout: 2
+    emulation_modes: [2]          # Ozaki-II, the 4-GPU winner; Ozaki-I crashes on sm_120
+    extra_env: {}

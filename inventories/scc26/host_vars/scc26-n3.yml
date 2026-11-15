@@ -5,3 +5,7 @@
 cx7_ports:
   - {ifname: ens1f0, pci: "TBD"}
   - {ifname: ens1f1, pci: "TBD"}
+
+# hpl-ansible: node 3 has 2x EPYC 9355 (docs/13-hardware-proposal.md); nodes 1-2
+# use hpl-ansible's default profile, epyc9655-rtxpro6000
+hw_profile: epyc9355-rtxpro6000

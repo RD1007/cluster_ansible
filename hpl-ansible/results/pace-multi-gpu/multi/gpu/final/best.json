@@ -1,0 +1,17 @@
+{
+  "name": "gpu/final/case00",
+  "nodes": 2,
+  "rpn": 2,
+  "ranks": 4,
+  "env": {
+    "HPL_EMULATE_DOUBLE_PRECISION": 2
+  },
+  "tv": "WR0",
+  "n": 158720,
+  "nb": 512,
+  "p": 1,
+  "q": 4,
+  "time": 42.92,
+  "gflops": 62100.0,
+  "check": "PASSED"
+}

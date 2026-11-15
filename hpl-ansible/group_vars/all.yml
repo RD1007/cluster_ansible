@@ -1,0 +1,199 @@
+# Hardware profile in hardware/<name>.yml; drives every HPL parameter.
+hw_profile: epyc9655-rtxpro6000
+# Deep-merged over the profile's `tuning:` section, e.g.
+#   -e '{"hpl_tuning_overrides": {"cpu": {"layouts": ["ccd"], "blas": ["blis"]}}}'
+hpl_tuning_overrides: {}
+
+# ---- build (build.yml) ----
+build_dir: "{{ playbook_dir }}/build"
+apptainer_build_flags: --fakeroot
+blis_tag: AOCL-5.3
+blis_commit: 9212e3b464ef3310b093d4405222ec79afd147b4   # what blis_tag must point at
+cpu_image_variants:
+  - {name: znver5, march: znver5}        # for the EPYC 9655 target
+  - {name: portable, march: x86-64-v4}   # runs on any AVX-512 x86 (smoke tests)
+# FP64 emulation needs >= 25.04; Ozaki-II (HPL_EMULATE_DOUBLE_PRECISION=2) >= 26.02.
+# Pinned by digest: hpc-benchmarks:26.02.01 as of 2026-10-25.
+gpu_image: docker://nvcr.io/nvidia/hpc-benchmarks@sha256:848d0dede0058d7fd5aff6a25d4282412090a72a7d6b524ac3aba781331524e7
+force_rebuild: false
+
+# ---- target node (prep.yml / tune.yml) ----
+hpl_workdir: "{{ ansible_env.HOME }}/hpl-work"
+hpl_image_dir: "{{ hpl_workdir }}/images"
+hpl_copy_images: true                    # false if build_dir is on a shared filesystem
+hpl_cpu_sif: "{{ hpl_image_dir }}/hpl-cpu-znver5.sif"
+hpl_gpu_sif: "{{ hpl_image_dir }}/hpc-benchmarks.sif"
+hpl_run_cpu: true
+hpl_run_gpu: true
+hpl_stages:
+  - {mode: cpu, stage: sweep}
+  - {mode: cpu, stage: fine}
+  - {mode: cpu, stage: final}
+  - {mode: gpu, stage: preflight}
+  - {mode: gpu, stage: sweep}
+  - {mode: gpu, stage: final}
+hpl_resume: true                         # skip stages that already have best.json
+hpl_stage_timeout: 28800                 # seconds per stage
+hpl_strict_hw_check: false               # fail prep.yml on any hardware warning
+hpl_required_env: []                     # controller env vars that must be set (tasks/guard.yml)
+# Needs root: THP=always, numa_balancing=0, no CXL demotion, performance governor,
+# GPU persistence mode, drop caches before each stage.
+apply_system_tuning: false
+# GPU power cap in watts per GPU, applied by prep.yml whether or not
+# apply_system_tuning is on (needs sudo). Team plan: start at 300 W (Max-Q
+# level) because the chassis airflow is specced for other cards, watch temps,
+# then raise in steps. The 10 kW budget allows up to 450 W with CPU caps
+# (see CLAUDE.md next to hpl-ansible/). "max" = board max, "" = leave alone.
+gpu_power_limit_w: 300
+# Optional GPU clock lock "min,max" in MHz (nvidia-smi -lgc), e.g. "1500,2100".
+# Often gives more GFLOPS per watt than a power cap alone. "" = reset to default.
+gpu_clock_lock_mhz: ""
+# Extra environment for compile.yml and run scripts
+# (HPL_SIF: "" runs xhpl natively, XHPL=..., DDR_NODES=..., PATH for a native MPI)
+hpl_run_env: {}
+
+# ---- backup / variant xhpl builds (compile.yml) ----
+# Classic `make arch=<name>` build from templates/Make.hpl.j2, on the node itself.
+# Use it when the image's xhpl is broken, or to try other flags/BLAS builds without
+# rebuilding the image. Each variant becomes {{ hpl_bin_dir }}/xhpl-<name>, which run
+# scripts prefer over the image's /opt/hpl/bin/xhpl-<name>; add a new <name> to
+# tuning.cpu.blas to sweep it. Compile and run in the same environment: both in the
+# image (default), or both native (hpl_compile_exec: [] plus HPL_SIF: "" in hpl_run_env).
+hpl_version: "2.3"
+hpl_url: https://netlib.org/benchmark/hpl/hpl-{{ hpl_version }}.tar.gz
+hpl_sha256: 32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830
+hpl_bin_dir: "{{ hpl_workdir }}/bin"
+# --cleanenv: host modules (CC, CPATH, LIBRARY_PATH, ...) must not leak into the image
+hpl_compile_exec: [apptainer, exec, --cleanenv, --bind, "{{ hpl_workdir }}", "{{ hpl_cpu_sif }}"]
+hpl_cc: mpicc
+hpl_cflags: -O3 -march={{ hw.cpu.march }} -fomit-frame-pointer -funroll-loops -fopenmp
+hpl_ldflags: -fopenmp
+hpl_opts: -DHPL_CALL_CBLAS               # add -DHPL_DETAILED_TIMING for per-phase timers
+hpl_compile_variants: []
+#  - {name: blis, lalib: "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm"}
+#  - {name: openblas, lalib: "-lopenblas -lm"}
+#  - {name: blis-native, lalib: "-L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm",
+#     cflags: "-O3 -march=native -fopenmp"}
+
+# ---- DGEMM benchmark (bench.yml) ----
+# Builds tools/dgemm_bench.c per BLAS in tuning.cpu.blas and runs it with every
+# rank busy at once, over all layouts x env_variants. Tells you whether BLAS is
+# the bottleneck before spending hours on HPL runs.
+hpl_run_bench: true
+hpl_bench_blas:                          # link flags, paths inside the image
+  blis: -L/opt/blis/lib -Wl,-rpath,/opt/blis/lib -lblis-mt -lm
+  openblas: -lopenblas -lm
+
+results_dir: "{{ playbook_dir }}/results"
+
+# ---- bring-up checks (bringup.yml) ----
+# First-day checks, then a report in results/bringup/. See bringup.yml.
+bringup_net: true                        # MPI tests across nodes (pairs, NIC map, all nodes)
+bringup_step_minutes: 3                  # time limit per MPI test (a link that doesn't work may hang)
+bringup_smoke: true                      # tiny HPL across nodes per mode (seconds)
+bringup_gpu_mpicc: /usr/local/mpi/bin/mpicc   # HPC-X's mpicc in the NVIDIA image
+
+# ---- multi-node (multinode.yml) ----
+# Runs HPL across nodes with srun, started from one launcher node. Starts from the
+# launcher's single-node results (run tune.yml first), then sweeps grids at full
+# scale and does one big final run. Needs Slurm with PMIx (`srun --mpi=list`),
+# the same hpl_workdir path and images on every node, and passwordless SSH
+# between nodes (HPL.dat is copied unless hpl_multi_workdir is on a shared FS).
+# Run it inside an allocation that holds the nodes (salloc/sbatch, see README).
+hpl_run_multi: true
+hpl_multi_launcher: ""                   # inventory host that runs srun; "" = first in hpl_nodes
+# Inventory hosts per mode; null = automatic:
+#   gpu: every hpl_nodes host with GPUs (all must have the same GPU count)
+#   cpu: hosts with the launcher's hw_profile (mixed CPUs would run at the slowest
+#        node's speed, so node 3's EPYC 9355 is left out of CPU runs)
+hpl_multi_gpu_hosts: null
+hpl_multi_cpu_hosts: null
+hpl_multi_workdir: "{{ hpl_workdir }}/multi"
+hpl_multi_stages:
+  - {mode: gpu, stage: sweep}
+  - {mode: gpu, stage: final}
+  - {mode: cpu, stage: sweep}
+  - {mode: cpu, stage: final}
+# Extra srun options, e.g. "--mpi=pmix --gpus-per-node=4" or "--mpi=pmix --jobid=1234".
+# A hung case otherwise holds its stage until hpl_stage_timeout; "--time=<minutes>"
+# caps each case (size it for the final run).
+hpl_srun_args: --mpi=pmix
+
+# Network between nodes. Picks one entry of hpl_multi_net_presets for each mode.
+# Every preset but tcp keeps HPL's data off TCP: it names the MPI transport and,
+# for GPU runs, NCCL's network, with TCP excluded, so a transport that can't start
+# stops the run with an error instead of quietly falling back to TCP. multinode.yml
+# also refuses hpl_run_env settings that select TCP, and fails a stage whose NCCL
+# log says it used sockets. (Start-up still uses TCP: Slurm/PMIx and NCCL's
+# bootstrap exchange addresses over IP. That isn't HPL's traffic.)
+#   opx   Omni-Path (CN5000), the team's cluster. CPU: Open MPI cm + libfabric opx.
+#         GPU: NCCL through its OFI plugin over opx (the only NCCL route to opx);
+#         HPC-X's MPI through UCX with TCP excluded (verbs, if the CN5000 offers
+#         them). Binds the host's libfabric into both images.
+#   ucx   InfiniBand through UCX, TCP excluded: PACE. GPU: NCCL's IB plugin.
+#   tcp   plain TCP on any IP network. Never chosen for you: only if you decide to
+#         run over IP (slow; NCCL sockets, Open MPI ob1/tcp).
+# Set single variables on top of the preset with hpl_run_env.
+hpl_multi_net: opx
+# opx: the host's libfabric with the opx provider, one per mode. The images' own
+# libfabric has no opx, so rank.sh binds the mode's file over it
+# (hpl_image_libfabric). Two builds, because the vendor's CUDA build forces FI_HMEM
+# and aborts at startup unless a GPU is visible (seen on the team's Omni-Path test
+# nodes; cluster_ansible docs/16-mpi-fabric.md):
+#   cpu: a build without CUDA (cluster_ansible roles/libfabric_cpu installs one in
+#        /apps/libfabric-nocuda)
+#   gpu: the vendor's CUDA build. It must be libfabric 2.x: NCCL's OFI plugin needs
+#        symbol version FABRIC_1.8.
+# Both must load under the images' glibc 2.39. multinode.yml and bringup.yml check
+# this on every node before running.
+hpl_host_libfabric:
+  cpu: /apps/libfabric-nocuda/lib/libfabric.so.1
+  gpu: /usr/lib/x86_64-linux-gnu/libfabric.so.1
+# where each image loads libfabric from (fixed by the image)
+hpl_image_libfabric:
+  cpu: /usr/lib/x86_64-linux-gnu/libfabric.so.1   # Ubuntu Open MPI's mtl/ofi
+  gpu: /opt/amazon/efa/lib/libfabric.so.1         # NCCL's OFI plugin (aws-ofi-nccl)
+# the library in each image that loads libfabric (the load check runs ldd on it)
+hpl_image_libfabric_user:
+  cpu: /usr/lib/x86_64-linux-gnu/openmpi/lib/openmpi3/mca_mtl_ofi.so
+  gpu: /opt/amazon/aws-ofi-nccl/lib/libnccl-net-ofi.so
+# NIC per node, per mode: "slurm-name=value,..." for the preset's HPL_NIC_VAR.
+# On the switchless triangle each NIC reaches only the node it's cabled to, so a
+# 2-node run must use the NIC that links the two. bringup.yml finds these and
+# writes them to results/bringup/nic-map.yml: pass it with -e @results/bringup/nic-map.yml.
+hpl_nic_map: {}
+# Environment for each mode's ranks; rank.sh forwards OMPI_ FI_ UCX_ NCCL_ PMIX_
+# into the container and adds HPL_APPTAINER_ARGS to apptainer's options.
+# NCCL_DEBUG=INFO with INIT,NET logs the network NCCL used.
+hpl_multi_net_presets:
+  opx:
+    cpu:                                  # Open MPI cm + libfabric opx
+      OMPI_MCA_pml: cm
+      OMPI_MCA_mtl: ofi
+      OMPI_MCA_mtl_ofi_provider_include: opx
+      FI_PROVIDER: opx
+      HPL_NIC_VAR: FI_OPX_HFI_SELECT      # picks the CN5000 (HFI) by unit number, see fi_opx(7)
+      HPL_APPTAINER_ARGS: --bind {{ hpl_host_libfabric.cpu }}:{{ hpl_image_libfabric.cpu }}
+    gpu:
+      # NCCL (HPL's bulk traffic): its OFI plugin over opx. NCCL_NET names the
+      # plugin's network, so NCCL can't fall back to sockets.
+      NCCL_NET_PLUGIN: /opt/amazon/aws-ofi-nccl/lib/libnccl-net-ofi.so
+      NCCL_NET: Libfabric
+      FI_PROVIDER: opx
+      # The CUDA build of opx aborts ("GDRCopy cannot be used") unless GDRCopy works;
+      # set it to 1 in hpl_run_env once gdrdrv is installed and verified
+      FI_HMEM_CUDA_USE_GDRCOPY: 0
+      # MPI (HPC-X Open MPI, which has UCX and TCP only): UCX without TCP
+      OMPI_MCA_pml: ucx
+      UCX_TLS: ^tcp
+      NCCL_DEBUG: INFO
+      NCCL_DEBUG_SUBSYS: INIT,NET
+      HPL_APPTAINER_ARGS: --bind {{ hpl_host_libfabric.gpu }}:{{ hpl_image_libfabric.gpu }}
+  ucx:
+    cpu: {OMPI_MCA_pml: ucx, UCX_TLS: ^tcp, HPL_NIC_VAR: UCX_NET_DEVICES}
+    # NCCL picks HPC-X's IB plugin itself (IBext); multinode.yml fails the stage
+    # if it used sockets instead
+    gpu: {OMPI_MCA_pml: ucx, UCX_TLS: ^tcp, NCCL_DEBUG: INFO, NCCL_DEBUG_SUBSYS: "INIT,NET"}
+  tcp:
+    cpu: {OMPI_MCA_pml: ob1, OMPI_MCA_btl: "self,vader,tcp"}
+    gpu: {NCCL_NET: Socket, NCCL_DEBUG: INFO, NCCL_DEBUG_SUBSYS: "INIT,NET"}

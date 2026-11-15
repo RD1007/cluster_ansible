@@ -1,0 +1,134 @@
+# Multi-node HPL: one srun across nodes, started from the launcher node.
+# Each mode starts from the launcher's single-node best.json (tune.yml), keeps its
+# layout/BLAS/NB/emulation mode, sweeps process grids at full scale, then runs a
+# final with N sized for the memory of all nodes. See group_vars/all.yml.
+- name: Multi-node HPL
+  hosts: hpl_nodes
+  gather_facts: true
+  tasks:
+    # every node: hw.json + hplgen.py, which rank.sh calls on its own node
+    - name: Load profile, install planner
+      ansible.builtin.include_tasks: tasks/setup.yml
+      when: hpl_run_multi | bool
+
+    - name: Choose launcher and node sets
+      ansible.builtin.include_tasks: tasks/node_sets.yml
+      when: hpl_run_multi | bool
+
+    - name: Check hpl_multi_net
+      when: hpl_run_multi | bool
+      ansible.builtin.assert:
+        that:
+          - hpl_multi_net in hpl_multi_net_presets
+          - hpl_host_libfabric is mapping and 'cpu' in hpl_host_libfabric and 'gpu' in hpl_host_libfabric
+        fail_msg: >-
+          hpl_multi_net must be one of {{ hpl_multi_net_presets | list }} (is '{{ hpl_multi_net }}'), and
+          hpl_host_libfabric a mapping with cpu and gpu paths (is {{ hpl_host_libfabric }})
+        quiet: true
+
+    # Only hpl_multi_net: tcp may put HPL's data on TCP. hpl_run_env overrides the
+    # preset, so check the merged settings, before anything runs.
+    - name: Check the network settings keep HPL off TCP
+      when:
+        - hpl_run_multi | bool
+        - hpl_multi_net != 'tcp'
+      vars:
+        env: "{{ hpl_multi_net_presets[hpl_multi_net][item] | default({}) | combine(hpl_run_env) }}"
+        ucx_tls: "{{ env.UCX_TLS | default('^tcp') | string }}"
+      ansible.builtin.assert:
+        that:
+          # ob1 sends through BTLs: only with an explicit list that has no tcp
+          - env.OMPI_MCA_pml | default('') != 'ob1' or
+            (env.OMPI_MCA_btl | default('^') is not match('\^') and env.OMPI_MCA_btl is not search('tcp'))
+          - env.OMPI_MCA_btl | default('') is not search('(^|,)tcp')
+          - (env.FI_PROVIDER | default('') ~ ',' ~ env.OMPI_MCA_mtl_ofi_provider_include | default(''))
+            is not search('tcp|sockets|udp')
+          - env.NCCL_NET | default('') | lower != 'socket'
+          # UCX_TLS is either a list of transports or ^ followed by excluded ones
+          - (ucx_tls is match('\^') and ucx_tls is search('tcp')) or
+            (ucx_tls is not match('\^') and ucx_tls is not search('tcp'))
+        fail_msg: >-
+          {{ item }} settings for hpl_multi_net {{ hpl_multi_net }} (preset + hpl_run_env) would
+          send HPL's data over TCP: {{ env | dict2items | rejectattr('key', 'match', '^(HPL_|NCCL_DEBUG)')
+          | items2dict }}. Set hpl_multi_net: tcp to do that on purpose.
+        quiet: true
+      loop: "{{ multi_modes }}"
+      run_once: true
+
+    # The opx presets bind the host's libfabric into the images. Catch a missing
+    # file, a libfabric too old for the image, or one built against a newer glibc
+    # here, on every node, instead of as a crash in the first HPL run.
+    - name: Check host libfabric loads in the images
+      when:
+        - hpl_run_multi | bool
+        - hpl_image_libfabric[item] in
+          (hpl_multi_net_presets[hpl_multi_net][item].HPL_APPTAINER_ARGS | default(''))
+        - item in multi_modes
+        - inventory_hostname in multi_hosts[item]
+        - multi_hosts[item] | length > 1
+      ansible.builtin.include_tasks: tasks/libfabric_check.yml
+      vars:
+        lf: {mode: "{{ item }}", sif: "{{ hpl_cpu_sif if item == 'cpu' else hpl_gpu_sif }}"}
+      loop: [cpu, gpu]
+
+    - name: Multi-node stages (launcher only)
+      when:
+        - hpl_run_multi | bool
+        - inventory_hostname == multi_launcher
+      block:
+        - name: Node sets
+          ansible.builtin.debug:
+            msg: >-
+              launcher {{ multi_launcher }}; gpu: {{ multi_hosts.gpu }}; cpu: {{ multi_hosts.cpu }};
+              network {{ hpl_multi_net }}
+
+        - name: Check node sets
+          ansible.builtin.assert:
+            that:
+              - multi_launcher in multi_hosts[item]
+              - multi_hosts[item] | map('extract', hostvars, 'hw_profile') | unique | length == 1
+                if item == 'cpu' else
+                multi_hosts[item] | map('extract', hostvars, ['hw', 'gpu', 'count']) | unique | length == 1
+            fail_msg: >-
+              {{ item }} hosts {{ multi_hosts[item] }} must include the launcher and
+              {{ 'share one hw_profile' if item == 'cpu' else 'have the same GPU count' }}
+          loop: "{{ hpl_multi_stages | map(attribute='mode') | unique | list }}"
+          when: multi_hosts[item] | length > 1
+
+        - name: Run stages
+          ansible.builtin.include_tasks: tasks/stage.yml
+          loop: "{{ hpl_multi_stages }}"
+          loop_control:
+            loop_var: st
+            label: "{{ st.mode }}/{{ st.stage }} on {{ multi_hosts[st.mode] | length }} nodes"
+          when: multi_hosts[st.mode] | length > 1
+          vars:
+            # srun on the launcher must run inside the controller's allocation. Over
+            # SSH, Slurm's variables don't reach the launcher, so pass the job ID on
+            # (srun reads SLURM_JOB_ID like --jobid). Then the network preset for this
+            # mode (hpl_multi_net), the NIC per node (hpl_nic_map, from bringup.yml);
+            # hpl_run_env overrides any of them.
+            stage_env: >-
+              {{ ({'SLURM_JOB_ID': lookup('env', 'SLURM_JOB_ID')} if lookup('env', 'SLURM_JOB_ID') else {})
+                 | combine(hpl_multi_net_presets[hpl_multi_net][st.mode] | default({}))
+                 | combine({'HPL_NIC_MAP': hpl_nic_map[st.mode]} if hpl_nic_map[st.mode] | default('') else {})
+                 | combine(hpl_run_env) }}
+            stage_root: "{{ hpl_multi_workdir }}"
+            stage_results: multi
+            stage_plan_args: >-
+              --hosts {{ multi_slurm_names[st.mode] | quote }} --seed-root {{ hpl_workdir | quote }}
+              --srun-args={{ hpl_srun_args | quote }}
+              --cpus-per-rank {{ multi_cpus_per_rank if st.mode == 'gpu' else 0 }}
+
+        - name: Final results
+          ansible.builtin.shell: |
+            for m in gpu cpu; do
+              f={{ hpl_multi_workdir | quote }}/$m/final/best.json
+              [ -f "$f" ] && python3 -c "import json,sys; b=json.load(open(sys.argv[1])); print('%s: %.2f TFLOPS on %d nodes, N=%d NB=%d %dx%d %s' % (sys.argv[2], b['gflops']/1000, b.get('nodes', 1), b['n'], b['nb'], b['p'], b['q'], b['tv']))" "$f" "$m"
+            done; true
+          register: final
+          changed_when: false
+
+        - name: Show final results
+          ansible.builtin.debug:
+            var: final.stdout_lines

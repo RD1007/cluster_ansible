@@ -1,0 +1,713 @@
+---------------------------------------
+Begin Slurm Prolog: Oct-25-2026 03:10:29
+Job ID:    14394558
+User ID:   sshi77
+Account:   gts-coc-coda20
+Job name:  hpl-test-cpu-amd
+Partition: cpu-amd
+QOS:       embers
+---------------------------------------
+node atl1-1-01-002-26-2.pace.gatech.edu  job 14394558  cpus 128  root /storage/home/hcoda1/9/sshi77/scratch/hpl-test
+apptainer version 1.5.4-1.el9
+
+PLAY [Build HPL Apptainer images] **********************************************
+
+TASK [Guard] *******************************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/guard.yml for localhost
+
+TASK [Check required environment] **********************************************
+ok: [localhost] => (item=SLURM_JOB_ID)
+ok: [localhost] => (item=HPL_TEST_ROOT)
+
+TASK [Check apptainer] *********************************************************
+ok: [localhost]
+
+TASK [Create build dir] ********************************************************
+ok: [localhost]
+
+TASK [Build CPU image(s)] ******************************************************
+ok: [localhost] => (item=portable (-march=x86-64-v4))
+
+TASK [Pull NVIDIA HPC-Benchmarks image] ****************************************
+skipping: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=5    changed=0    unreachable=0    failed=0    skipped=1    rescued=0    ignored=0   
+
+
+PLAY [Prepare benchmark node] **************************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [Load profile, install planner] *******************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/setup.yml for localhost
+
+TASK [Guard] *******************************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/guard.yml for localhost
+
+TASK [Check required environment] **********************************************
+ok: [localhost] => (item=SLURM_JOB_ID)
+ok: [localhost] => (item=HPL_TEST_ROOT)
+
+TASK [Load hardware profile] ***************************************************
+ok: [localhost]
+
+TASK [Merge tuning overrides] **************************************************
+ok: [localhost]
+
+TASK [Create work dir] *********************************************************
+ok: [localhost]
+
+TASK [Install planner and profile] *********************************************
+changed: [localhost] => (item=hplgen.py)
+ok: [localhost] => (item=hw.json)
+
+TASK [Copy images to node] *****************************************************
+skipping: [localhost] => (item=hpl-cpu-znver5.sif) 
+skipping: [localhost]
+
+TASK [Apply system tuning (runtime only, reverts on reboot)] *******************
+skipping: [localhost]
+
+TASK [Detect hardware] *********************************************************
+ok: [localhost]
+
+TASK [Hardware summary] ********************************************************
+ok: [localhost] => 
+    msg:
+    - 'CPU: AMD EPYC 9534 64-Core Processor 2x64 SMT=1'
+    - 'NUMA: [64, 64] cpus, DDR 3023.1 GiB, CXL 0 GiB on nodes []'
+    - 'GPUs: []'
+    - 'WARNINGS: none'
+
+TASK [Estimated performance] ***************************************************
+ok: [localhost]
+
+TASK [Show estimate] ***********************************************************
+ok: [localhost] => 
+    peak.stdout_lines:
+    - CPU  Rpeak 5.0 TFLOPS (128 cores x 16 flop/cyc x 2.45 GHz base)
+    - '     expect ~3.8 TFLOPS at 75% efficiency; final N=137856 (142 GiB) ~8 min'
+
+TASK [Strict hardware check] ***************************************************
+skipping: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=17   changed=1    unreachable=0    failed=0    skipped=4    rescued=0    ignored=0   
+
+
+PLAY [Compile HPL (xhpl) variants] *********************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [Load profile, install planner] *******************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/setup.yml for localhost
+
+TASK [Guard] *******************************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/guard.yml for localhost
+
+TASK [Check required environment] **********************************************
+ok: [localhost] => (item=SLURM_JOB_ID)
+ok: [localhost] => (item=HPL_TEST_ROOT)
+
+TASK [Load hardware profile] ***************************************************
+ok: [localhost]
+
+TASK [Merge tuning overrides] **************************************************
+ok: [localhost]
+
+TASK [Create work dir] *********************************************************
+ok: [localhost]
+
+TASK [Install planner and profile] *********************************************
+ok: [localhost] => (item=hplgen.py)
+ok: [localhost] => (item=hw.json)
+
+TASK [Create build dir on the controller] **************************************
+ok: [localhost]
+
+TASK [Download HPL source on the controller] ***********************************
+ok: [localhost]
+
+TASK [Create source and bin dirs] **********************************************
+ok: [localhost] => (item=/storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/src)
+ok: [localhost] => (item=/storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/bin)
+
+TASK [Unpack HPL source] *******************************************************
+skipping: [localhost]
+
+TASK [Build each variant] ******************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/compile_one.yml for localhost => (item=blis-native)
+
+TASK [blis-native | set arch] **************************************************
+ok: [localhost]
+
+TASK [blis-native | render Make.pace-genoa-blis-native] ************************
+ok: [localhost]
+
+TASK [blis-native | check for existing binary] *********************************
+ok: [localhost]
+
+TASK [blis-native | clean] *****************************************************
+changed: [localhost]
+
+TASK [blis-native | make arch=pace-genoa-blis-native] **************************
+changed: [localhost]
+
+TASK [blis-native | install xhpl-blis-native] **********************************
+changed: [localhost]
+
+TASK [blis-native | check libraries resolve] ***********************************
+ok: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=36   changed=4    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
+
+
+PLAY [DGEMM benchmark (BLAS throughput under HPL-like load)] *******************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [Load profile, install planner] *******************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/setup.yml for localhost
+
+TASK [Guard] *******************************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/guard.yml for localhost
+
+TASK [Check required environment] **********************************************
+ok: [localhost] => (item=SLURM_JOB_ID)
+ok: [localhost] => (item=HPL_TEST_ROOT)
+
+TASK [Load hardware profile] ***************************************************
+ok: [localhost]
+
+TASK [Merge tuning overrides] **************************************************
+ok: [localhost]
+
+TASK [Create work dir] *********************************************************
+ok: [localhost]
+
+TASK [Install planner and profile] *********************************************
+ok: [localhost] => (item=hplgen.py)
+ok: [localhost] => (item=hw.json)
+
+TASK [Create source and bin dirs] **********************************************
+ok: [localhost] => (item=/storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/src)
+ok: [localhost] => (item=/storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/bin)
+
+TASK [Copy benchmark source] ***************************************************
+changed: [localhost]
+
+TASK [Compile dgemm-<blas>] ****************************************************
+changed: [localhost] => (item=blis)
+changed: [localhost] => (item=openblas)
+
+TASK [Plan] ********************************************************************
+changed: [localhost]
+
+TASK [Planned cases] ***********************************************************
+ok: [localhost] => 
+    plan.stdout_lines:
+    - case00  ccd    ranks=16  threads=8   blas=blis     n=6144   reps=5
+    - 'case01  ccd    ranks=16  threads=8   blas=blis     n=6144   reps=5  env={"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - case02  ccd    ranks=16  threads=8   blas=openblas n=6144   reps=5
+    - 'case03  ccd    ranks=16  threads=8   blas=openblas n=6144   reps=5  env={"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - case04  numa   ranks=2   threads=64  blas=blis     n=12288  reps=5
+    - 'case05  numa   ranks=2   threads=64  blas=blis     n=12288  reps=5  env={"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - case06  numa   ranks=2   threads=64  blas=openblas n=12288  reps=5
+    - 'case07  numa   ranks=2   threads=64  blas=openblas n=12288  reps=5  env={"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - case08  core   ranks=128 threads=1   blas=blis     n=3072   reps=5
+    - 'case09  core   ranks=128 threads=1   blas=blis     n=3072   reps=5  env={"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - case10  core   ranks=128 threads=1   blas=openblas n=3072   reps=5
+    - 'case11  core   ranks=128 threads=1   blas=openblas n=3072   reps=5  env={"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - 'cpu/dgemm: 12 cases, estimated 2 min at 3.8 TFLOPS (estimate only)'
+
+TASK [Run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/cpu/dgemm/case*/dgemm.log)] ***
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC POLL on localhost: jid=j50960486128.1062902 started=True finished=False
+ASYNC OK on localhost: jid=j50960486128.1062902
+changed: [localhost]
+
+TASK [Parse] *******************************************************************
+ok: [localhost]
+
+TASK [DGEMM results] ***********************************************************
+ok: [localhost] => 
+    msg:
+    - '    GFLOPS    /core   %peak  >=GHz  layout blas     ranks x threads, n, env'
+    - '    5455.5    42.62  108.7%   2.66  ccd    blis     16x8 n=6144 '
+    - '    5436.1    42.47  108.3%   2.65  numa   blis     2x64 n=12288 '
+    - '    5240.0    40.94  104.4%   2.56  ccd    openblas 16x8 n=6144 '
+    - '    5235.8    40.90  104.3%   2.56  ccd    openblas 16x8 n=6144 {"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - '    5191.4    40.56  103.5%   2.53  core   blis     128x1 n=3072 '
+    - '    5167.0    40.37  103.0%   2.52  core   openblas 128x1 n=3072 '
+    - '    5105.6    39.89  101.8%   2.49  core   openblas 128x1 n=3072 {"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - '    5091.5    39.78  101.5%   2.49  numa   openblas 2x64 n=12288 {"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - '    5084.7    39.72  101.3%   2.48  numa   openblas 2x64 n=12288 '
+    - '    4900.1    38.28   97.7%   2.39  ccd    blis     16x8 n=6144 {"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - '    4708.1    36.78   93.8%   2.30  numa   blis     2x64 n=12288 {"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - '    4460.1    34.84   88.9%   2.18  core   blis     128x1 n=3072 {"BLIS_ARCH_TYPE":
+        "zen3"}'
+    - '%peak is against the base clock; above 100% means the cores boost past base. >=GHz
+        is the lowest clock that could deliver this rate.'
+
+TASK [Fetch results] ***********************************************************
+changed: [localhost]
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=53   changed=9    unreachable=0    failed=0    skipped=5    rescued=0    ignored=0   
+
+
+PLAY [Tune and run HPL] ********************************************************
+
+TASK [Gathering Facts] *********************************************************
+ok: [localhost]
+
+TASK [Load profile, install planner] *******************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/setup.yml for localhost
+
+TASK [Guard] *******************************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/guard.yml for localhost
+
+TASK [Check required environment] **********************************************
+ok: [localhost] => (item=SLURM_JOB_ID)
+ok: [localhost] => (item=HPL_TEST_ROOT)
+
+TASK [Load hardware profile] ***************************************************
+ok: [localhost]
+
+TASK [Merge tuning overrides] **************************************************
+ok: [localhost]
+
+TASK [Create work dir] *********************************************************
+ok: [localhost]
+
+TASK [Install planner and profile] *********************************************
+ok: [localhost] => (item=hplgen.py)
+ok: [localhost] => (item=hw.json)
+
+TASK [Run stages] **************************************************************
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/stage.yml for localhost => (item=cpu/sweep)
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/stage.yml for localhost => (item=cpu/fine)
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/stage.yml for localhost => (item=cpu/final)
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/stage.yml for localhost => (item=gpu/preflight)
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/stage.yml for localhost => (item=gpu/sweep)
+included: /storage/home/hcoda1/9/sshi77/hpl-ansible/tasks/stage.yml for localhost => (item=gpu/final)
+
+TASK [cpu/sweep | already done?] ***********************************************
+ok: [localhost]
+
+TASK [cpu/sweep | plan] ********************************************************
+changed: [localhost]
+
+TASK [cpu/sweep | planned cases] ***********************************************
+ok: [localhost] => 
+    plan.stdout_lines:
+    - case00  ccd    ranks=16  threads=8   blas=blis     N=55296   NB=224,256,384  grids=4x4
+        2x8        runs=6   ~3 min
+    - case01  ccd    ranks=16  threads=8   blas=openblas N=55296   NB=224,256,384  grids=4x4
+        2x8        runs=6   ~3 min
+    - case02  ccd    ranks=16  threads=8   blas=blis-native N=55296   NB=224,256,384  grids=4x4
+        2x8        runs=6   ~3 min
+    - case03  numa   ranks=2   threads=64  blas=blis     N=55296   NB=224,256,384  grids=1x2            runs=3   ~1
+        min
+    - case04  numa   ranks=2   threads=64  blas=openblas N=55296   NB=224,256,384  grids=1x2            runs=3   ~1
+        min
+    - case05  numa   ranks=2   threads=64  blas=blis-native N=55296   NB=224,256,384  grids=1x2            runs=3   ~1
+        min
+    - case06  core   ranks=128 threads=1   blas=blis     N=55296   NB=224,256,384  grids=8x16           runs=3   ~1
+        min
+    - case07  core   ranks=128 threads=1   blas=openblas N=55296   NB=224,256,384  grids=8x16           runs=3   ~1
+        min
+    - case08  core   ranks=128 threads=1   blas=blis-native N=55296   NB=224,256,384  grids=8x16           runs=3   ~1
+        min
+    - 'cpu/sweep: 9 cases, estimated 18 min at 3.8 TFLOPS (estimate only)'
+
+TASK [cpu/sweep | drop caches, compact memory] *********************************
+skipping: [localhost]
+
+TASK [cpu/sweep | run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/cpu/sweep/case*/hpl.log)] ***
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC POLL on localhost: jid=j467573488585.1067996 started=True finished=False
+ASYNC OK on localhost: jid=j467573488585.1067996
+changed: [localhost]
+
+TASK [cpu/sweep | parse] *******************************************************
+ok: [localhost]
+
+TASK [cpu/sweep | results] *****************************************************
+ok: [localhost] => 
+    msg:
+    - '    3916.8 GFLOPS  WR11C2R4 core ranks=128 thr=1 blas=blis-native N=55296 NB=224
+        8x16 '
+    - '    3909.6 GFLOPS  WR11C2R4 ccd ranks=16 thr=8 blas=blis-native N=55296 NB=224
+        2x8 '
+    - '    3870.3 GFLOPS  WR11C2R4 core ranks=128 thr=1 blas=openblas N=55296 NB=224 8x16 '
+    - '    3854.2 GFLOPS  WR11C2R4 core ranks=128 thr=1 blas=blis N=55296 NB=224 8x16 '
+    - '    3817.4 GFLOPS  WR11C2R4 core ranks=128 thr=1 blas=blis N=55296 NB=256 8x16 '
+    - '    3808.6 GFLOPS  WR11C2R4 ccd ranks=16 thr=8 blas=blis-native N=55296 NB=224
+        4x4 '
+    - '    3733.9 GFLOPS  WR11C2R4 ccd ranks=16 thr=8 blas=openblas N=55296 NB=224 2x8 '
+    - '    3718.6 GFLOPS  WR11C2R4 ccd ranks=16 thr=8 blas=blis N=55296 NB=224 2x8 '
+    - '    3718.5 GFLOPS  WR11C2R4 ccd ranks=16 thr=8 blas=blis-native N=55296 NB=384
+        2x8 '
+    - '    3709.1 GFLOPS  WR11C2R4 ccd ranks=16 thr=8 blas=blis-native N=55296 NB=256
+        2x8 '
+
+TASK [cpu/sweep | fetch results] ***********************************************
+changed: [localhost] => (item=results.csv)
+changed: [localhost] => (item=best.json)
+
+TASK [cpu/sweep | mark mode failed] ********************************************
+skipping: [localhost]
+
+TASK [cpu/fine | already done?] ************************************************
+ok: [localhost]
+
+TASK [cpu/fine | plan] *********************************************************
+changed: [localhost]
+
+TASK [cpu/fine | planned cases] ************************************************
+ok: [localhost] => 
+    plan.stdout_lines:
+    - case00  core   ranks=128 threads=1   blas=blis-native N=55104   NB=224          grids=8x16           runs=24  ~12
+        min
+    - 'case01  core   ranks=128 threads=1   blas=blis-native N=55104   NB=224          grids=8x16           runs=24  ~12
+        min  env={"BLIS_ARCH_TYPE": "zen3"}'
+    - 'cpu/fine: 2 cases, estimated 24 min at 3.8 TFLOPS (estimate only)'
+
+TASK [cpu/fine | drop caches, compact memory] **********************************
+skipping: [localhost]
+
+TASK [cpu/fine | run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/cpu/fine/case*/hpl.log)] ***
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC POLL on localhost: jid=j118087717625.4157139 started=True finished=False
+ASYNC OK on localhost: jid=j118087717625.4157139
+changed: [localhost]
+
+TASK [cpu/fine | parse] ********************************************************
+ok: [localhost]
+
+TASK [cpu/fine | results] ******************************************************
+ok: [localhost] => 
+    msg:
+    - '    3914.1 GFLOPS  WR11R2C4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3893.0 GFLOPS  WR11R2L4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3891.0 GFLOPS  WR01R2R4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3886.1 GFLOPS  WR01R2C4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3882.4 GFLOPS  WR03R2L4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3881.3 GFLOPS  WR11C2L4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3881.2 GFLOPS  WR03C2C4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3879.6 GFLOPS  WR03R2C4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3879.4 GFLOPS  WR03R2R4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+    - '    3875.0 GFLOPS  WR11R2R4 core ranks=128 thr=1 blas=blis-native N=55104 NB=224
+        8x16 '
+
+TASK [cpu/fine | fetch results] ************************************************
+changed: [localhost] => (item=results.csv)
+changed: [localhost] => (item=best.json)
+
+TASK [cpu/fine | mark mode failed] *********************************************
+skipping: [localhost]
+
+TASK [cpu/final | already done?] ***********************************************
+ok: [localhost]
+
+TASK [cpu/final | plan] ********************************************************
+changed: [localhost]
+
+TASK [cpu/final | planned cases] ***********************************************
+ok: [localhost] => 
+    plan.stdout_lines:
+    - case00  core   ranks=128 threads=1   blas=blis-native N=137760  NB=224          grids=8x16           runs=1   ~8
+        min
+    - 'cpu/final: 1 cases, estimated 8 min at 3.8 TFLOPS (estimate only)'
+
+TASK [cpu/final | drop caches, compact memory] *********************************
+skipping: [localhost]
+
+TASK [cpu/final | run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/cpu/final/case*/hpl.log)] ***
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC POLL on localhost: jid=j20960735065.4159699 started=True finished=False
+ASYNC OK on localhost: jid=j20960735065.4159699
+changed: [localhost]
+
+TASK [cpu/final | parse] *******************************************************
+ok: [localhost]
+
+TASK [cpu/final | results] *****************************************************
+ok: [localhost] => 
+    msg:
+    - '    4440.5 GFLOPS  WR11R2C4 core ranks=128 thr=1 blas=blis-native N=137760 NB=224
+        8x16 '
+
+TASK [cpu/final | fetch results] ***********************************************
+changed: [localhost] => (item=results.csv)
+changed: [localhost] => (item=best.json)
+
+TASK [cpu/final | mark mode failed] ********************************************
+skipping: [localhost]
+
+TASK [gpu/preflight | already done?] *******************************************
+skipping: [localhost]
+
+TASK [gpu/preflight | plan] ****************************************************
+skipping: [localhost]
+
+TASK [gpu/preflight | planned cases] *******************************************
+skipping: [localhost]
+
+TASK [gpu/preflight | drop caches, compact memory] *****************************
+skipping: [localhost]
+
+TASK [gpu/preflight | run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/gpu/preflight/case*/hpl.log)] ***
+skipping: [localhost]
+
+TASK [gpu/preflight | parse] ***************************************************
+skipping: [localhost]
+
+TASK [gpu/preflight | results] *************************************************
+skipping: [localhost]
+
+TASK [gpu/preflight | fetch results] *******************************************
+skipping: [localhost] => (item=results.csv) 
+skipping: [localhost] => (item=best.json) 
+skipping: [localhost]
+
+TASK [gpu/preflight | mark mode failed] ****************************************
+skipping: [localhost]
+
+TASK [gpu/sweep | already done?] ***********************************************
+skipping: [localhost]
+
+TASK [gpu/sweep | plan] ********************************************************
+skipping: [localhost]
+
+TASK [gpu/sweep | planned cases] ***********************************************
+skipping: [localhost]
+
+TASK [gpu/sweep | drop caches, compact memory] *********************************
+skipping: [localhost]
+
+TASK [gpu/sweep | run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/gpu/sweep/case*/hpl.log)] ***
+skipping: [localhost]
+
+TASK [gpu/sweep | parse] *******************************************************
+skipping: [localhost]
+
+TASK [gpu/sweep | results] *****************************************************
+skipping: [localhost]
+
+TASK [gpu/sweep | fetch results] ***********************************************
+skipping: [localhost] => (item=results.csv) 
+skipping: [localhost] => (item=best.json) 
+skipping: [localhost]
+
+TASK [gpu/sweep | mark mode failed] ********************************************
+skipping: [localhost]
+
+TASK [gpu/final | already done?] ***********************************************
+skipping: [localhost]
+
+TASK [gpu/final | plan] ********************************************************
+skipping: [localhost]
+
+TASK [gpu/final | planned cases] ***********************************************
+skipping: [localhost]
+
+TASK [gpu/final | drop caches, compact memory] *********************************
+skipping: [localhost]
+
+TASK [gpu/final | run (tail -f /storage/home/hcoda1/9/sshi77/scratch/hpl-test/cpu-amd/gpu/final/case*/hpl.log)] ***
+skipping: [localhost]
+
+TASK [gpu/final | parse] *******************************************************
+skipping: [localhost]
+
+TASK [gpu/final | results] *****************************************************
+skipping: [localhost]
+
+TASK [gpu/final | fetch results] ***********************************************
+skipping: [localhost] => (item=results.csv) 
+skipping: [localhost] => (item=best.json) 
+skipping: [localhost]
+
+TASK [gpu/final | mark mode failed] ********************************************
+skipping: [localhost]
+
+TASK [Final results] ***********************************************************
+ok: [localhost]
+
+TASK [Show final results] ******************************************************
+ok: [localhost] => 
+    final.stdout_lines:
+    - 'cpu: 4.44 TFLOPS N=137760 NB=224 8x16 WR11R2C4'
+
+PLAY RECAP *********************************************************************
+localhost                  : ok=90   changed=18   unreachable=0    failed=0    skipped=38   rescued=0    ignored=0   
+
+---------------------------------------
+Begin Slurm Epilog: Oct-25-2026 04:20:49
+Job ID:        14394558
+User ID:       sshi77
+Account:       gts-coc-coda20
+Job name:      hpl-test-cpu-amd
+Resources:     cpu=128,mem=3086808M,node=1
+Rsrc Used:     cput=6-06:06:56,vmem=0,walltime=01:10:22,mem=161432176K,energy_used=0
+Partition:     cpu-amd
+QOS:           embers
+Nodes:         atl1-1-01-002-26-2
+---------------------------------------

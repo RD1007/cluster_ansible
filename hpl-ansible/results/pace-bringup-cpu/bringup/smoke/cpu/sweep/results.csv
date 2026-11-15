@@ -1,0 +1,2 @@
+name,nodes,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
+cpu/sweep/case00,3,ccd,12,2,openblas,,WR11C2R4,17664,128,3,4,3.71,990.87,PASSED

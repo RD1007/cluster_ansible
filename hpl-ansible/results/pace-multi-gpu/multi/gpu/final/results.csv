@@ -1,0 +1,2 @@
+name,nodes,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
+gpu/final/case00,2,,4,,,"{""HPL_EMULATE_DOUBLE_PRECISION"": 2}",WR0,158720,512,1,4,42.92,62100.0,PASSED

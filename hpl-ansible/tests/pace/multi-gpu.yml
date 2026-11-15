@@ -1,0 +1,27 @@
+# Vars for tests/pace/multi-gpu.sbatch: 2 gpu-rtxpro-blackwell nodes, 2 GPUs each.
+# Checks tune.yml -> multinode.yml across real GPU nodes; not a performance test.
+hw_profile: pace-rtxpro-2gpu
+# only run inside the Slurm job, with paths from common.sh
+hpl_required_env: [SLURM_JOB_ID, HPL_TEST_ROOT, HPL_TEST_INVENTORY]
+hpl_test_root: "{{ lookup('env', 'HPL_TEST_ROOT') }}"
+build_dir: "{{ hpl_test_root }}/build"
+# node-local and the same path on every node, as on the cluster (own hw.json per node)
+hpl_workdir: "/tmp/hpl-{{ lookup('env', 'USER') }}-{{ lookup('env', 'SLURM_JOB_ID') }}"
+results_dir: "{{ playbook_dir }}/results/pace-multi-gpu"
+hpl_copy_images: false
+cpu_image_variants: []
+hpl_gpu_sif: "{{ build_dir }}/hpc-benchmarks.sif"
+hpl_run_cpu: false
+hpl_stages:
+  - {mode: gpu, stage: preflight}
+  - {mode: gpu, stage: sweep}
+hpl_multi_stages:
+  - {mode: gpu, stage: sweep}
+  - {mode: gpu, stage: final}
+# GPU gres is configured on PACE: the srun step has to ask for the GPUs
+hpl_srun_args: --mpi=pmix --gpus-per-node=2
+# InfiniBand: HPC-X's UCX and NCCL plugin (the default, opx, is for the team's Omni-Path cluster)
+hpl_multi_net: ucx
+# no sudo on PACE: leave GPU power limits and clocks alone
+gpu_power_limit_w: ""
+gpu_clock_lock_mhz: ""

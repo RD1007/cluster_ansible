@@ -1,0 +1,37 @@
+{
+  "name": "cpu/sweep/case00",
+  "nodes": 3,
+  "rpn": 4,
+  "layout": "ccd",
+  "ranks": 12,
+  "threads": 2,
+  "blas": "openblas",
+  "env": {},
+  "tv": "WR11C2R4",
+  "n": 17664,
+  "nb": 128,
+  "p": 3,
+  "q": 4,
+  "time": 3.71,
+  "gflops": 990.87,
+  "pmap": 0,
+  "depths": [
+    1
+  ],
+  "bcasts": [
+    1
+  ],
+  "rfacts": [
+    1
+  ],
+  "ndivs": [
+    2
+  ],
+  "pfacts": [
+    2
+  ],
+  "nbmins": [
+    4
+  ],
+  "check": "PASSED"
+}

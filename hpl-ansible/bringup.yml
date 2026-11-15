@@ -1,0 +1,462 @@
+# First-day checks on the cluster, or any new set of nodes: every cheap, safe test
+# from the bring-up procedure, in order, then a report. Nothing long runs: no
+# tuning and no full-size HPL; the HPL smoke test is a few seconds per mode.
+#
+# Run inside an allocation holding all the nodes, after the images are built and
+# copied and the GPU power cap is applied (prep.yml):
+#   salloc -N 3 --exclusive          # plus --gpus-per-node=4 if Slurm has GPU gres
+#   ansible-playbook build.yml prep.yml bringup.yml
+#
+# Report: results/bringup/report.txt (also printed). If one NIC per node links the
+# CPU nodes, also results/bringup/nic-map.yml for multinode.yml:
+#   ansible-playbook multinode.yml -e @results/bringup/nic-map.yml
+# Checks never stop the playbook; a FAIL shows up in the report. Turn parts off with
+# -e bringup_net=false (MPI across nodes) or -e bringup_smoke=false (tiny HPL).
+
+- name: Bring-up | inventory
+  hosts: localhost
+  gather_facts: false
+  vars:
+    addresses: "{% for h in groups['hpl_nodes'] %}{{ hostvars[h].ansible_host | default(h) }} {% endfor %}"
+  tasks:
+    - name: Inventory is filled in
+      ansible.builtin.assert:
+        that: "'CHANGE_ME' not in addresses"
+        fail_msg: "Set ansible_host for every node in inventory.yml (some are still CHANGE_ME)"
+        quiet: true
+
+- name: Bring-up | each node
+  hosts: hpl_nodes
+  gather_facts: true
+  vars:
+    br_dir: "{{ hpl_workdir }}/bringup"
+    cpu_env: "{{ hpl_multi_net_presets[hpl_multi_net].cpu | default({}) | combine(hpl_run_env) }}"
+    binds_host_lib: >-
+      {{ {'cpu': hpl_image_libfabric.cpu in (hpl_multi_net_presets[hpl_multi_net].cpu.HPL_APPTAINER_ARGS | default('')),
+          'gpu': hpl_image_libfabric.gpu in (hpl_multi_net_presets[hpl_multi_net].gpu.HPL_APPTAINER_ARGS | default(''))} }}
+  tasks:
+    - name: Load profile, install planner
+      ansible.builtin.include_tasks: tasks/setup.yml
+
+    - name: Has GPUs
+      ansible.builtin.set_fact:
+        br_gpus: "{{ (hw.gpu.count | default(0) | int > 0) and hpl_run_gpu | bool }}"
+
+    - name: Bring-up dirs
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop: ["{{ br_dir }}", "{{ hpl_bin_dir }}"]
+
+    - name: Copy bring-up tools
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/tools/{{ item }}"
+        dest: "{{ br_dir }}/{{ item }}"
+        mode: "0755"
+      loop: [bringup-rank.sh, bringup_node.py, bringup_net.py, mpi_ping.c]
+
+    - name: Hardware against the profile (hplgen detect)
+      ansible.builtin.command: python3 {{ hpl_workdir }}/hplgen.py detect --hw {{ hpl_workdir }}/hw.json
+      register: br_detect
+      changed_when: false
+
+    - name: GPU power limits
+      ansible.builtin.command: >-
+        nvidia-smi --query-gpu=index,power.limit,power.min_limit,power.max_limit --format=csv,noheader,nounits
+      register: br_power
+      changed_when: false
+      failed_when: false
+      when: br_gpus | bool
+
+    - name: NICs, verbs, work dir file system, host libfabric
+      ansible.builtin.command: >-
+        python3 {{ br_dir }}/bringup_node.py --workdir {{ hpl_workdir | quote }}
+        --provider {{ cpu_env.FI_PROVIDER | default('opx') | quote }}
+        {{ ('--libfabric ' ~ ('cpu=' ~ hpl_host_libfabric.cpu) | quote) if binds_host_lib.cpu else '' }}
+        {{ ('--libfabric ' ~ ('gpu=' ~ hpl_host_libfabric.gpu) | quote) if binds_host_lib.gpu and br_gpus | bool else '' }}
+      register: br_probe_out
+      changed_when: false
+
+    - name: Images start
+      ansible.builtin.command: timeout 300 apptainer exec --cleanenv {{ item | quote }} true
+      loop: "{{ [hpl_cpu_sif] + ([hpl_gpu_sif] if br_gpus | bool else []) }}"
+      register: br_images
+      changed_when: false
+      failed_when: false
+
+    - name: Host libfabric loads in the images
+      ansible.builtin.include_tasks: tasks/libfabric_check.yml
+      when: binds_host_lib[item] and (item == 'cpu' or br_gpus | bool)
+      vars:
+        lf: {mode: "{{ item }}", sif: "{{ hpl_cpu_sif if item == 'cpu' else hpl_gpu_sif }}"}
+        lf_fatal: false
+      loop: [cpu, gpu]
+
+    - name: Build mpi_ping in the CPU image
+      ansible.builtin.command:
+        argv: "{{ hpl_compile_exec + [hpl_cc, '-O2', br_dir ~ '/mpi_ping.c', '-o', hpl_bin_dir ~ '/mpi_ping'] }}"
+      register: br_ping_cpu
+      changed_when: true
+      failed_when: false
+
+    - name: Build mpi_ping in the GPU image (HPC-X's MPI)
+      ansible.builtin.command:
+        argv: [apptainer, exec, --cleanenv, --bind, "{{ hpl_workdir }}", "{{ hpl_gpu_sif }}", "{{ bringup_gpu_mpicc }}",
+               -O2, "{{ br_dir }}/mpi_ping.c", -o, "{{ hpl_bin_dir }}/mpi_ping-gpu"]
+      register: br_ping_gpu
+      changed_when: true
+      failed_when: false
+      when: br_gpus | bool
+
+    - name: Results for this node
+      vars:
+        d: "{{ br_detect.stdout | from_json }}"
+        n: "{{ br_probe_out.stdout | from_json }}"
+        ddr: "{{ d.numa | selectattr('ncpus', 'gt', 0) | list }}"
+        want_numa: "{{ hw.cpu.sockets * hw.cpu.nps | default(1) }}"
+        cap: "{{ gpu_power_limit_w | string }}"
+        power: >-
+          {{ (br_power.stdout_lines | default([])) | map('split', ',') | map('map', 'trim') | list }}
+        # GPU indexes whose limit isn't the cap, and whose minimum is above it
+        power_bad: >-
+          {%- set out = [] -%}{%- for r in power if cap is match('^[0-9.]+$') -%}
+          {%- if r[1] is not match('^[0-9.]+$') or (r[1] | float - cap | float) | abs > 1 -%}{%- set _ = out.append(r[0]) -%}{%- endif -%}
+          {%- endfor -%}{{ out }}
+        too_low: >-
+          {%- set out = [] -%}{%- for r in power if cap is match('^[0-9.]+$') -%}
+          {%- if r[2] is match('^[0-9.]+$') and r[2] | float > cap | float + 1 -%}{%- set _ = out.append(r[0]) -%}{%- endif -%}
+          {%- endfor -%}{{ out }}
+        power_ok: "{{ cap is match('^[0-9.]+$') and power | length > 0 and power_bad | length == 0 and too_low | length == 0 }}"
+        tuning_warn: "{{ d.warnings | select('search', 'hugepages|numa_balancing|demotion|governor|apptainer') | list }}"
+        net_fs: "{{ n.fs is match('^(nfs|nfs4|lustre|gpfs|ceph|cifs|smb|fuse|beegfs|panfs|wekafs)') }}"
+        active: "{{ n.nics | selectattr('state', 'equalto', 'ACTIVE') | list }}"
+        lf: "{{ n.libfabric }}"
+      ansible.builtin.set_fact:
+        br_power_ok: "{{ not br_gpus | bool or power_ok | bool }}"
+        br_probe: "{{ n }}"
+        br_node:
+          - check: "CPU {{ d.cpu.model | default('?') }}"
+            status: >-
+              {{ 'PASS' if [d.cpu.sockets | default(0), d.cpu.cores_per_socket | default(0)] == [hw.cpu.sockets, hw.cpu.cores_per_socket]
+                 else 'WARN' if n.cpus_allowed == hw.cpu.sockets * hw.cpu.cores_per_socket else 'FAIL' }}
+            detail: >-
+              {{ d.cpu.sockets | default('?') }} x {{ d.cpu.cores_per_socket | default('?') }} cores, profile {{ hw.cpu.sockets }} x
+              {{ hw.cpu.cores_per_socket }} ({{ hw_profile }}){{ '; the profile matches the ' ~ n.cpus_allowed ~
+              ' cores this job holds (shared node)' if n.cpus_allowed == hw.cpu.sockets * hw.cpu.cores_per_socket
+              and [d.cpu.sockets | default(0), d.cpu.cores_per_socket | default(0)] != [hw.cpu.sockets, hw.cpu.cores_per_socket] else '' }}
+          - check: SMT off
+            status: "{{ 'PASS' if d.cpu.threads_per_core | default(1) | int == 1 else 'WARN' }}"
+            detail: "{{ d.cpu.threads_per_core | default('?') }} thread(s) per core; SMT is a BIOS setting"
+          - check: "NUMA: {{ want_numa }} CPU NUMA nodes (NPS{{ hw.cpu.nps | default(1) }})"
+            status: "{{ 'PASS' if ddr | length == want_numa | int else 'FAIL' }}"
+            detail: "DDR nodes {{ ddr | map(attribute='node') | join(',') }} (keeps HPL out of CXL); NPS is a BIOS setting"
+          - check: DDR size
+            status: "{{ 'PASS' if d.ddr_gib | float >= 0.95 * hw.memory.ddr_gib else 'WARN' }}"
+            detail: >-
+              {{ d.ddr_gib }} GiB measured, profile memory.ddr_gib {{ hw.memory.ddr_gib }}{{
+              '. If the team chose 32 GB DIMMs, set memory.ddr_gib in hardware/' ~ hw_profile ~ '.yml (with the team)'
+              if d.ddr_gib | float < 0.95 * hw.memory.ddr_gib else '' }}
+          - check: CXL memory
+            status: "{{ ('PASS' if d.cxl_nodes | length > 0 else 'WARN') if hw.memory.cxl_gib | default(0) else 'SKIP' }}"
+            detail: "CPU-less NUMA nodes {{ d.cxl_nodes }}, {{ d.cxl_gib }} GiB (profile {{ hw.memory.cxl_gib | default(0) }} GiB); CXL mode is a BIOS setting"
+          - check: "GPUs: {{ hw.gpu.count | default(0) }}"
+            status: "{{ ('PASS' if d.gpus | length == hw.gpu.count else 'FAIL') if br_gpus | bool else 'SKIP' }}"
+            detail: "{{ d.gpus | map(attribute='name') | list | unique | join(', ') or 'none' }} x {{ d.gpus | length }}"
+          - check: "GPU power cap {{ cap or '(none)' }} W"
+            status: >-
+              {{ 'SKIP' if not br_gpus | bool else 'WARN' if cap == '' else 'PASS' if power_ok | bool else 'FAIL' }}
+            detail: >-
+              {{ 'gpu_power_limit_w is empty: nothing caps the GPUs' if cap == '' else
+                 ('limits ' ~ (power | map('join', ':') | join(' ')) ~ ' (index:limit:min:max W)') ~
+                 (('. GPUs whose minimum limit is above the cap: ' ~ (too_low | join(','))) if too_low else '') ~
+                 ('. Run prep.yml (sudo) to apply the cap; it resets on reboot' if power_bad else '') }}
+          - check: System tuning
+            status: "{{ 'WARN' if tuning_warn else 'PASS' }}"
+            detail: "{{ tuning_warn | join('; ') or 'hugepages, NUMA balancing, demotion, governor as wanted' }}{{ ' (apply_system_tuning: true sets these)' if tuning_warn else '' }}"
+          - check: Images start
+            status: "{{ 'PASS' if br_images.results | rejectattr('rc', 'equalto', 0) | list | length == 0 else 'FAIL' }}"
+            detail: "{% for r in br_images.results %}{{ r.item | basename }}: {{ 'ok' if r.rc == 0 else 'rc ' ~ r.rc ~ ' ' ~ (r.stderr | default('') | trim)[-150:] }}; {% endfor %}"
+          - check: Work dir on local disk
+            status: "{{ 'FAIL' if net_fs else 'PASS' }}"
+            detail: "{{ hpl_workdir }} is {{ n.fs }}{{ ': each node needs its own hpl_workdir (hw.json differs per node)' if net_fs else '' }}"
+          - check: RDMA NICs
+            status: "{{ 'PASS' if active | length > 0 else 'FAIL' }}"
+            detail: "{{ n.nics | map(attribute='dev') | zip(n.nics | map(attribute='state'), n.nics | map(attribute='rate')) | map('join', ' ') | join('; ') or 'none in /sys/class/infiniband (driver not loaded?)' }}"
+          - check: Verbs device (GPU runs' MPI, HPC-X UCX)
+            status: "{{ ('PASS' if n.verbs else 'FAIL') if br_gpus | bool and n.verbs is not none else ('WARN' if br_gpus | bool else 'SKIP') }}"
+            detail: "{{ (n.verbs | join(', ') or 'none') if n.verbs is not none else 'ibv_devices not installed (rdma-core)' }}"
+          - check: "Host libfabric for CPU runs (hpl_host_libfabric.cpu)"
+            status: >-
+              {%- set x = lf.cpu | default({}) -%}
+              {{ 'SKIP' if not x else 'FAIL' if not x.exists else 'PASS' if x.domains | default([])
+                 else 'WARN' if not x.fi_info | default('') else 'FAIL' }}
+            detail: >-
+              {%- set x = lf.cpu | default({}) -%}
+              {{ 'not used by hpl_multi_net ' ~ hpl_multi_net if not x else 'missing: ' ~ x.path if not x.exists else
+                 x.real ~ (' (2.x)' if x.v2 else ' (1.x)') ~ '; must be a build without CUDA (the CUDA build aborts with no GPU)' ~
+                 (('; fi_info -p ' ~ cpu_env.FI_PROVIDER | default('opx') ~ ': ' ~ (x.domains | join(', ') or ('nothing: ' ~ x.fi_info_error)))
+                  if x.fi_info | default('') else '; fi_info not found, provider not checked') }}
+          - check: "Host libfabric for GPU runs (hpl_host_libfabric.gpu)"
+            status: >-
+              {%- set x = lf.gpu | default({}) -%}
+              {{ 'SKIP' if not x else 'FAIL' if not x.exists or not x.v2 else 'PASS' if x.domains | default([])
+                 else 'WARN' if not x.fi_info | default('') else 'FAIL' }}
+            detail: >-
+              {%- set x = lf.gpu | default({}) -%}
+              {{ 'not used here' if not x else 'missing: ' ~ x.path if not x.exists else
+                 x.real ~ (' (2.x)' if x.v2 else " (1.x: NCCL's OFI plugin needs 2.x, FABRIC_1.8)") ~
+                 (('; fi_info -p ' ~ cpu_env.FI_PROVIDER | default('opx') ~ ': ' ~ (x.domains | join(', ') or ('nothing: ' ~ x.fi_info_error)))
+                  if x.fi_info | default('') else '; fi_info not found, provider not checked') }}
+          - check: Host libfabric loads in the CPU image
+            status: "{{ ('PASS' if lf_results.cpu.rc == 0 else 'FAIL') if lf_results.cpu is defined else 'SKIP' }}"
+            detail: "{{ lf_results.cpu.out | default('not bound by hpl_multi_net ' ~ hpl_multi_net) | replace('\n', ' ') }}"
+          - check: Host libfabric loads in the GPU image
+            status: "{{ ('PASS' if lf_results.gpu.rc == 0 else 'FAIL') if lf_results.gpu is defined else 'SKIP' }}"
+            detail: "{{ lf_results.gpu.out | default('not bound by hpl_multi_net ' ~ hpl_multi_net) | replace('\n', ' ') }}"
+          - check: MPI test program builds (CPU image, GPU image)
+            status: >-
+              {{ 'PASS' if br_ping_cpu.rc == 0 and (br_ping_gpu is skipped or br_ping_gpu.rc == 0) else 'FAIL' }}
+            detail: >-
+              {{ 'cpu ' ~ ('ok' if br_ping_cpu.rc == 0 else (br_ping_cpu.stderr | default('') | trim)[-200:]) ~
+                 ('' if br_ping_gpu is skipped else ', gpu ' ~ ('ok' if br_ping_gpu.rc == 0 else (br_ping_gpu.stderr | default('') | trim)[-200:])) }}
+
+- name: Bring-up | across nodes (from the launcher)
+  hosts: hpl_nodes
+  gather_facts: false
+  vars:
+    br_dir: "{{ hpl_workdir }}/bringup"
+    all_names: "{% for h in ansible_play_hosts %}{{ hostvars[h].slurm_node_name | default(h) }}{{ '' if loop.last else ',' }}{% endfor %}"
+    job: "{{ {'SLURM_JOB_ID': lookup('env', 'SLURM_JOB_ID')} if lookup('env', 'SLURM_JOB_ID') else {} }}"
+    net_env:
+      cpu: "{{ job | combine(hpl_multi_net_presets[hpl_multi_net].cpu | default({})) | combine(hpl_run_env) }}"
+      gpu: "{{ job | combine(hpl_multi_net_presets[hpl_multi_net].gpu | default({})) | combine(hpl_run_env) }}"
+    pin_var: "{{ net_env.cpu.HPL_NIC_VAR | default('') }}"
+    # per node, the values pin_var takes for its active NICs: "name=v1/v2 ..."
+    pins: >-
+      {%- set out = [] -%}
+      {%- for h in ansible_play_hosts -%}
+      {%- set vals = [] -%}
+      {%- for nic in hostvars[h].br_probe.nics | selectattr('state', 'equalto', 'ACTIVE') -%}
+      {%- set _ = vals.append(nic.unit if pin_var == 'FI_OPX_HFI_SELECT' else nic.dev ~ ':' ~ nic.port) -%}
+      {%- endfor -%}
+      {%- set _ = out.append((hostvars[h].slurm_node_name | default(h)) ~ '=' ~ (vals | join('/'))) -%}
+      {%- endfor -%}
+      {{ out | join(' ') }}
+    net_args: >-
+      --rank {{ br_dir }}/bringup-rank.sh --srun-args={{ hpl_srun_args | quote }}
+      --pin-var {{ pin_var | quote }} --pins {{ pins | trim | quote }} --step-minutes {{ bringup_step_minutes }}
+      --log-dir {{ br_dir }}/net-logs
+  tasks:
+    - name: Choose launcher and node sets
+      ansible.builtin.include_tasks: tasks/node_sets.yml
+
+    - name: MPI across nodes
+      when: inventory_hostname == multi_launcher and bringup_net | bool
+      block:
+        - name: CPU image, with the {{ hpl_multi_net }} settings (pairs of nodes, NIC map)
+          ansible.builtin.command: >-
+            python3 {{ br_dir }}/bringup_net.py --mode cpu --hosts {{ multi_slurm_names.cpu | quote }}
+            --all-hosts {{ all_names | quote }} --sif {{ hpl_cpu_sif | quote }} --bin {{ hpl_bin_dir }}/mpi_ping {{ net_args }}
+          environment: "{{ net_env.cpu }}"
+          register: br_net_cpu
+          async: 3600
+          poll: 15
+          changed_when: false
+          failed_when: false
+
+        - name: GPU image (HPC-X's MPI), with the {{ hpl_multi_net }} settings
+          ansible.builtin.command: >-
+            python3 {{ br_dir }}/bringup_net.py --mode gpu --hosts {{ multi_slurm_names.gpu | quote }}
+            --sif {{ hpl_gpu_sif | quote }} --bin {{ hpl_bin_dir }}/mpi_ping-gpu {{ net_args }}
+          environment: "{{ net_env.gpu }}"
+          register: br_net_gpu
+          async: 1800
+          poll: 15
+          changed_when: false
+          failed_when: false
+          when: multi_hosts.gpu | length > 1 and hostvars[multi_launcher].br_gpus | bool
+
+        - name: Collect
+          vars:
+            lines: "{{ (br_net_cpu.stdout_lines | default([])) + (br_net_gpu.stdout_lines | default([])) }}"
+          ansible.builtin.set_fact:
+            br_cross: "{{ lines | select('match', '^CHECK[|]') | list }}"
+            br_links: "{{ lines | select('match', '^LINK[|]') | list }}"
+            br_maps: >-
+              {%- set m = {} -%}
+              {%- for l in lines if l is match('^MAP[|]') -%}{%- set f = l.split('|') -%}{%- set _ = m.update({f[1]: f[2]}) -%}{%- endfor -%}
+              {{ m }}
+            br_net_errors: >-
+              {{ ([br_net_cpu] + ([br_net_gpu] if br_net_gpu is not skipped else []))
+                 | selectattr('rc', 'defined') | rejectattr('rc', 'equalto', 0) | map(attribute='stderr') | list }}
+
+        - name: Results dir on the controller
+          ansible.builtin.file:
+            path: "{{ results_dir }}/bringup"
+            state: directory
+            mode: "0755"
+          delegate_to: localhost
+
+        - name: NIC map for multinode.yml
+          ansible.builtin.copy:
+            content: |
+              # Written by bringup.yml {{ now(fmt='%Y-%m-%d %H:%M') }}: the NIC each node uses to
+              # reach the other CPU node ({{ net_env.cpu.HPL_NIC_VAR | default('') }}).
+              # Use: ansible-playbook multinode.yml -e @results/bringup/nic-map.yml
+              hpl_nic_map:
+                cpu: "{{ br_maps.cpu }}"
+            dest: "{{ results_dir }}/bringup/nic-map.yml"
+            mode: "0644"
+          delegate_to: localhost
+          when: br_maps.cpu is defined
+
+- name: Bring-up | tiny HPL across nodes (from the launcher)
+  hosts: hpl_nodes
+  gather_facts: false
+  vars:
+    br_dir: "{{ hpl_workdir }}/bringup"
+    job: "{{ {'SLURM_JOB_ID': lookup('env', 'SLURM_JOB_ID')} if lookup('env', 'SLURM_JOB_ID') else {} }}"
+    tiny: {sweep_seconds: 3, grids_per_layout: 1}
+    cpu_map: "{{ (hostvars[multi_launcher].br_maps | default({})).cpu | default(hpl_nic_map.cpu | default('')) }}"
+    smoke_env:
+      cpu: >-
+        {{ job | combine(hpl_multi_net_presets[hpl_multi_net].cpu | default({}))
+           | combine({'HPL_NIC_MAP': cpu_map} if cpu_map else {}) | combine(hpl_run_env) }}
+      gpu: >-
+        {{ job | combine(hpl_multi_net_presets[hpl_multi_net].gpu | default({}))
+           | combine({'HPL_NIC_MAP': hpl_nic_map.gpu} if hpl_nic_map.gpu | default('') else {}) | combine(hpl_run_env) }}
+    lay: "{{ hw.tuning.cpu.layouts | first }}"
+    per_socket: >-
+      {{ {'core': hw.cpu.cores_per_socket, 'halfccd': hw.cpu.ccds_per_socket * 2, 'ccd': hw.cpu.ccds_per_socket,
+          'numa': hw.cpu.nps | default(1), 'socket': 1}[lay] }}
+    # BLAS whose xhpl is in the image (blis-native etc. need compile.yml)
+    image_blas: "{{ hw.tuning.cpu.blas | select('in', ['blis-aocc', 'blis', 'openblas']) | list }}"
+    seed:
+      cpu:
+        name: bringup seed
+        layout: "{{ lay }}"
+        ranks: "{{ hw.cpu.sockets * per_socket | int }}"
+        threads: "{{ hw.cpu.cores_per_socket // per_socket | int }}"
+        blas: "{{ image_blas | first | default('openblas') }}"
+        nb: "{{ hw.tuning.cpu.nbs | first }}"
+        env: {}
+      gpu:
+        name: bringup seed
+        ranks: "{{ hw.gpu.count | default(0) }}"
+        nb: "{{ (hw.tuning.gpu | default({'nbs': [512]})).nbs | first }}"
+        env: {HPL_EMULATE_DOUBLE_PRECISION: 0}
+    smoke_args:
+      cpu: >-
+        --hosts {{ multi_slurm_names.cpu | quote }} --seed-root {{ br_dir }}/seed
+        --srun-args={{ (hpl_srun_args ~ ' --time=5') | quote }} --cpus-per-rank 0
+      gpu: >-
+        --hosts {{ multi_slurm_names.gpu | quote }} --seed-root {{ br_dir }}/seed
+        --srun-args={{ (hpl_srun_args ~ ' --time=5') | quote }} --cpus-per-rank {{ multi_cpus_per_rank }}
+    # GPU load only with the power cap confirmed on every GPU (or no cap set at all, e.g. PACE)
+    gpu_go: >-
+      {{ gpu_power_limit_w | string == '' or
+         multi_hosts.gpu | map('extract', hostvars, 'br_power_ok') | map('bool') | reject | list | length == 0 }}
+  tasks:
+    - name: Smoke runs
+      when: inventory_hostname == multi_launcher and bringup_smoke | bool
+      block:
+        - name: Seed dirs
+          ansible.builtin.file:
+            path: "{{ br_dir }}/seed/{{ item }}/sweep"
+            state: directory
+            mode: "0755"
+          loop: [cpu, gpu]
+
+        - name: Seeds (the settings a tuned run would pass on)
+          ansible.builtin.copy:
+            content: "{{ seed[item] | to_nice_json }}"
+            dest: "{{ br_dir }}/seed/{{ item }}/sweep/best.json"
+            mode: "0644"
+          loop: [cpu, gpu]
+
+        - name: hw.json with tiny problem sizes
+          ansible.builtin.copy:
+            content: >-
+              {{ hw | combine({'tuning': {'cpu': tiny, 'gpu': tiny}}, recursive=true) | to_nice_json }}
+            dest: "{{ br_dir }}/hw-smoke.json"
+            mode: "0644"
+
+        - name: CPU, {{ multi_hosts.cpu | length }} nodes
+          when: multi_hosts.cpu | length > 1 and hpl_run_cpu | bool
+          block:
+            - name: CPU stage
+              ansible.builtin.include_tasks: tasks/stage.yml
+              vars:
+                st: {mode: cpu, stage: sweep}
+                stage_root: "{{ br_dir }}/smoke"
+                stage_results: bringup/smoke
+                stage_hw: "{{ br_dir }}/hw-smoke.json"
+                stage_env: "{{ smoke_env.cpu }}"
+                stage_plan_args: "{{ smoke_args.cpu }}"
+                hpl_resume: false
+            - name: CPU result
+              ansible.builtin.set_fact:
+                br_smoke: >-
+                  {{ br_smoke | default([]) + [{'check': 'Tiny CPU HPL on ' ~ multi_slurm_names.cpu,
+                     'status': 'PASS' if parsed.rc == 0 else 'FAIL',
+                     'detail': (parsed.stdout_lines + net.stdout_lines | default([])) | join(' / ')}] }}
+          rescue:
+            - name: CPU result (failed)
+              ansible.builtin.set_fact:
+                br_smoke: >-
+                  {{ br_smoke | default([]) + [{'check': 'Tiny CPU HPL on ' ~ multi_slurm_names.cpu,
+                     'status': 'FAIL', 'detail': ansible_failed_result.msg | default('failed')}] }}
+
+        - name: GPU, {{ multi_hosts.gpu | length }} nodes
+          when: multi_hosts.gpu | length > 1 and hostvars[multi_launcher].br_gpus | bool
+          block:
+            - name: GPU stage (only with the power cap confirmed on every GPU)
+              ansible.builtin.include_tasks: tasks/stage.yml
+              when: gpu_go | bool
+              vars:
+                st: {mode: gpu, stage: sweep}
+                stage_root: "{{ br_dir }}/smoke"
+                stage_results: bringup/smoke
+                stage_hw: "{{ br_dir }}/hw-smoke.json"
+                stage_env: "{{ smoke_env.gpu }}"
+                stage_plan_args: "{{ smoke_args.gpu }}"
+                hpl_resume: false
+            - name: GPU result
+              ansible.builtin.set_fact:
+                br_smoke: >-
+                  {{ br_smoke | default([]) + [{'check': 'Tiny GPU HPL on ' ~ multi_slurm_names.gpu,
+                     'status': ('PASS' if parsed.rc == 0 else 'FAIL') if gpu_go | bool else 'SKIP',
+                     'detail': (parsed.stdout_lines + net.stdout_lines | default([])) | join(' / ')
+                               if gpu_go | bool
+                               else 'not run: the GPU power cap is not confirmed on every GPU (see the per-node checks)'}] }}
+          rescue:
+            - name: GPU result (failed)
+              ansible.builtin.set_fact:
+                br_smoke: >-
+                  {{ br_smoke | default([]) + [{'check': 'Tiny GPU HPL on ' ~ multi_slurm_names.gpu,
+                     'status': 'FAIL', 'detail': ansible_failed_result.msg | default('failed')}] }}
+
+- name: Bring-up | report
+  hosts: localhost
+  gather_facts: false
+  vars:
+    launcher: "{{ hostvars[groups['hpl_nodes'] | first].multi_launcher | default(groups['hpl_nodes'] | first) }}"
+  tasks:
+    - name: Results dir
+      ansible.builtin.file:
+        path: "{{ hostvars[launcher].results_dir }}/bringup"
+        state: directory
+        mode: "0755"
+
+    - name: Write the report
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/templates/bringup-report.j2"
+        dest: "{{ hostvars[launcher].results_dir }}/bringup/report.txt"
+        mode: "0644"
+      vars:
+        L: "{{ hostvars[launcher] }}"
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ lookup('file', hostvars[launcher].results_dir ~ '/bringup/report.txt').split('\n') }}"
