@@ -5,3 +5,7 @@ __pycache__/
 # images and build output (build.yml)
 build/
 *.sif
+# Test output: results/ and the Slurm logs in this folder. Git keeps only the two
+# runs HOW-IT-WORKS section 10 walks through; `git add -f` one to keep it.
+/results/
+/*.out

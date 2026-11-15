@@ -1,2 +1,0 @@
-name,nodes,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
-gpu/sweep/case00,,,2,,,"{""HPL_EMULATE_DOUBLE_PRECISION"": 2}",WR0,43520,512,1,2,2.99,18400.0,PASSED

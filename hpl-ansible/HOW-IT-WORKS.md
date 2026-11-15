@@ -274,8 +274,8 @@ hpl-ansible/
 │   └── bringup-rank.sh    one rank of those tests (like rank.sh)
 ├── tests/pace/            Slurm jobs + vars used to test on PACE
 ├── tests/cxl/             Slurm jobs for the team's cxl nodes (incl. the AMD-binary multi-node runs)
-├── results/               what came back from the PACE runs
-└── hpl-test-*.out         full Slurm logs of those runs
+├── results/               results of the two worked examples (section 10); new ones aren't committed
+└── hpl-test-*.out         their Slurm logs (same rule)
 ```
 
 ---
@@ -828,11 +828,10 @@ Results: `results/pace-cpu-amd/`.
 | cpu/final | **4.44 TFLOPS** (89% of Rpeak), N=137760 | only 5% of memory (`final_mem_fraction: 0.05`) to keep it short |
 
 ### Multi-node jobs on PACE, Nov 14 2026 (Slurm 26.05.4, PMIx v4/v5, InfiniBand)
-Logs: `hpl-test-multi-gpu-15643289.out`, `hpl-test-multi-cpu-1564{3288,3835,5557}.out`,
-`hpl-test-multi-cpu-15648120.out`, `hpl-test-multi-opx-15648234.out`,
-`hpl-test-multi-cpu-15654021.out`, `hpl-test-multi-opx-1565{4022,4385}.out`.
-Results: `results/pace-multi-gpu/`, `results/pace-multi-cpu/`. Shared nodes, so
-the numbers check the mechanics, not performance.
+Logs and results of these runs aren't in git; they stay on PACE
+(`~/hpl-ansible/hpl-test-*-<job>.out`, `results/pace-multi-*`, and work dirs in
+`~/scratch/hpl-test/`). Shared nodes, so the numbers check the mechanics, not
+performance.
 
 | Job | What | Outcome |
 |---|---|---|

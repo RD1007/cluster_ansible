@@ -1,2 +1,0 @@
-name,nodes,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
-gpu/preflight/case00,,,2,,,"{""HPL_EMULATE_DOUBLE_PRECISION"": 0}",WR0,20480,512,1,2,2.19,2617.0,PASSED

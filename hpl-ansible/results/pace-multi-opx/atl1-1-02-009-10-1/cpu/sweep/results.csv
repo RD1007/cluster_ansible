@@ -1,5 +1,0 @@
-name,nodes,layout,ranks,threads,blas,env,tv,n,nb,p,q,time,gflops,check
-cpu/sweep/case01,,socket,2,4,openblas,,WR11C2R4,14592,192,1,2,5.22,397.09,PASSED
-cpu/sweep/case02,,core,8,1,openblas,,WR11C2R4,14592,192,2,4,5.49,377.03,PASSED
-cpu/sweep/case02,,core,8,1,openblas,,WR11C2R4,14592,128,2,4,5.64,367.46,PASSED
-cpu/sweep/case01,,socket,2,4,openblas,,WR11C2R4,14592,128,1,2,6.53,317.49,PASSED

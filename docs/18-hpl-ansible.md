@@ -8,7 +8,7 @@ it across nodes with `srun --mpi=pmix`, one container per rank. Start with
 It replaces the `hpl-ansible-2026-10-28/` snapshot. The changes made to that
 snapshot here were merged in, not dropped: the CPU image's BLAS-link fix and
 AOCC binary, the `halfccd` layout, `hardware/cxl-epyc9655.yml` and `tests/cxl/`.
-Source: `ssh51117/xhpl_testing`, commit 5edd1f3.
+Source: `ssh51117/xhpl_testing`, commit 2a2235a.
 
 ## Running it on the competition nodes
 
