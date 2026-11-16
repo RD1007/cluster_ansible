@@ -379,7 +379,7 @@ less results/bringup/report.txt
 | Part | Checks | How |
 |---|---|---|
 | each node | CPU and NUMA (NPS1, DDR nodes 0-1) against the profile, SMT, DDR size, CXL nodes, GPU count, **GPU power cap on every GPU** (and that the card's minimum allows it), system tuning, images start, work dir on local disk, RDMA NICs and port states, verbs device, host libfabric (2.x? `fi_info -p opx` lists NICs?) and that it loads in both images | `hplgen.py detect`, `nvidia-smi`, `tools/bringup_node.py`, `tasks/libfabric_check.yml` |
-| across nodes | Slurm has PMIx, the allocation holds every node, SSH between nodes, PMIx reaches the container on every node, **MPI between every pair of nodes**, unpinned and with every NIC combination, MPI across each node set, MPI in the GPU image (HPC-X) too | `tools/bringup_net.py` on the launcher: `tools/mpi_ping.c` inside the images, started like HPL (`srun --mpi=pmix` → `bringup-rank.sh` → `apptainer exec`) with the `hpl_multi_net` settings |
+| across nodes | Slurm has PMIx, the allocation holds every node, SSH between nodes, PMIx reaches the container on every node, **MPI between every pair of nodes**, unpinned and with every NIC combination, MPI across each node set, MPI in the GPU image (HPC-X) too | `tools/bringup_net.py` on the launcher: `tools/mpi_ping.c` inside the images, started like HPL (`srun --mpi=pmix` → `bringup-rank.sh` → `apptainer exec`, with `--nv` and the job's `CUDA_VISIBLE_DEVICES` for the GPU image, as GPU ranks get) with the `hpl_multi_net` settings |
 | tiny HPL | one multi-node sweep case per mode, N sized for ~3 s, through the real `multinode` code path (`tasks/stage.yml`, `rank.sh`), including the "not over TCP" check. GPU only if the power cap was confirmed on every GPU | seeds in `<workdir>/bringup/seed`, sizes in `<workdir>/bringup/hw-smoke.json` |
 
 **The NIC map.** Each MPI test pins one NIC per node (`HPL_NIC_VAR`:
@@ -490,6 +490,32 @@ EPYC 9655 nodes (192 cores each), so CPU runs only use nodes 1 and 2: the
 hosts with the launcher's `hw_profile`. Override with `hpl_multi_gpu_hosts` /
 `hpl_multi_cpu_hosts`. A mode with fewer than 2 hosts is skipped, so a
 1-node inventory (like the PACE tests) runs nothing here.
+
+**Nodes with different CPUs (`hpl_multi_cpu_hetero: true`).** CPU runs then use
+every node, and the planner sizes ranks per node so each rank is about equally
+fast. The launcher keeps its single-node winner's threads per rank; every other
+node gets the threads per rank that match that speed, from its own GFLOPS per
+core, and as many whole ranks as fit in each socket (no rank spans two sockets).
+If the total has no roughly square P×Q (a prime, say), a rank or two is dropped
+from the busiest node. With the expected mix (9655 nodes at 12.7 TFLOPS with
+48 ranks × 4 threads, as measured on the team's cxl nodes; a 9355 node at about
+5.4): `HPL_RANK_MAP=n1=47:4,n2=47:4,n3=20:3`, 114 ranks on a 6×19 grid. HPL runs
+at the slowest rank's pace (here the 9355's, about 255 GFLOPS), so that's about
+29 TFLOPS, roughly 15% more than nodes 1-2 alone (25.4). Worth it only if the
+measured speeds agree; the planner prints its estimate. Speeds come from each node's own
+`tune.yml` result (`results/<host>/cpu/<stage>/best.json`, the deepest stage all
+nodes have), else from the profiles' Rpeak × efficiency; they're written to
+`<multi workdir>/cpu-nodes.json`. Memory: every rank holds the same share of the
+matrix, so the node with the least memory per rank sets N.
+
+How it runs: `run.sh` writes one line per rank to a host file and starts
+`srun --distribution=arbitrary --whole --cpu-bind=none`; each `rank.sh` reads its
+node's ranks and threads from `HPL_RANK_MAP` and pins itself with `numactl
+--physcpubind` (`hplgen.py rank-cpus`): the node's ranks are spread evenly over
+its sockets, each taking the next t physical cores of its socket, like
+`--map-by ppr:N:socket` in single-node runs. Each rank logs its cores to `hpl.log`. `HPL_RANK_MAP` can be overridden by hand,
+but its ranks must add up to P×Q in `HPL.dat`. The split isn't swept yet: only
+the grid is. Tested on PACE with a node claiming half its cores (section 10).
 
 **Stages.** Per mode, two stages under `hpl_multi_workdir` (`~/hpl-work/multi`):
 
@@ -728,7 +754,8 @@ needs ≥ 26.02.
 Everything the planner knows about a machine comes from `hardware/<name>.yml`.
 Pick one with `hw_profile` (default `epyc9655-rtxpro6000`). `cxl-epyc9655` is
 measured on the team's cxl nodes (NPS1, ~755 GiB DDR, 3 TB CXL, tuned layouts
-with `halfccd` = two ranks per CCD, and `blis-aocc` first).
+with `halfccd` = two ranks per CCD, and `blis-aocc` first). The competition 9655
+profile sweeps those two as well, since they won on the same CPU.
 
 | Field | Used for |
 |---|---|
@@ -851,7 +878,9 @@ performance.
 | 15653741 | GPU, both "no TCP" presets (`ucx`, then `opx`) | **both hung** before HPL started: `UCX ERROR mm_posix ... open(/proc/<pid>/fd/N) Permission denied` between the two ranks on each node. Each rank is its own container, so UCX's shared memory can't open the other rank's `/proc` entry. The earlier passing GPU runs logged the same errors and had fallen back to TCP inside the node. `UCX_POSIX_USE_PROC_LINK=n` (now a `rank.sh` default) removes the errors (`ucx_perftest` between two containers, job 15674066); GPU HPL with it is queued |
 | 15674461 | `bringup.yml`, 3 cpu-small nodes, `ucx` | ran end to end. One hung MPI test blocked the following ones (each step asked for all the job's memory): fixed with `srun --overlap` and a clean stop on timeout |
 | 15675076 | `bringup.yml` again | 33 PASS, 3 FAIL (the CPU check: `pace-small` describes 8 of 24 cores; now a WARN when the profile matches the job's share). MPI between every pair and across 3 nodes PASSED; tiny CPU HPL on 3 nodes **990.9 GFLOPS, PASSED**; about 5 min in all |
-
+| 15680222, 15680530 | `multinode.yml` with `hpl_multi_cpu_hetero`, 2 cpu-small nodes, the second claiming 4 of its 8 cores (`pace-small-half`) | first try: `srun` refuses `--nodes` with `--distribution=arbitrary` (fixed), and the test's vars file overrode the per-node profile (fixed). Then speeds from each node's sweep (400 vs 226 GFLOPS), `HPL_RANK_MAP=a=8:1,b=4:1`, 12 ranks: 3×4 **403.3** and 2×6 **402.5 GFLOPS, both PASSED** |
+| 15681640 | the same on 3 nodes like the cluster (two alike, one claiming half its cores), `ccd` layout (2 threads per rank), sweep and final | `HPL_RANK_MAP=a=4:2,b=4:2,c=2:2`, 10 ranks on 2×5: sweep **752.7**, final N=36480 **942.0 GFLOPS, both PASSED**, each rank on its own cores. But ranks filled socket 0 first (the half node's two ranks both on socket 0; a 9355 rank would have spanned both sockets): now spread per socket |
+| 15682043 | again, with per-socket pinning | same split: sweep **788.8**, final N=36608 **856.9 GFLOPS, both PASSED**; the half node's ranks on cores 0-1 and 12-13, one per socket |
 Also seen: the PACE Server Edition cards report `power.min_limit` 300 W (and
 were set to 480 W), so a 300 W cap is allowed on that SKU. Over SSH, PACE nodes
 already see the job's `SLURM_JOB_ID`, so the job-ID pass-through wasn't needed there.
@@ -879,7 +908,7 @@ already see the job's `SLURM_JOB_ID`, so the job-ID pass-through wasn't needed t
     NCCL test, before any HPL.
 - **Hybrid CPU+GPU HPL.** CPU and GPU runs are separate; nothing uses both at once.
 - **GPU monitoring.** Clocks, temperatures and throttling aren't recorded during
-  runs. That matters for Workstation Edition cards stacked four to a chassis.
+  runs. That matters for four GPUs per chassis near the power cap.
 - **Failure reporting.** A failed case inside a stage doesn't fail the
   playbook; look for `failed rc=` in the stage output.
 

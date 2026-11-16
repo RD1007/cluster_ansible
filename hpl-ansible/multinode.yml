@@ -86,14 +86,56 @@
           ansible.builtin.assert:
             that:
               - multi_launcher in multi_hosts[item]
-              - multi_hosts[item] | map('extract', hostvars, 'hw_profile') | unique | length == 1
+              - (hpl_multi_cpu_hetero | bool or multi_hosts[item] | map('extract', hostvars, 'hw_profile') | unique | length == 1)
                 if item == 'cpu' else
                 multi_hosts[item] | map('extract', hostvars, ['hw', 'gpu', 'count']) | unique | length == 1
             fail_msg: >-
               {{ item }} hosts {{ multi_hosts[item] }} must include the launcher and
-              {{ 'share one hw_profile' if item == 'cpu' else 'have the same GPU count' }}
+              {{ 'share one hw_profile (or set hpl_multi_cpu_hetero)' if item == 'cpu' else 'have the same GPU count' }}
           loop: "{{ hpl_multi_stages | map(attribute='mode') | unique | list }}"
           when: multi_hosts[item] | length > 1
+
+        # Nodes with different CPUs: each node's cores, speed and memory for the
+        # planner, which sizes ranks so that every rank is about equally fast. Speed
+        # is each node's own single-node result (tune.yml, fetched to results_dir),
+        # from the deepest stage every node has; else the profile's Rpeak x efficiency.
+        - name: CPU node speeds for mixed-CPU runs
+          when: hpl_multi_cpu_hetero | bool and 'cpu' in multi_modes and multi_hosts.cpu | length > 1
+          vars:
+            measured_stage: >-
+              {%- set ns = namespace(st='') -%}
+              {%- for st in ['final', 'fine', 'sweep'] if not ns.st -%}
+              {%- if multi_hosts.cpu | map('regex_replace', '^(.*)$', results_dir ~ '/\\1/cpu/' ~ st ~ '/best.json')
+                     | reject('file') | list | length == 0 -%}{%- set ns.st = st -%}{%- endif -%}
+              {%- endfor -%}{{ ns.st }}
+            info: >-
+              {%- set hosts = {} -%}
+              {%- for h in multi_hosts.cpu -%}
+              {%- set c = hostvars[h].hw.cpu -%}{%- set m = hostvars[h].hw.memory -%}
+              {%- set cores = c.sockets * c.cores_per_socket -%}
+              {%- set rate = (lookup('file', results_dir ~ '/' ~ h ~ '/cpu/' ~ measured_stage ~ '/best.json') | from_json).gflops
+                  if measured_stage else
+                  cores * c.base_ghz * c.dp_flops_per_cycle * hostvars[h].hw.tuning.cpu.expected_efficiency -%}
+              {%- set _ = hosts.update({hostvars[h].slurm_node_name | default(h):
+                  {'cores': cores, 'sockets': c.sockets, 'rate': rate | float,
+                   'mem_gib': (m.ddr_gib - m.os_reserve_gib) | float}}) -%}
+              {%- endfor -%}
+              {{ {'launcher': hostvars[multi_launcher].slurm_node_name | default(multi_launcher),
+                  'hosts': hosts, 'speeds_from': measured_stage or 'profiles'} }}
+          block:
+            - name: Work dir for the node speeds
+              ansible.builtin.file:
+                path: "{{ hpl_multi_workdir }}"
+                state: directory
+                mode: "0755"
+            - name: Node speeds (from {{ measured_stage or 'the profiles' }})
+              ansible.builtin.copy:
+                content: "{{ info | to_nice_json }}"
+                dest: "{{ hpl_multi_workdir }}/cpu-nodes.json"
+                mode: "0644"
+            - name: Show node speeds
+              ansible.builtin.debug:
+                msg: "{{ info.hosts }}"
 
         - name: Run stages
           ansible.builtin.include_tasks: tasks/stage.yml
@@ -119,6 +161,8 @@
               --hosts {{ multi_slurm_names[st.mode] | quote }} --seed-root {{ hpl_workdir | quote }}
               --srun-args={{ hpl_srun_args | quote }}
               --cpus-per-rank {{ multi_cpus_per_rank if st.mode == 'gpu' else 0 }}
+              {{ ('--host-info ' ~ (hpl_multi_workdir ~ '/cpu-nodes.json') | quote)
+                 if st.mode == 'cpu' and hpl_multi_cpu_hetero | bool else '' }}
 
         - name: Final results
           ansible.builtin.shell: |

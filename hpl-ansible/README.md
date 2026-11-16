@@ -5,7 +5,7 @@ node: CPU HPL (AOCL-BLIS / OpenBLAS) and GPU HPL (NVIDIA HPC-Benchmarks image).
 All HPL parameters (N, NB, P×Q, rank/thread layout, BLAS settings) are planned
 from a hardware profile and refined by a staged sweep on the real machine.
 
-Target: 2× EPYC 9655, 4× RTX PRO 6000 Blackwell Workstation Edition, 1.5 TB DDR5 + 1.5 TB CXL
+Target: 2× EPYC 9655, 4× RTX PRO 6000 Blackwell Server Edition, 768 GB DDR5 + 1.5 TB CXL
 ([hardware/epyc9655-rtxpro6000.yml](hardware/epyc9655-rtxpro6000.yml)), nodes 1 and 2 of a
 3-node cluster; node 3 has 2× EPYC 9355 ([hardware/epyc9355-rtxpro6000.yml](hardware/epyc9355-rtxpro6000.yml)).
 Each node is tuned on its own, then `multinode.yml` runs across nodes (see below).
@@ -142,7 +142,11 @@ the compiler.
 `multinode.yml` (last step of `site.yml`) runs one HPL job across nodes after
 `tune.yml` has tuned each node alone. GPU runs use all 3 nodes (12 GPUs); CPU
 runs use only the nodes with the launcher's profile (nodes 1-2), because node
-3's slower EPYC 9355 would set the pace for everyone. It keeps the
+3's slower EPYC 9355 would set the pace for everyone. With
+`hpl_multi_cpu_hetero: true` CPU runs use all nodes instead, with ranks sized
+per node so each is about equally fast (more ranks or fewer cores per rank where
+cores are faster; for nodes 1-2 plus node 3, about 15% more than nodes 1-2 alone); run `tune.yml`'s CPU stages on every node first, since their
+results set each node's speed. It keeps the
 single-node winner's settings, sweeps the process grid at full scale, then
 does a final run sized for all nodes' memory. Details and the reasoning are in
 [HOW-IT-WORKS.md](HOW-IT-WORKS.md), section 6, "Multi-node runs".
@@ -166,6 +170,7 @@ its own container. You need:
 |---|---|---|
 | `hpl_multi_launcher` | first `hpl_nodes` host | Node that runs `srun` and holds the results |
 | `hpl_multi_gpu_hosts`, `hpl_multi_cpu_hosts` | automatic | Pick nodes by hand |
+| `hpl_multi_cpu_hetero` | `false` | CPU runs on nodes with different CPUs: all nodes, ranks sized per node |
 | `hpl_srun_args` | `--mpi=pmix` | `--gpus-per-node=4`, `--jobid=`, `--reservation=` |
 | `hpl_multi_net` | `opx` | Network between nodes: `opx` (Omni-Path, the cluster), `ucx` (InfiniBand, PACE), `tcp` (only on purpose) |
 | `hpl_host_libfabric` | `cpu: /apps/libfabric-nocuda/lib/libfabric.so.1`, `gpu: /usr/lib/x86_64-linux-gnu/libfabric.so.1` | `opx` only: the host's libfabric with `opx`, per mode: a build without CUDA for CPU runs (the CUDA build aborts without a GPU), the vendor's CUDA build (2.x) for GPU runs |

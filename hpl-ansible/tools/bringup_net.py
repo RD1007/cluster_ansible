@@ -71,9 +71,12 @@ class Net:
         if nic_map:
             env["HPL_NIC_MAP"] = ",".join("%s=%s" % kv for kv in sorted(nic_map.items()))
             env["HPL_NIC_VAR"] = self.a.pin_var
+        # GPU image: start it like a GPU HPL rank (rank.sh: apptainer exec --nv, the
+        # job's CUDA_VISIBLE_DEVICES forwarded)
+        nv = ["--nv"] if self.a.mode == "gpu" else []
         argv = self.srun + ["--nodes=%d" % len(hosts), "--nodelist=" + ",".join(hosts),
                             "--ntasks-per-node=%d" % per_node, "--ntasks=%d" % (per_node * len(hosts)),
-                            "bash", self.a.rank, self.a.sif, self.a.bin] + (cmd or [])
+                            "bash", self.a.rank] + nv + [self.a.sif, self.a.bin] + (cmd or [])
         rc, out = run(argv, env, self.timeout)
         if self.a.log_dir:
             # every test's full output, for when the one-line summary isn't enough

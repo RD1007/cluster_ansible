@@ -1,0 +1,36 @@
+# Like pace-small, but this node claims only 4 of the job's 8 cores (2 per socket): a
+# stand-in for a node with fewer, different CPUs, for tests/pace/multi-hetero.sbatch.
+# Not a performance measurement: the job shares the nodes with other users.
+cpu:
+  model: Intel Xeon Gold 6226 (4 of 24 cores)
+  sockets: 2
+  cores_per_socket: 2             # half the job's share
+  ccds_per_socket: 1
+  nps: 1
+  base_ghz: 2.7
+  dp_flops_per_cycle: 32          # AVX-512, 2 FMA units
+  march: x86-64-v4
+
+memory:
+  ddr_gib: 20                     # the job's --mem=24G, not the node's RAM
+  cxl_gib: 0
+  use_cxl: false
+  os_reserve_gib: 4
+
+gpu:
+  count: 0
+
+tuning:
+  cpu:
+    expected_efficiency: 0.6
+    sweep_seconds: 5
+    final_mem_fraction: 0.25
+    layouts: [ccd, socket, core]
+    blas: [openblas]
+    nbs: [128, 192]
+    grids_per_layout: 2
+    fine: {}
+    extra_mpi_args: ""
+    extra_env: {}
+    env_variants:
+      - {}

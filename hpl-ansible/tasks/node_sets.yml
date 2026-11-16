@@ -1,6 +1,7 @@
 # Launcher and the nodes each mode runs on, shared by multinode.yml and bringup.yml.
 #   gpu: every hpl_nodes host with GPUs (all must have the same GPU count)
-#   cpu: hosts with the launcher's hw_profile (mixed CPUs run at the slowest node's speed)
+#   cpu: hosts with the launcher's hw_profile (mixed CPUs run at the slowest node's
+#        speed), or every host with hpl_multi_cpu_hetero (ranks sized per node)
 # hpl_multi_launcher / hpl_multi_{gpu,cpu}_hosts override. Needs hw (tasks/setup.yml).
 - name: Choose launcher and node sets
   vars:
@@ -10,7 +11,8 @@
       {{ nodes | map('extract', hostvars) | selectattr('hw.gpu.count', 'defined')
          | selectattr('hw.gpu.count', 'gt', 0) | map(attribute='inventory_hostname') | list }}
     auto_cpu: >-
-      {{ nodes | map('extract', hostvars) | selectattr('hw_profile', 'equalto', hostvars[launcher].hw_profile)
+      {{ nodes if hpl_multi_cpu_hetero | bool else
+         nodes | map('extract', hostvars) | selectattr('hw_profile', 'equalto', hostvars[launcher].hw_profile)
          | map(attribute='inventory_hostname') | list }}
   ansible.builtin.set_fact:
     multi_launcher: "{{ launcher }}"

@@ -14,12 +14,25 @@ Proposal). If it is updated, re-read it and update this file.
 Three 4U nodes, directly connected to each other in a triangle (no switch), each
 with 2× Cornelis CN5000 Omni-Path 400G NICs.
 
+**From the hardware provider (2026-11-15), overrides the proposal where they differ:**
+- CPUs (confirmed 2026-11-15): nodes 1 and 2 are 2× EPYC 9655, node 3 is 2× EPYC
+  9355, as in the table below and the two profiles.
+- GPUs: 4× RTX PRO 6000 Blackwell **Server Edition** per node. "You may have to set
+  them to 400 W Max-Q to keep from overheating, but depending on workload you may
+  be able to push the limit."
+- CXL: at least 2 CXL memory cards per server.
+- Front network: 10GBase-T between nodes and laptops.
+- Node-to-node fabric: three point-to-point links. Options were ConnectX-7 400G
+  InfiniBand, Cornelis CN5000 400G, or mixed ConnectX-5/-6; **the team chose
+  Cornelis CN5000 400G** (2026-11-15), so `hpl_multi_net: opx`. cluster_ansible's
+  `scc26` fabric.yml still describes a ConnectX-7 RoCE triangle and needs updating.
+
 | | Nodes 1 & 2 | Node 3 |
 |---|---|---|
 | CPU | 2× AMD EPYC 9655 (96C, 400 W TDP) | 2× AMD EPYC 9355 (32C, 280 W TDP) |
 | CPU cap (BIOS cTDP) | 360 W per socket | 240 W per socket |
-| GPU | 4× RTX PRO 6000 Blackwell, capped at 300 W to start, raised in steps while temps hold, 450 W max (600 W TDP) | same |
-| DDR5 | 24× 32 GB **or** 24× 64 GB RDIMM (not decided yet) | 24× 64 GB RDIMM |
+| GPU | 4× RTX PRO 6000 Blackwell Server Edition, capped at 300 W to start, raised in steps while temps hold, 450 W max (600 W TDP) | same |
+| DDR5 | 24× 32 GB RDIMM = 768 GiB (confirmed 2026-11-15) | 24× 64 GB RDIMM (proposal; not reconfirmed) |
 | CXL | risers + 1.5 TB, NUMA nodes 2 and 3 (CPU-less) | same |
 | NVMe | 2× 512 GB | 2× 2 TB |
 | PSU | 2× 3 kW 80 Plus Titanium in use + 2 spare (≥94% efficiency) | same |
@@ -30,15 +43,17 @@ Both hardware profiles use `nps: 1`. HPL keeps the matrix in DDR
 
 Hardware profiles: `epyc9655-rtxpro6000` (nodes 1-2, default) and
 `epyc9355-rtxpro6000` (node 3, set per host in `inventory.yml`). DDR per node
-is still 1536 GiB in both. Nodes 1-2 may get 32 GB DIMMs (768 GiB); update
-`memory.ddr_gib` once decided.
+is 768 GiB on nodes 1-2 (24× 32 GB, confirmed) and 1536 GiB on node 3 (the
+proposal's 24× 64 GB). With 768 GiB a 2-node CPU final is about N = 397k, ~30 min.
 
 ## Multi-node HPL
 
 `multinode.yml` runs after `tune.yml` and starts from the launcher's
 single-node best.json. GPU runs use all 3 nodes (same GPU count); CPU runs use
 only nodes with the launcher's `hw_profile` (nodes 1-2), because HPL runs at
-the slowest node's speed. Ranks start with `srun --mpi=pmix` → `rank.sh` →
+the slowest node's speed, unless `hpl_multi_cpu_hetero: true`: then all nodes,
+with ranks and threads per node sized so every rank is about equally fast
+(speeds from each node's tune.yml result). Ranks start with `srun --mpi=pmix` → `rank.sh` →
 `apptainer exec` per rank, not `mpirun` inside the container (that only works
 on one node). How it works: `hpl-ansible/HOW-IT-WORKS.md` section 6,
 "Multi-node runs". Tested on PACE (2 nodes, InfiniBand, 2026-11-14: GPU and CPU
@@ -118,10 +133,12 @@ caps and compare GFLOPS per watt.
 ## Current team plan (as of 2026-11-14): start GPUs at 300 W
 
 The team starts every GPU at Max-Q level (**300 W**) and watches temperatures
-while running benchmarks. The reason is thermal, not power: the Penguin-provided
-chassis airflow is specced for different cards than the Workstation Edition
-(flow-through cooler). The full plan gets settled with Aaron after the
-reception. `gpu_power_limit_w` defaults to 300 to match.
+while running benchmarks. The reason is thermal, not power. The plan was made
+assuming Workstation Edition cards in a chassis specced for others; the provider
+has since said the cards are Server Edition and suggests about 400 W (Max-Q) to
+keep them from overheating, possibly more depending on workload. The full plan
+gets settled with Aaron after the reception. `gpu_power_limit_w` defaults to 300
+to match; changing it is the team's call.
 
 At 300 W, worst case is about 2749 + 2749 + 2494 ≈ **8.0 kW** at the wall (GPUs
 1200 W per node instead of 1800 W), so ~2 kW of headroom. Power is no longer
