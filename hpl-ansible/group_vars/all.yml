@@ -13,6 +13,11 @@ cpu_image_variants:
   - {name: znver5, march: znver5}        # for the EPYC 9655 target
   - {name: portable, march: x86-64-v4}   # runs on any AVX-512 x86 (smoke tests)
 # FP64 emulation needs >= 25.04; Ozaki-II (HPL_EMULATE_DOUBLE_PRECISION=2) >= 26.02.
+# NOT a valid run: SCC26 uses the Top500 rules, which exclude "methods that emulate
+# floating-point arithmetic in software using integer arithmetic" (both Ozaki modes).
+# false = every playbook refuses emulation_modes or HPL_EMULATE_DOUBLE_PRECISION != 0.
+# true only for unofficial experiments (the PACE GPU tests).
+hpl_allow_fp64_emulation: false
 # Pinned by digest: hpc-benchmarks:26.02.01 as of 2026-10-25.
 gpu_image: docker://nvcr.io/nvidia/hpc-benchmarks@sha256:848d0dede0058d7fd5aff6a25d4282412090a72a7d6b524ac3aba781331524e7
 force_rebuild: false
@@ -40,11 +45,16 @@ hpl_required_env: []                     # controller env vars that must be set 
 # GPU persistence mode, drop caches before each stage.
 apply_system_tuning: false
 # GPU power cap in watts per GPU, applied by prep.yml whether or not
-# apply_system_tuning is on (needs sudo). Team plan: start at 300 W (Max-Q
-# level) because the chassis airflow is specced for other cards, watch temps,
-# then raise in steps. The 10 kW budget allows up to 450 W with CPU caps
-# (see CLAUDE.md next to hpl-ansible/). "max" = board max, "" = leave alone.
-gpu_power_limit_w: 300
+# apply_system_tuning is on (needs sudo). Team plan (2026-11-16): 450 W, tested
+# experimentally against the PDU and GPU temps. On paper the 10 kW budget allows
+# ~437 W with CPU caps and the CN5000 switch's measured 256 W (see CLAUDE.md next
+# to hpl-ansible/). On scc26, cluster_ansible's power.yml sets this.
+# "max" = board max, "" = leave alone.
+gpu_power_limit_w: 450
+# NVIDIA driver every GPU node must run (bringup.yml checks nvidia-smi's
+# driver_version against it; FAIL if any node differs). The cluster's driver,
+# same as cluster_ansible's cxl_vendor role. "" = don't check (PACE).
+gpu_driver_version: "610.57.04"
 # Optional GPU clock lock "min,max" in MHz (nvidia-smi -lgc), e.g. "1500,2100".
 # Often gives more GFLOPS per watt than a power cap alone. "" = reset to default.
 gpu_clock_lock_mhz: ""
@@ -163,9 +173,12 @@ hpl_image_libfabric_user:
   cpu: /usr/lib/x86_64-linux-gnu/openmpi/lib/openmpi3/mca_mtl_ofi.so
   gpu: /opt/amazon/aws-ofi-nccl/lib/libnccl-net-ofi.so
 # NIC per node, per mode: "slurm-name=value,..." for the preset's HPL_NIC_VAR.
-# On the switchless triangle each NIC reaches only the node it's cabled to, so a
-# 2-node run must use the NIC that links the two. bringup.yml finds these and
-# writes them to results/bringup/nic-map.yml: pass it with -e @results/bringup/nic-map.yml.
+# Leave empty behind a switch (the team's CN5000 cluster): every NIC reaches every
+# node, and each rank uses the NIC nearest its cores. Pinning puts all of a node's
+# ranks on one NIC. Only for a broken port or a switchless cluster, where each NIC
+# reaches only the node it's cabled to: bringup.yml then finds a working pinning
+# and writes results/bringup/nic-map.yml; pass it with -e @results/bringup/nic-map.yml.
+# (Only the CPU presets have an HPL_NIC_VAR; a gpu entry here has no effect yet.)
 hpl_nic_map: {}
 # Environment for each mode's ranks; rank.sh forwards OMPI_ FI_ UCX_ NCCL_ PMIX_
 # into the container and adds HPL_APPTAINER_ARGS to apptainer's options.

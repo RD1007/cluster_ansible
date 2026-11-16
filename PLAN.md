@@ -238,6 +238,12 @@ EPYC 9335 CPUs and four NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs per no
 CXL memory expansion via Penguin MemoryAI, two ConnectX-7 adapters per node in a switchless
 triangle — inside a hard **10,000 W** cap.
 
+> **Hardware changed (2026-11-15):** nodes 1-2 have dual EPYC 9655, node 3 dual EPYC 9355,
+> and the fabric is two Cornelis CN5000 Omni-Path NICs per node on one CN5000 switch (no
+> triangle). Current state: docs/00-architecture.md, docs/03-network-triangle.md (why not a
+> switchless CN5000 triangle), docs/05-gpu-and-power.md (the cap's new inputs). The design
+> below still describes the original hardware.
+
 Today the only automation is a runbook: `build-a-cluster/README.md` (in the `team_phoenix`
 repo) is ~1,350 lines of hand-typed `dnf`/`scp`/`vim` steps, and the one Ansible artifact
 (`build-a-cluster/ansible/centOS_stream8_ansible_headnode_install.yml`) is a CentOS 8
@@ -492,6 +498,12 @@ gpu_power_cap = (budget × (1 − margin) × (1 − derate) − cpu_total − pl
               = (10000 × 0.90 × 0.94 − 1260 − 1400) / 12
               ≈ 483 W        clamped to [gpu_min_watts, gpu_max_watts]
 ```
+
+(Superseded 2026-11-15: with the confirmed CPUs, the proposal's platform
+figures and the CN5000 switch's measured 256 W, the budget cap is 359 W, and the applied
+cap is held at the team's 300 W thermal cap; since 2026-11-16 the team overrides
+it to 450 W, tested against the PDU. See docs/05-gpu-and-power.md and
+`inventories/scc26/group_vars/all/power.yml`.)
 
 This model sizes the *first* cap; measured PDU data replaces it on day one. Applied via
 `nvidia-smi -pl` plus persistence mode **through a systemd unit** — hand-set caps do not

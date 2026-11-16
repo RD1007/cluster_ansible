@@ -9,3 +9,7 @@ cx7_ports:
 # hpl-ansible: node 3 has 2x EPYC 9355 (docs/13-hardware-proposal.md); nodes 1-2
 # use hpl-ansible's default profile, epyc9655-rtxpro6000
 hw_profile: epyc9355-rtxpro6000
+
+# group_vars/all/power.yml: per-socket CPU power for the budget, the BIOS cTDP cap
+# on the 9355s (280 W TDP); nodes 1-2 use 360 W
+cpu_tdp_watts: 240

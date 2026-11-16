@@ -7,8 +7,10 @@
 #   salloc -N 3 --exclusive          # plus --gpus-per-node=4 if Slurm has GPU gres
 #   ansible-playbook build.yml prep.yml bringup.yml
 #
-# Report: results/bringup/report.txt (also printed). If one NIC per node links the
-# CPU nodes, also results/bringup/nic-map.yml for multinode.yml:
+# Report: results/bringup/report.txt (also printed). Behind the cluster's CN5000
+# switch every NIC should reach every node, and no NIC map is needed. Only if MPI
+# fails without pinning a NIC but one NIC per node links the CPU nodes, it also
+# writes results/bringup/nic-map.yml for multinode.yml:
 #   ansible-playbook multinode.yml -e @results/bringup/nic-map.yml
 # Checks never stop the playbook; a FAIL shows up in the report. Turn parts off with
 # -e bringup_net=false (MPI across nodes) or -e bringup_smoke=false (tiny HPL).
@@ -65,6 +67,15 @@
       ansible.builtin.command: >-
         nvidia-smi --query-gpu=index,power.limit,power.min_limit,power.max_limit --format=csv,noheader,nounits
       register: br_power
+      changed_when: false
+      failed_when: false
+      when: br_gpus | bool
+
+    - name: NVIDIA driver and the CUDA version it supports
+      ansible.builtin.shell: |
+        nvidia-smi --query-gpu=driver_version --format=csv,noheader | sort -u
+        nvidia-smi | grep -o 'CUDA Version: *[0-9.]*' | head -1
+      register: br_driver
       changed_when: false
       failed_when: false
       when: br_gpus | bool
@@ -132,6 +143,9 @@
         net_fs: "{{ n.fs is match('^(nfs|nfs4|lustre|gpfs|ceph|cifs|smb|fuse|beegfs|panfs|wekafs)') }}"
         active: "{{ n.nics | selectattr('state', 'equalto', 'ACTIVE') | list }}"
         lf: "{{ n.libfabric }}"
+        drv_lines: "{{ br_driver.stdout_lines | default([]) if (br_driver.rc | default(1)) == 0 else [] }}"
+        drivers: "{{ drv_lines | reject('search', 'CUDA') | map('trim') | select | list }}"
+        cuda: "{{ drv_lines | select('search', 'CUDA') | first | default('') | regex_replace(' +', ' ') }}"
       ansible.builtin.set_fact:
         br_power_ok: "{{ not br_gpus | bool or power_ok | bool }}"
         br_probe: "{{ n }}"
@@ -163,6 +177,17 @@
           - check: "GPUs: {{ hw.gpu.count | default(0) }}"
             status: "{{ ('PASS' if d.gpus | length == hw.gpu.count else 'FAIL') if br_gpus | bool else 'SKIP' }}"
             detail: "{{ d.gpus | map(attribute='name') | list | unique | join(', ') or 'none' }} x {{ d.gpus | length }}"
+          - check: "NVIDIA driver {{ gpu_driver_version or '(any)' }}"
+            status: >-
+              {{ 'SKIP' if not br_gpus | bool else 'FAIL' if drivers | length == 0
+                 else 'WARN' if gpu_driver_version | string == ''
+                 else 'PASS' if drivers == [gpu_driver_version | string] else 'FAIL' }}
+            detail: >-
+              {{ (('driver ' ~ (drivers | join(', ')) ~ ((', ' ~ cuda) if cuda else '')) if drivers
+                  else 'nvidia-smi failed: ' ~ (br_driver.stderr | default('') | trim)[-150:]) if br_gpus | bool else 'no GPUs in this run' }}{{
+              ('; expected ' ~ gpu_driver_version ~ ' (gpu_driver_version)') if br_gpus | bool and drivers
+                and gpu_driver_version | string != '' and drivers != [gpu_driver_version | string] else '' }}{{
+              '; gpu_driver_version is empty, not checked' if br_gpus | bool and drivers and gpu_driver_version | string == '' else '' }}
           - check: "GPU power cap {{ cap or '(none)' }} W"
             status: >-
               {{ 'SKIP' if not br_gpus | bool else 'WARN' if cap == '' else 'PASS' if power_ok | bool else 'FAIL' }}
@@ -310,6 +335,14 @@
             mode: "0644"
           delegate_to: localhost
           when: br_maps.cpu is defined
+
+        # a map from an earlier run would pin every rank of a node to one NIC
+        - name: Remove an old NIC map (none needed this time)
+          ansible.builtin.file:
+            path: "{{ results_dir }}/bringup/nic-map.yml"
+            state: absent
+          delegate_to: localhost
+          when: br_maps.cpu is not defined
 
 - name: Bring-up | tiny HPL across nodes (from the launcher)
   hosts: hpl_nodes

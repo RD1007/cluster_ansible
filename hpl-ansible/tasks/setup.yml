@@ -12,7 +12,27 @@
     # `expected` holds settings applied by other playbooks that detect checks
     hw: >-
       {{ hw_raw | combine({'tuning': hw_raw.tuning | combine(hpl_tuning_overrides, recursive=true),
-                           'expected': {'gpu_power_limit_w': gpu_power_limit_w | string}}) }}
+                           'expected': {'gpu_power_limit_w': gpu_power_limit_w | string,
+                                        'fp64_emulation': hpl_allow_fp64_emulation | bool}}) }}
+
+# Top500/SCC rules exclude emulating FP64 with integer arithmetic, which is what
+# NVIDIA HPL's Ozaki modes do (HPL_EMULATE_DOUBLE_PRECISION=1 or 2). hplgen.py
+# checks the planned cases too (a stale best.json from an emulation sweep).
+- name: No FP64 emulation unless hpl_allow_fp64_emulation
+  when: not hpl_allow_fp64_emulation | bool
+  vars:
+    emu_vals: >-
+      {{ (hw.tuning.gpu.emulation_modes | default([0]) | map('string') | list)
+         + [hw.tuning.gpu.extra_env.HPL_EMULATE_DOUBLE_PRECISION | default(0) | string,
+            hpl_run_env.HPL_EMULATE_DOUBLE_PRECISION | default(0) | string] }}
+  ansible.builtin.assert:
+    that: emu_vals | map('trim') | reject('in', ['0', '']) | list | length == 0
+    fail_msg: >-
+      FP64 emulation requested (emulation_modes / HPL_EMULATE_DOUBLE_PRECISION: {{ emu_vals }}).
+      Ozaki-I/II emulate FP64 with integer arithmetic, which the Top500 rules (and so
+      SCC26's) exclude. Use emulation_modes: [0], or set hpl_allow_fp64_emulation: true
+      for an unofficial experiment.
+    quiet: true
 
 - name: Create work dir
   ansible.builtin.file:

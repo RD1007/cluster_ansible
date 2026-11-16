@@ -3,13 +3,32 @@
 ## The cap is computed, not guessed
 
 ```
-gpu_power_cap = (budget * (1-margin) * (1-derate) - cpu_total - platform_reserve) / gpu_count
-              = (10000 * 0.90 * 0.94 - 1260 - 1400) / 12
-              ≈ 483 W        clamped to [gpu_min_watts, gpu_max_watts]
+gpu_power_cap_budget = ((budget * (1-margin) - switch) * (1-derate) - cpu_total - platform_reserve) / gpu_count
+                     = ((10000 * 0.90 - 256) * 0.94 - 1920 - 1992) / 12
+                     = 359 W        clamped to [gpu_min_watts, gpu_max_watts] = [300, 600]
+gpu_power_cap        = gpu_power_cap_override_watts if set (450 W, 2026-11-16)
+                       else min(gpu_power_cap_budget, gpu_thermal_cap_watts) = min(359, 300) = 300 W
+                     = 450 W   (what the systemd unit and prolog apply)
 ```
 
-`cpu_total` scales by every node in the `compute` group (every node draws
-CPU power against the budget, GPU or not); `platform_reserve_watts` does
+**The team overrides the computed cap** (2026-11-16): 450 W per GPU, tested
+experimentally against the PDU. On paper that's 10,162 W at the wall worst case
+(nodes 9906 W + switch 256 W), so watch the PDU on the first full-load runs and
+lower `gpu_power_cap_override_watts` if it nears 10 kW; `""` returns to the
+computed cap.
+
+Inputs (2026-11-15, from docs/13's budget): CPUs at their BIOS cTDP caps,
+4 × 360 W (EPYC 9655, nodes 1-2) + 2 × 240 W (EPYC 9355, node 3) = 1920 W;
+platform 664 W per node (NICs, CXL, DDR, NVMe, board/fans) × 3 = 1992 W; the
+CN5000 switch, AC, 256 W (measured at the PDU 2026-11-15 with nothing else
+running on the cluster). The old inputs (homogeneous EPYC 9335 at 210 W, 1400 W platform)
+gave 483 W, above the 450 W ceiling. `gpu_thermal_cap_watts` (300) is the team's
+starting cap for cooling; raise it in steps while temperatures hold, and the
+budget cap still bounds it.
+
+`cpu_total` sums every node in the `compute` group (every node draws
+CPU power against the budget, GPU or not), each with its own `cpu_tdp_watts`
+(node 3's is in `host_vars/scc26-n3.yml`); `platform_reserve_watts` does
 **not** scale by node count — it's a cluster-wide constant covering DRAM,
 CXL, NICs, NVMe, fans, and the BMC. See `group_vars/all/power.yml` for the
 full comment and both inventories' actual numbers (Pho's budget is set

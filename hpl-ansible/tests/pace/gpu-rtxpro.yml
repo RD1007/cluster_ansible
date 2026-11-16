@@ -13,4 +13,6 @@ hpl_run_cpu: false
 hpl_run_bench: false
 # no sudo on PACE: leave GPU power limits and clocks alone
 gpu_power_limit_w: ""
+gpu_driver_version: ""          # PACE runs its own driver
+hpl_allow_fp64_emulation: true  # experiment: its profile sweeps Ozaki modes (not Top500-valid)
 gpu_clock_lock_mhz: ""

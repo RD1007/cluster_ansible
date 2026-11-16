@@ -1,26 +1,15 @@
 ---
-# The switchless ConnectX-7 triangle, declared once. roles/network_fabric
-# derives NM keyfiles, /32 host routes, /etc/hosts, and MPI/NCCL environment
-# from this file alone — change the wiring here, not in the role.
+# Node-to-node fabric: Cornelis CN5000 Omni-Path 400G, 2 NICs per node, all on one
+# CN5000 switch (the team's decision, 2026-11-15). This replaces the switchless
+# ConnectX-7 RoCE triangle this file used to declare (docs/03-network-triangle.md
+# describes that old design). Omni-Path is set up by its own role (roles/opa,
+# playbooks/opa.yml), as for the cxl inventory, and MPI/NCCL reach it through
+# libfabric's opx provider, not IP: never apply the ConnectX triangle settings.
 #
-# Per-node loopback /32 gives each node one stable identity for MPI/NCCL
-# regardless of which edge carries the traffic; static /32 host routes reach
-# each peer via its direct edge. Default ethernet_roce: a switchless IB
-# triangle puts every link in its own subnet and needs a separate opensm per
-# link, whereas RoCEv2 lets ordinary IP routing do the work. infiniband is
-# supported as a flip (see docs/03-network-triangle.md for the consequences).
-fabric_mode: "{{ fabric_mode_env | default('ethernet_roce', true) }}"
-fabric_mtu: "{{ fabric_mtu_env | default(9000, true) | int }}"
-
-fabric_nodes:
-  scc26-n1: {loopback: 10.42.0.1}
-  scc26-n2: {loopback: 10.42.0.2}
-  scc26-n3: {loopback: 10.42.0.3}
-
-fabric_edges:
-  - {a: scc26-n1, a_if: ens1f0, a_ip: 10.42.12.0, b: scc26-n2, b_if: ens1f0, b_ip: 10.42.12.1, prefix: 31}
-  - {a: scc26-n2, a_if: ens1f1, a_ip: 10.42.23.0, b: scc26-n3, b_if: ens1f0, b_ip: 10.42.23.1, prefix: 31}
-  - {a: scc26-n1, a_if: ens1f1, a_ip: 10.42.13.0, b: scc26-n3, b_if: ens1f1, b_ip: 10.42.13.1, prefix: 31}
-
-# PFC priority 3 + ECN via mlnx_qos when fabric_mode == ethernet_roce.
-fabric_roce_pfc_priority: 3
+# Still to settle for scc26: enabling roles/opa here (opa_enabled), where the
+# fabric manager runs (on the switch or on a node), and the switch's wall power
+# against the 10 kW budget (group_vars/all/power.yml doesn't include it).
+fabric_mode: none
+fabric_mtu: 1500
+fabric_nodes: {}
+fabric_edges: []

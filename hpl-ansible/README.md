@@ -15,7 +15,7 @@ Each node is tuned on its own, then `multinode.yml` runs across nodes (see below
 | Part | Tested | Result |
 |---|---|---|
 | CPU pipeline, end to end | PACE EPYC 9534 (Zen 4, 128 cores), Apptainer 1.5.4, under Slurm | 4.44 TFLOPS final (88% of base-clock peak); see `results/pace-cpu-amd/` |
-| GPU pipeline | PACE 4× RTX PRO 6000 Blackwell **Server** Edition, under Slurm | 69.3 TFLOPS final with Ozaki-II emulation; Ozaki-I crashes on sm_120; see `results/pace-gpu-rtxpro/` |
+| GPU pipeline | PACE 4× RTX PRO 6000 Blackwell **Server** Edition, under Slurm | native FP64 ~6.1 TFLOPS (sweep); 69.3 TFLOPS final with Ozaki-II emulation, **not valid under Top500 rules**; Ozaki-I crashes on sm_120; see `results/pace-gpu-rtxpro/` |
 | `multinode.yml` | PACE, 2 shared nodes over InfiniBand: 2 GPUs each, or 8 cores each | GPU 62.1 TFLOPS (4 GPUs, NCCL over IB), CPU 0.72 TFLOPS, both PASSED; not yet over Omni-Path. HOW-IT-WORKS section 10 |
 | Ubuntu 26.04 host | Not tested | The images are Ubuntu 24.04 inside; the host only needs what is listed below |
 
@@ -31,11 +31,12 @@ less results/bringup/report.txt
 
 `bringup.yml` checks each node against its hardware profile (CPU, NUMA, DDR,
 CXL, GPUs, the GPU power cap, images, NICs, the host libfabric), then MPI
-between every pair of nodes and NIC inside the images, which NIC reaches which
-node (the switchless triangle), and a few-second HPL across the nodes per mode.
-It runs nothing long and stops at nothing: the report lists PASS/WARN/FAIL per
-check, FAILs first, and what to run next. If one NIC per node links the CPU
-nodes, it writes `results/bringup/nic-map.yml` for
+between every pair of nodes and NIC inside the images (behind the CN5000
+switch every NIC should reach every node), and a few-second HPL across the
+nodes per mode. It runs nothing long and stops at nothing: the report lists
+PASS/WARN/FAIL per check, FAILs first, and what to run next. Only if MPI fails
+without pinning a NIC but works with one NIC per node pinned, it writes
+`results/bringup/nic-map.yml` for
 `ansible-playbook multinode.yml -e @results/bringup/nic-map.yml`.
 Details: HOW-IT-WORKS section 5.
 
@@ -50,8 +51,8 @@ Your Slurm setup should put these on the HPL node(s):
 - **`apptainer build --fakeroot`** working on whichever host builds the images,
   or set `apptainer_build_flags: ""` and build as root.
 - **python3** on the node (the planner `tools/hplgen.py` is stdlib-only).
-- **NVIDIA driver** new enough for RTX PRO 6000 Blackwell and for the CUDA in
-  `hpc-benchmarks:26.02.01`. No CUDA toolkit on the host; the image brings it.
+- **NVIDIA driver 610.57.04** (`gpu_driver_version`; `bringup.yml` checks it on
+  every GPU node). No CUDA toolkit on the host; the image brings it.
 - **Internet** on the build host (apt, GitHub, netlib, nvcr.io). The node itself
   doesn't need it if images are built elsewhere and copied (`hpl_copy_images`).
 - **sudo** for the Ansible user only if you set `apply_system_tuning: true`.
@@ -99,7 +100,9 @@ Variables you will most likely set (all in [group_vars/all.yml](group_vars/all.y
 | `hpl_workdir` | `~/hpl-work` | Put on fast local disk or scratch |
 | `build_dir`, `hpl_copy_images` | repo `build/`, `true` | Set `false` and point `hpl_cpu_sif`/`hpl_gpu_sif` at shared storage if you have it |
 | `apply_system_tuning` | `false` | `true` on a dedicated box: THP, NUMA balancing off, CXL demotion off, performance governor, GPU persistence mode (runtime only, until reboot) |
-| `gpu_power_limit_w` | `300` | Per-GPU power cap (Max-Q level, for thermals and the 10 kW budget); raise in steps once temps are known; applied even without `apply_system_tuning` (needs sudo). `max` or `""` (leave alone) |
+| `hpl_allow_fp64_emulation` | `false` | Allow NVIDIA's Ozaki FP64 emulation (`HPL_EMULATE_DOUBLE_PRECISION` 1/2). Not a valid run under the Top500 rules; `true` only for experiments (PACE GPU tests) |
+| `gpu_driver_version` | `610.57.04` | NVIDIA driver `bringup.yml` expects on every GPU node (FAIL if one differs); `""` skips the check |
+| `gpu_power_limit_w` | `450` | Per-GPU power cap (team's call, tested against the PDU and temps; on scc26 set by cluster_ansible's power.yml); applied even without `apply_system_tuning` (needs sudo). `max` or `""` (leave alone) |
 | `gpu_clock_lock_mhz` | `""` | `"min,max"` MHz clock lock (`nvidia-smi -lgc`), often better GFLOPS/W than a power cap |
 | `hpl_run_cpu`, `hpl_run_gpu`, `hpl_run_bench` | `true` | Skip parts |
 | `hpl_tuning_overrides` | `{}` | Narrow the sweep, e.g. `{cpu: {layouts: [core, ccd]}}` |
@@ -209,8 +212,9 @@ Details: HOW-IT-WORKS section 6, "The network between nodes".
   (it runs in the background for up to `hpl_stage_timeout`, 8 h). Kill it with
   `pkill -f run_all.sh` on the node.
 - GPU FP64 on this card is ~2 TFLOPS native per GPU (≈7.9 total vs ≈16 for the
-  CPUs). The GPU sweep tries NVIDIA's FP64 emulation modes; results with
-  emulation pass HPL's residual check but are not native FP64.
+  CPUs). NVIDIA's FP64 emulation (Ozaki-I/II) is much faster but not a valid
+  run under the Top500 rules SCC26 uses (integer-arithmetic emulation of FP64),
+  so `hpl_allow_fp64_emulation: false` blocks it; only the PACE tests turn it on.
 - Pinned inputs: Ubuntu base image digest, AOCL-BLIS commit, NVIDIA image digest,
   HPL tarball SHA-256. Updating any of them is a deliberate edit in
   `containers/hpl-cpu.def` or `group_vars/all.yml`.

@@ -12,9 +12,8 @@
 # mount point.
 hpl_workdir: "/var/tmp/hpl-work-{{ ansible_user_id }}"
 
-# Network between nodes: Cornelis CN5000 400G (chosen 2026-11-15), three
-# point-to-point links. fabric.yml above still describes a ConnectX-7 RoCE
-# triangle and needs redoing for CN5000.
+# Network between nodes: Cornelis CN5000 400G through a CN5000 switch (both
+# chosen 2026-11-15), so every NIC reaches every node: no NIC map needed.
 hpl_multi_net: opx
 
 # opx: the host libfabric per mode. CPU runs need the build without CUDA
@@ -29,12 +28,14 @@ hpl_srun_args: --mpi=pmix --gpus-per-node=4
 
 # CPU HPL across all three nodes although node 3 has EPYC 9355s: ranks sized per
 # node so each is about equally fast (estimated ~15% over nodes 1-2 alone; run
-# tune.yml's CPU stages on every node first, their results set the split). A
-# 3-node run needs each node to reach both others; on the CN5000 triangle that
-# means two NICs per rank, unproven (docs/18). Set false for nodes 1-2 only.
+# tune.yml's CPU stages on every node first, their results set the split). Set
+# false for nodes 1-2 only.
 hpl_multi_cpu_hetero: true
 
-# GPU power: hpl-ansible's prep.yml applies gpu_power_limit_w (300 W, the team's
-# starting cap; the provider suggests ~400 W against overheating). power.yml
-# derives gpu_power_cap from the older 9335 numbers; if a role applies that too,
-# the last one to run wins. Pick one.
+# GPU power: one number, gpu_power_cap from group_vars/all/power.yml (the
+# team's 450 W override; without it the power-derived cap, 359 W, held at the
+# thermal cap, 300 W). The power
+# role applies it at boot and in every job's prolog; hpl-ansible's prep.yml
+# applies the same value, and its checks expect it. Raise the GPUs by changing
+# gpu_power_cap_override_watts there, not here.
+gpu_power_limit_w: "{{ gpu_power_cap }}"

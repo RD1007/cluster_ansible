@@ -43,7 +43,7 @@ Summary: {{ entries | selectattr('status', 'equalto', 'PASS') | list | length }}
 {% endfor %}
 {% if L.br_links | default([]) %}
 
-== NIC links: MPI ping between two nodes, one NIC pinned on each ({{ (L.hpl_multi_net_presets[L.hpl_multi_net].cpu | default({})).HPL_NIC_VAR | default('') }})
+== NIC links: MPI ping between two nodes, one NIC pinned on each ({{ (L.hpl_multi_net_presets[L.hpl_multi_net].cpu | default({})).HPL_NIC_VAR | default('') }}); behind a switch all should be OK
 {% for l in L.br_links %}
 {% set f = l.split('|') %}
   {{ '%-4s' | format(f[5]) }}  {{ f[1] }} NIC {{ f[2] }} <-> {{ f[3] }} NIC {{ f[4] }}: {{ f[6] | default('') }}

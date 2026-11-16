@@ -65,5 +65,5 @@ tuning:
     final_mem_fraction: 0.85
     nbs: [512, 1024]
     grids_per_layout: 2
-    emulation_modes: [0, 1, 2]    # HPL_EMULATE_DOUBLE_PRECISION: native, Ozaki-I, Ozaki-II
+    emulation_modes: [0]          # native FP64 only: Ozaki-I/II (1, 2) emulate FP64 with integers, not Top500-valid
     extra_env: {}                 # e.g. {HPL_OOC_MODE: 1} to use host memory

@@ -68,5 +68,5 @@ tuning:
     final_mem_fraction: 0.85
     nbs: [512, 1024]
     grids_per_layout: 2
-    emulation_modes: [0, 1, 2]
+    emulation_modes: [0]          # native FP64 only (Top500 rules); 1, 2 = Ozaki
     extra_env: {}

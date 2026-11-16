@@ -18,4 +18,5 @@ hpl_compile_variants:
     cflags: -O3 -march=native -fomit-frame-pointer -funroll-loops -fopenmp
 # no sudo on PACE: leave GPU power limits and clocks alone
 gpu_power_limit_w: ""
+gpu_driver_version: ""          # PACE runs its own driver
 gpu_clock_lock_mhz: ""
