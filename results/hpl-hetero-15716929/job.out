@@ -1,0 +1,39 @@
+---------------------------------------
+Begin Slurm Prolog: Nov-16-2026 03:17:44
+Job ID:    15716929
+User ID:   sshi77
+Account:   gts-coc-coda20
+Job name:  hpl-hetero-pace
+Partition: cpu-small
+QOS:       embers
+---------------------------------------
+== network ucx: OMPI_MCA_plm_slurm_args=--external-launcher OMPI_MCA_pml=ucx UCX_TLS=^tcp 
+== probing 3 node(s)
+   atl1-1-02-018-23-2 Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz: 2 x 4 cores, 4 per L3, 24 GiB DDR, 2.70 GHz base, peak 691 GFLOPS
+   atl1-1-02-018-9-2 Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz: 2 x 4 cores, 4 per L3, 24 GiB DDR, 2.70 GHz base, peak 691 GFLOPS
+   atl1-1-02-018-12-1 Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz: 2 x 4 cores, 4 per L3, 24 GiB DDR, 2.70 GHz base, peak 691 GFLOPS
+== HPL_RANK_MAP=atl1-1-02-018-23-2=2:3,atl1-1-02-018-9-2=4:2,atl1-1-02-018-12-1=4:2 (host=ranks:threads), 10 ranks
+== N 44736, NB 128 192, grids 2x5, HPL.dat generated
+== rates (GFLOPS): {'atl1-1-02-018-23-2': 345.0, 'atl1-1-02-018-9-2': 518.4, 'atl1-1-02-018-12-1': 518.4} (from RATES)
+== estimate: ~1293.8 GFLOPS (slowest rank x ranks), ~1.5 min
+== preflight (03:17:45): all 10 ranks, a few seconds
+WR11C2R4       21248   128     2     5               6.52             9.8156e+02
+== HPL (03:17:55)
+### 15716929  HPL_RANK_MAP=atl1-1-02-018-23-2=2:3,atl1-1-02-018-9-2=4:2,atl1-1-02-018-12-1=4:2  NET=ucx  rc=0
+WR11C2R4       44736   128     2     5              58.61             1.0184e+03
+WR11C2R4       44736   192     2     5              49.89             1.1963e+03
+residual checks: 2 passed, 0 failed
+best: 1.20 TFLOPS  N=44736 NB=192 2x5  49.89s
+== logs and summary: /storage/home/hcoda1/9/sshi77/cluster_ansible/results/hpl-hetero-15716929
+---------------------------------------
+Begin Slurm Epilog: Nov-16-2026 03:20:01
+Job ID:        15716929
+User ID:       sshi77
+Account:       gts-coc-coda20
+Job name:      hpl-hetero-pace
+Resources:     cpu=24,mem=72G,node=3
+Rsrc Used:     cput=00:56:24,vmem=0,walltime=00:02:21,mem=10588K,energy_used=0
+Partition:     cpu-small
+QOS:           embers
+Nodes:         atl1-1-02-018-9-2,atl1-1-02-018-12-1,atl1-1-02-018-23-2
+---------------------------------------
