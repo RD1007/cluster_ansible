@@ -192,6 +192,14 @@ nodes (`/usr/src/libfabric-2.0.0-2195`, package `libfabric-src-cuda`);
   (now in the defaults). N is capped by the FP64 copy of A in the one DDR NUMA
   node each rank is bound to; a two-node job is sized by its smallest node.
   cxl05's 442 TF was with its old 94 GiB NUMA nodes.
+- **Two nodes (cxl05 + cxl07), 2026-11-16, 600 W:** N=401408 NB2048 2×4 →
+  **1449.7 TF** (LU 2583 TF, 2 refinement iterations, backward error 3.5e-4).
+  Single node at 600 W: cxl05 612.3 TF, cxl07 602.5 TF.
+- **Across nodes use NCCL for the panel broadcast** (`--use-mpi-panel-broadcast 0`,
+  now the default when the job has >1 node). Open MPI's `MPI_Bcast` of GPU buffers
+  over OPX is ~60× slower than on one node (0.78 vs 49 GFLOPS in HPL-MxP's own
+  stats; a 4+4 `verify` takes >10 min), although MPI point-to-point is fast (23 GB/s
+  GPU→GPU across nodes, 40 GB/s host→host, 50+ GB/s GPU→GPU within a node).
 - Iterative refinement is a big share of the score (≈ the LU time).
   `--call-dgemv-with-multiple-threads 1` made it 4× slower — keep 0.
 - `hpl-mxp.sbatch` now applies the component path, system NCCL and `ulimit -n`
@@ -221,10 +229,27 @@ the same PR as any config change they validate.
 
 ## Known state / open items (update as they change)
 
+- **`/apps` moved to the NUC on 2026-11-16** (`/projects/apps`, `root:phoenix 2770`,
+  root_squash). gcc/Open MPI/Lmod/libfabric-cpu were rebuilt there by the teammate
+  who owns that Ansible. Use it as a `phoenix` member (`sshi77`) inside a Slurm job;
+  `gatech` can't read it.
 - NCCL OFI plugin (aws-ofi-nccl 1.22.0) at `/apps/aws-ofi-nccl/1.22.0-opx-12.4.1.0.2`,
-  module `nccl-opx/1.22.0`, built by `roles/cn5000_host/tasks/nccl.yml`. Links
-  NVML via `cuda-nvml-dev` stubs (driver ships only `libnvidia-ml.so.1`).
-  Not yet validated in a two-node run.
+  **built by hand** on 2026-11-16 with `scripts/hpl-mxp/build-nccl-opx.sh` (as
+  `sshi77` on cxl05). `roles/cn5000_host/tasks/nccl.yml` can't build it on the new
+  `/apps`: it writes as root (root_squash refuses) and `cn5000_section4.yml` runs it on
+  the storage host, now the NUC, which has no CUDA/OPX. A reworked role is saved in
+  the team's `patches/cn5000-nccl-as-sshi77.patch`; fold it in with the `/apps`
+  owner. Links NVML via `cuda-nvml-dev` stubs. Validated in the two-node HPL-MxP run.
+- **The `nccl-opx` modulefile is in `~sshi77/modulefiles/nccl-opx/1.22.0.lua`**, not
+  `/apps/modulefiles` (root-only on the NUC). Until the `/apps` owner copies it there:
+  `module use ~/modulefiles; module load nccl-opx/1.22.0`.
+- Multi-node GPU jobs under Slurm need `module load slurm/26.05.6`: mpirun starts the
+  other nodes' ranks with `srun`, and without it they never start (a silent hang).
+- Open issue: Open MPI `MPI_Bcast` of GPU buffers across nodes is ~60–100× slower
+  than point-to-point (16 MiB in 0.35 s, 256 MiB in 7–9 s per root, 8 ranks on
+  cxl05+cxl07), with or without `coll_tuned_bcast_algorithm=1`. HPL-MxP avoids it
+  (NCCL panel broadcast); other codes that broadcast GPU buffers with MPI will hit it.
+  Reproducer: `~sshi77/mxp-test/bcast-test/verify-progress`.
 - Component-path fix: in `scripts/hpl-mxp/hpl-mxp.sbatch` (branch
   `gpu-run-setup-xhpl`, uncommitted); still needed in
   `roles/lmod/templates/openmpi.lua.j2` for other jobs, or fix the PMIx/PRRTE

@@ -15,7 +15,7 @@
 # smallest node sizes the job. cxl09's second NIC (hfi1_1) is faulty: leave cxl09 out.
 #
 # Overrides (environment): HOSTS, N, NB, NPROW, NPCOL, GPN (GPUs per node),
-#   MXP_PREFIX, MXP_EXTRA, MXP_DMABUF (debug only: with FI_OPX_HFISVC=1, which nccl-opx
+#   MPI_PANEL_BCAST (default 1 on one node, 0 = NCCL across nodes), MXP_PREFIX, MXP_EXTRA, MXP_DMABUF (debug only: with FI_OPX_HFISVC=1, which nccl-opx
 #   sets, DMA-buf off silently corrupts GPU transfers; keep nccl-opx's 1).
 # The run is valid only if the residual check PASSES and GMRES takes <= 50 iterations.
 set -eo pipefail
@@ -26,15 +26,19 @@ GPN=${GPN:-4}
 N=${N:-284672}
 NB=${NB:-2048}
 MXP_PREFIX=${MXP_PREFIX:-/apps/nvidia-hpc-benchmarks/26.02.04}
+NNODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
+# Panel broadcast: MPI on one node (validated); NCCL across nodes, because Open MPI's
+# MPI_Bcast of GPU buffers over OPX is ~60x slower than on one node (2026-11-16: 0.78
+# vs 49 GFLOPS) while NCCL and MPI point-to-point are fine. MPI_PANEL_BCAST=0|1 overrides.
+MPI_PANEL_BCAST=${MPI_PANEL_BCAST:-$((NNODES > 1 ? 0 : 1))}
 # NVIDIA's sample FP16 settings as validated in scripts/hpl-mxp/hpl-mxp.sbatch
-MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast 1 --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
+MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast $MPI_PANEL_BCAST --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
 RUN_DIR=$PWD
 HERE=$(cd "$(dirname "$0")" && pwd)
 HPLGEN=${HPLGEN:-$HERE/../../hpl-ansible/tools/hplgen.py}
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 [[ $MXP_EXTRA != *--sloppy-type* ]] || die "precision is fixed here (FP16): drop --sloppy-type from MXP_EXTRA"
-NNODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
 NR=$((NNODES * GPN))
 if [[ -z ${NPROW:-} ]]; then   # squarest grid with P <= Q
     NPROW=1; for ((f = 1; f * f <= NR; f++)); do ((NR % f == 0)) && NPROW=$f; done

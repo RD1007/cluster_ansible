@@ -183,8 +183,12 @@ memory: 755 GiB on cxl05 vs 1.48 TiB on cxl07.
 | `cert-hplmxp.run` | `HOSTS` (cxl07), `GPN` (4), `N` (284672), `NB` (2048), `NPROW`/`NPCOL`, `MXP_PREFIX`, `MXP_EXTRA`, `MXP_DMABUF`, `HPLGEN` |
 | `collect-config.sh` | `CLUSTER_NAME`, `PEAK_WATTS`, `HOSTS`, `SYSTEM_MODEL`, `VENDOR`, `INTERCONNECT`, `HPL_ORIGIN`, `ACCEL_NOTE` |
 
-Multi-node HPL-MxP (not validated):
-`HOSTS=cxl05,cxl07 N=401408 bash cert-hplmxp.run 2`. Size N for the smallest
+Multi-node HPL-MxP (validated 2026-11-16, cxl05+cxl07, 1449.7 TF, see below):
+`HOSTS=cxl05,cxl07 N=401408 bash cert-hplmxp.run 6`. Across nodes the script uses
+NCCL for the panel broadcast (`--use-mpi-panel-broadcast 0`): Open MPI's `MPI_Bcast`
+of GPU buffers over OPX runs ~60× slower than on one node, which made the first
+two-node attempt crawl. The job must also `module load slurm/26.05.6` (mpirun starts
+the second node with `srun`) and `module use ~/modulefiles` for `nccl-opx`. Size N for the smallest
 node: each rank's FP64 share (8·N²/ranks bytes) must fit ~80% of its DDR NUMA
 node (189 GiB on cxl05/07 since the DIMM swap; 94 GiB on cxl09). 8 ranks on
 cxl05+cxl07 gives N ≈ 401k (401408 = 196·2048). Run `verify` 4+4 and a two-node

@@ -40,14 +40,18 @@ GPU_DRIVER=${GPU_DRIVER-610.57.04}
 # NVIDIA's sample FP16 run (hpl-mxp-linux-x86_64/sample-slurm), minus its UCX devices,
 # with the panel broadcast back on NVIDIA's documented defaults: only the first 1% of
 # steps over MPI, the rest over NCCL (nccl-opx carries NCCL over the CN5000 fabric)
-MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast 1 --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
+NODES=${SLURM_JOB_NUM_NODES:-1}
+# Panel broadcast: MPI on one node (validated); NCCL across nodes, because Open MPI's
+# MPI_Bcast of GPU buffers over OPX is ~60x slower than on one node (2026-11-16: 0.78
+# vs 49 GFLOPS) while NCCL and MPI point-to-point are fine. MPI_PANEL_BCAST=0|1 overrides.
+MPI_PANEL_BCAST=${MPI_PANEL_BCAST:-$((NODES > 1 ? 0 : 1))}
+MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast $MPI_PANEL_BCAST --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
 SLOPPY=2                                   # FP16; FP8 (1) isn't allowed by the rules
 DRY_RUN=${DRY_RUN:-0}
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 [[ $MXP_EXTRA != *--sloppy-type* ]] || die "set the precision here, not in MXP_EXTRA (FP16 only)"
 
-NODES=${SLURM_JOB_NUM_NODES:-1}
 GPN=${SLURM_NTASKS_PER_NODE:-4}
 RANKS=$((NODES * GPN))
 OUT=${SLURM_SUBMIT_DIR:-$PWD}/results/hpl-mxp-${SLURM_JOB_ID:-dryrun}
