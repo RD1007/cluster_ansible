@@ -72,7 +72,12 @@ groups:
         labels: {severity: warning}
         annotations: {summary: 'NUC service {{ $labels.name }} is inactive'}
       - alert: GPUSustainedTemperatureWarning
-        expr: nvidia_smi_temperature_gpu{cluster="cxl"} > 80
+        expr: nvidia_smi_temperature_gpu{cluster="cxl"} >= 95
         for: 3m
         labels: {severity: warning}
-        annotations: {summary: 'GPU above provisional 80 C warning threshold on {{ $labels.node }}; inspect cooling'}
+        annotations: {summary: 'GPU at or above team-selected 95 C warning threshold on {{ $labels.node }}; inspect cooling'}
+      - alert: GPUSustainedTemperatureCritical
+        expr: nvidia_smi_temperature_gpu{cluster="cxl"} >= 100
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: 'GPU at or above team-selected 100 C critical threshold on {{ $labels.node }}; inspect cooling and load immediately'}

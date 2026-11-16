@@ -1,0 +1,73 @@
+---
+- name: Validate the swapped memory and update only affected health bounds
+  hosts: compute
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Probe current Slurm hardware topology without changing services
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/sbin/slurmd", -C, --parameters=numa_node_as_socket]
+      register: memory_probe
+      changed_when: false
+
+    - name: Require the reviewed topology and a conservative memory declaration
+      vars:
+        node: "{{ slurm_source_nodes | selectattr('name', 'equalto', inventory_hostname) | first }}"
+        reported: "{{ memory_probe.stdout | regex_findall('RealMemory=([0-9]+)') | first | int }}"
+      ansible.builtin.assert:
+        that:
+          - "('CPUs=' ~ node.cpus ~ ' ') in memory_probe.stdout"
+          - "('SocketsPerBoard=' ~ node.sockets ~ ' ') in memory_probe.stdout"
+          - "('CoresPerSocket=' ~ node.cores_per_socket ~ ' ') in memory_probe.stdout"
+          - node.real_memory_mb | int < reported | int
+          - node.real_memory_mb | int >= ((reported | int) * 0.94) | int
+          - "'ThreadsPerCore=1' in memory_probe.stdout"
+
+    - name: Refresh just the physical-memory health bound on swapped nodes
+      ansible.builtin.lineinfile:
+        path: /etc/nhc/nhc.conf
+        regexp: '^\* \|\| check_hw_physmem '
+        line: >-
+          * || check_hw_physmem {{ ((ansible_facts.memtotal_mb | int) * 0.95) | int }}M
+          {{ ((ansible_facts.memtotal_mb | int) * 1.05) | int }}M
+        backup: true
+      when: inventory_hostname in ['cxl05', 'cxl09']
+
+- name: Synchronize only RealMemory entries before reconfiguring the controller
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require current local memory declarations for every node
+      ansible.builtin.lineinfile:
+        path: /etc/slurm/slurm.conf
+        regexp: '^(NodeName={{ item.name }}\s+.*\sRealMemory=)[0-9]+(\s.*)$'
+        line: '\g<1>{{ item.real_memory_mb }}\g<2>'
+        backrefs: true
+        backup: true
+      loop: "{{ slurm_source_nodes }}"
+
+    - name: Update only shared-client RealMemory entries on the storage node
+      ansible.builtin.lineinfile:
+        path: "{{ slurm_source_config_dir }}/slurm.conf"
+        regexp: '^(NodeName={{ item.name }}\s+.*\sRealMemory=)[0-9]+(\s.*)$'
+        line: '\g<1>{{ item.real_memory_mb }}\g<2>'
+        backrefs: true
+        backup: true
+      loop: "{{ slurm_source_nodes }}"
+      when: inventory_hostname == slurm_source_storage_name
+
+- name: Reload the matching memory configuration without restarting daemons
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Reconfigure the sole source Slurm controller
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", reconfigure]
+      changed_when: true

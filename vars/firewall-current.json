@@ -1,0 +1,10 @@
+{
+  "profile": "competition-private-v1",
+  "private_network": "10.0.0.0/16",
+  "nuc_private_interface": "enp86s0",
+  "nuc_uplink_interface": "enx6c6e072e714e",
+  "nuc_uplink_address": "140.221.169.190/26",
+  "compute_interface": "eno1np0",
+  "dynamic_ports": "1024:65535",
+  "exporter_ports": "9100,9835"
+}

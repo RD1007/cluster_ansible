@@ -5,3 +5,4 @@ lmod_cuda_prefix: /usr/local/cuda
 
 lmod_modulepath_file: /etc/profile.d/z00-scc26-modulepath.sh
 lmod_modulepath_guarded: false
+lmod_modulepath_probe_address: ''

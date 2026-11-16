@@ -10,7 +10,13 @@
 
 - name: Check ID conflicts and shared permissions before enrolling accounts
   ansible.builtin.command:
-    argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_accounts.py') }}", before, "{{ nuc_accounts_users | to_json }}"]
+    argv:
+      - python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_accounts.py') }}"
+      - before
+      - "{{ nuc_accounts_users | to_json }}"
+      - "{{ nuc_accounts_home_profile | to_json }}"
   changed_when: false
 
 - name: Create a private recovery directory for local account records
@@ -56,7 +62,13 @@
 
 - name: Verify personal identities private homes project access and absence of sudo grants
   ansible.builtin.command:
-    argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_accounts.py') }}", after, "{{ nuc_accounts_users | to_json }}"]
+    argv:
+      - python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_accounts.py') }}"
+      - after
+      - "{{ nuc_accounts_users | to_json }}"
+      - "{{ nuc_accounts_home_profile | to_json }}"
   register: nuc_accounts_checks
   changed_when: false
 

@@ -1,0 +1,169 @@
+---
+- name: Stage tested firewall tooling without enabling any firewall or timer
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require the private review directory and reviewed cluster
+      ansible.builtin.assert:
+        that:
+          - firewall_review_dir is defined
+          - ansible_user == 'gatech'
+          - not ansible_check_mode
+
+    - name: Validate this candidate and the exact tested source bundle locally
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/../roles/cluster_ufw/files/transition.py"
+          - validate
+          - --candidate
+          - "{{ firewall_review_dir }}/{{ inventory_hostname }}-candidate.json"
+      delegate_to: localhost
+      become: false
+      register: firewall_stage_candidate
+      changed_when: false
+
+    - name: Read the current inactive baseline without changing it
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/cluster_ufw/files/collect_current.py') }}"]
+        stdin: "{{ (firewall_stage_candidate.stdout | from_json).policy | to_json }}"
+      register: firewall_stage_before
+      changed_when: false
+      no_log: true
+
+    - name: Reject changed baselines or a pending deployment
+      vars:
+        expected: "{{ lookup('ansible.builtin.file', firewall_review_dir ~ '/' ~ inventory_hostname ~ '-candidate.json') | from_json }}"
+        live: "{{ firewall_stage_before.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - expected.baseline.fingerprint == live.fingerprint
+          - expected.baseline.rules_fingerprint == live.rules_fingerprint
+          - expected.baseline.forwarding == live.forwarding
+          - expected.baseline.boot_enabled == live.boot_enabled
+
+    - name: Require no pending recovery before updating the tools
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - >-
+            from pathlib import Path;
+            p=[s.parent.name for s in Path('/var/backups/phoenix-firewall').glob('*/state.json')
+            if not (s.parent/'COMMITTED').exists() and not (s.parent/'ROLLED_BACK').exists()];
+            assert not p, ('Pending firewall recovery',p)
+      changed_when: false
+
+    - name: Create local storage for the inactive tools and candidate
+      ansible.builtin.file:
+        path: "{{ item.path }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "{{ item.mode }}"
+      loop:
+        - {path: /opt/phoenix-firewall, mode: '0755'}
+        - {path: /var/lib/phoenix-firewall, mode: '0700'}
+
+    - name: Install exactly the source bundle that passed isolated testing
+      ansible.builtin.copy:
+        src: "{{ item.source }}"
+        dest: "/opt/phoenix-firewall/{{ item.name }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: "{{ (firewall_stage_candidate.stdout | from_json).bundle_sources }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Install disabled recovery timer definitions without starting them
+      ansible.builtin.copy:
+        src: "/opt/phoenix-firewall/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [phoenix-firewall-rollback@.service, phoenix-firewall-rollback@.timer]
+
+    - name: Store the candidate outside the live UFW configuration
+      ansible.builtin.copy:
+        src: "{{ firewall_review_dir }}/{{ inventory_hostname }}-candidate.json"
+        dest: /var/lib/phoenix-firewall/candidate.json
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Check installed bundle and timer syntax without starting services
+      ansible.builtin.command:
+        argv: "{{ item }}"
+      loop:
+        - [python3, /opt/phoenix-firewall/transition.py, validate]
+        - [systemd-analyze, verify, phoenix-firewall-rollback@staged.service, phoenix-firewall-rollback@staged.timer]
+      changed_when: false
+
+    - name: Verify staging left production firewall and boot policy unchanged
+      ansible.builtin.command:
+        argv: [python3, /opt/phoenix-firewall/collect_current.py]
+        stdin: "{{ (firewall_stage_candidate.stdout | from_json).policy | to_json }}"
+      register: firewall_stage_after
+      changed_when: false
+      no_log: true
+
+    - name: Require the original rules forwarding and boot settings
+      vars:
+        before: "{{ firewall_stage_before.stdout | from_json }}"
+        after: "{{ firewall_stage_after.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - before.fingerprint == after.fingerprint
+          - before.rules_fingerprint == after.rules_fingerprint
+          - before.forwarding == after.forwarding
+          - before.boot_enabled == after.boot_enabled
+
+- name: Prepare a tiny MPI verification binary without running a cluster job
+  hosts: cxl07
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Stage the standalone MPI test source
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../tests/firewall_mpi.c"
+        dest: /opt/phoenix-firewall/mpi-smoke.c
+        mode: "0644"
+
+    - name: Compile only the test binary with the existing shared MPI compiler
+      ansible.builtin.command:
+        argv:
+          - /apps/openmpi/5.0.8/bin/mpicc
+          - -O0
+          - /opt/phoenix-firewall/mpi-smoke.c
+          - -Wl,-rpath,/apps/openmpi/5.0.8/lib
+          - -Wl,-rpath,/apps/gcc-13.4.0/lib64
+          - -o
+          - /opt/phoenix-firewall/mpi-smoke
+      changed_when: true
+
+      environment:
+        OMPI_CC: /usr/bin/gcc
+
+    - name: Fetch the test executable locally for identical copies on compute nodes
+      ansible.builtin.fetch:
+        src: /opt/phoenix-firewall/mpi-smoke
+        dest: "{{ firewall_review_dir }}/mpi-smoke"
+        flat: true
+
+- name: Stage the verification executable without executing it
+  hosts: compute
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install the same tiny MPI test binary on each compute node
+      ansible.builtin.copy:
+        src: "{{ firewall_review_dir }}/mpi-smoke"
+        dest: /opt/phoenix-firewall/mpi-smoke
+        owner: root
+        group: root
+        mode: "0755"

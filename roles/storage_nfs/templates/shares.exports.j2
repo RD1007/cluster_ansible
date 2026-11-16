@@ -1,4 +1,4 @@
 # Managed by Ansible. Do not add the jump host as an NFS client.
 {% for share in storage_nfs_shares %}
-{{ share.export_path }} {{ storage_nfs_export_clients.split() | map('regex_replace', '$', '(' ~ storage_nfs_export_options ~ ')') | join(' ') }}
+{{ share.export_path }} {{ storage_nfs_export_clients.split() | map('regex_replace', '$', '(' ~ (share.export_options | default(storage_nfs_export_options)) ~ ')') | join(' ') }}
 {% endfor %}

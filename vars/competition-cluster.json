@@ -9,7 +9,7 @@
       "cxl-admin.scc.gatech.edu"
     ]
   },
-  "storage": "cxl09",
+  "storage": "brainard-6",
   "domain": "scc.gatech.edu",
   "nodes": [
     {
@@ -19,7 +19,7 @@
       "sockets": 8,
       "cores_per_socket": 24,
       "threads_per_core": 1,
-      "real_memory_mb": 3672408,
+      "real_memory_mb": 4407843,
       "gpus": 4,
       "parameters": "numa_node_as_socket"
     },
@@ -41,7 +41,7 @@
       "sockets": 8,
       "cores_per_socket": 8,
       "threads_per_core": 1,
-      "real_memory_mb": 1956448,
+      "real_memory_mb": 1190368,
       "gpus": 4,
       "parameters": "numa_node_as_socket"
     }
@@ -50,6 +50,39 @@
     "version": "26.05.6"
   },
   "access": {
-    "admin_group": "slurm-admin"
+    "admin_group": "slurm-admin",
+    "compute_sudo_users": [
+      "sshi77"
+    ]
+  },
+  "home_storage": {
+    "server": "brainard-6",
+    "address": "10.0.0.1",
+    "export_path": "/srv/phoenix/home",
+    "mount_path": "/shared/home",
+    "export_clients": "10.0.0.0/16"
+  },
+  "shared_storage": {
+    "server": "brainard-6",
+    "address": "10.0.0.1",
+    "export_clients": "10.0.0.0/16",
+    "shares": [
+      {
+        "name": "projects",
+        "export_path": "/srv/phoenix/projects",
+        "mount_path": "/projects",
+        "root_mode": "0711",
+        "require_mount": false
+      },
+      {
+        "name": "utilities",
+        "export_path": "/srv/phoenix/utilities",
+        "mount_path": "/utilities",
+        "root_mode": "0755",
+        "require_mount": false,
+        "export_options": "ro,sync,root_squash,no_subtree_check",
+        "client_options": "ro,_netdev,vers=4,hard"
+      }
+    ]
   }
 }

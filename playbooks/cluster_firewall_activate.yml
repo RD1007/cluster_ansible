@@ -1,0 +1,101 @@
+---
+- name: Require a coordinated empty cluster and reviewed rollout order
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require explicit activation maintenance and console confirmations
+      ansible.builtin.assert:
+        that:
+          - firewall_activate | default(false) | bool
+          - firewall_maintenance_confirmed | default(false) | bool
+          - firewall_console_confirmed | default(false) | bool
+          - firewall_target | default('') in ['cxl07', 'cxl05', 'cxl09', 'brainard-6']
+          - ansible_play_hosts_all | sort == ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - not ansible_check_mode
+          - ansible_user == 'gatech'
+        fail_msg: Activation requires the complete reviewed inventory and explicit per-host maintenance/console approval.
+
+    - name: Check current work and previous rollout state without changing anything
+      ansible.builtin.command:
+        argv: [python3, /opt/phoenix-firewall/preflight.py]
+      register: firewall_rollout_status
+      changed_when: false
+
+    - name: Refuse active or untracked compute work
+      vars:
+        state: "{{ firewall_rollout_status.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - state.pending | length == 0
+          - firewall_allow_busy | default(false) | bool or state.workload_processes | length == 0
+          - state.gpu_processes.rc == 0
+          - firewall_allow_busy | default(false) | bool or state.gpu_processes.stdout | length == 0
+      when: inventory_hostname in groups['compute']
+
+    - name: Refuse scheduled work or an unavailable controller
+      vars:
+        state: "{{ firewall_rollout_status.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - state.jobs.rc == 0
+          - firewall_allow_busy | default(false) | bool or state.jobs.stdout | length == 0
+          - state.controller.rc == 0
+          - state.pending | length == 0
+      when: inventory_hostname in groups['nuc']
+
+    - name: Enforce canary compute storage then NUC order
+      vars:
+        firewall_rollout_order: [cxl07, cxl05, cxl09, brainard-6]
+        state: "{{ firewall_rollout_status.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - state.current is not none
+          - state.current.committed | bool
+          - "state.ufw.stdout is match('Status: active')"
+      when: firewall_rollout_order.index(inventory_hostname) < firewall_rollout_order.index(firewall_target)
+
+- name: Activate only the selected host with independent automatic recovery
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Apply only the tested candidate and leave its rollback timer armed
+      ansible.builtin.command:
+        argv:
+          - python3
+          - /opt/phoenix-firewall/transition.py
+          - activate
+          - --maintenance-confirmed
+          - --console-confirmed
+      when: inventory_hostname == firewall_target
+      async: 180
+      poll: 0
+      register: firewall_activation_job
+      changed_when: true
+
+    - name: Use a fresh SSH connection after activation
+      ansible.builtin.meta: reset_connection
+      when: inventory_hostname == firewall_target
+
+    - name: Require new administrator access
+      ansible.builtin.wait_for_connection:
+        timeout: 45
+        sleep: 2
+      when: inventory_hostname == firewall_target
+
+    - name: Read the asynchronous result without cancelling automatic recovery
+      ansible.builtin.async_status:
+        jid: "{{ firewall_activation_job.ansible_job_id }}"
+      when: inventory_hostname == firewall_target
+      register: firewall_activation_result
+      until: firewall_activation_result.finished
+      retries: 30
+      delay: 2
+
+    - name: Report the attempt ID and the armed recovery deadline
+      ansible.builtin.debug:
+        msg: "{{ firewall_activation_result.stdout | from_json }}"
+      when: inventory_hostname == firewall_target

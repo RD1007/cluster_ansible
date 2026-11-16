@@ -124,9 +124,10 @@ No fake production metrics are injected; failure conditions use offline fixtures
 
 Alerts cover unreachable targets, low disk space, missing mounts/services,
 failed/stale/missing collectors, GPU count and unexpected Slurm capacity.
-A sustained GPU-temperature warning uses a provisional 80 C threshold; review
-against the actual GPU model/operating limits before competition. It is not a
-hardware-failure diagnosis. Alerts do not drain nodes, requeue jobs or alter caps.
+GPU-temperature alerts use team-selected thresholds: warning at or above 95 C
+for 3 minutes and critical at or above 100 C for 30 seconds. These notification
+thresholds are not claims about GPU safe operating or hardware shutdown limits.
+Update only these health rules with `playbooks/nuc_gpu_alerts.yml`. Alerts do not drain nodes, requeue jobs or alter caps.
 The NUC service alert checks only the four managed monitoring services, avoiding
 false alarms from normal SSH socket activation.
 

@@ -9,37 +9,8 @@
       - inventory_hostname in groups['account_hosts']
       - ansible_user == cluster_accounts_admin_user
 
-- name: Verify the existing administrative identity and escalation
-  ansible.builtin.command:
-    argv: [id, -u, "{{ cluster_accounts_admin_user }}"]
-  register: cluster_accounts_admin_identity
-  changed_when: false
-  failed_when: cluster_accounts_admin_identity.rc != 0
-
-- name: Require mounted shared homes before creating any account
-  ansible.builtin.command:
-    argv: [mountpoint, -q, "{{ cluster_accounts_home_root }}"]
-  changed_when: false
-
-- name: Read all existing user and group identities before making changes
-  ansible.builtin.getent:
-    database: "{{ item }}"
-  loop: [passwd, group]
-
-- name: Reject local name or UID conflicts before changing any host
-  ansible.builtin.assert:
-    that:
-      - item.name not in ansible_facts.getent_passwd or ansible_facts.getent_passwd[item.name][1] | int == item.uid | int
-      - >-
-        ansible_facts.getent_passwd | dict2items | selectattr('value.1', 'equalto', item.uid | string)
-        | map(attribute='key') | difference([item.name]) | length == 0
-      - item.name not in ansible_facts.getent_group or ansible_facts.getent_group[item.name][1] | int == item.gid | int
-      - >-
-        ansible_facts.getent_group | dict2items | selectattr('value.1', 'equalto', item.gid | string)
-        | map(attribute='key') | difference([item.name]) | length == 0
-  loop: "{{ cluster_accounts_users }}"
-  loop_control:
-    label: "{{ item.name }}"
+- name: Check identity conflicts and storage before provisioning
+  ansible.builtin.import_tasks: preflight.yml
 
 - name: Create the explicit administrative group
   ansible.builtin.group:
@@ -72,6 +43,7 @@
     account_identity_record:
       name: "{{ account_user.name }}"
       uid: "{{ account_user.uid }}"
+      comment: "{{ account_user.comment | default(omit) }}"
       gid: "{{ account_user.gid }}"
       groups: >-
         {{ ([cluster_accounts_login_group] + (['phoenix'] if account_user.kind == 'team' else [])
@@ -84,7 +56,7 @@
     loop_var: account_user
     label: "{{ account_user.name }}"
 
-- name: Make personal homes private on cxl09
+- name: Make personal homes private on the home backing server
   ansible.builtin.file:
     path: "{{ cluster_accounts_home_root }}/{{ item.name }}"
     state: directory
@@ -102,7 +74,14 @@
   loop: "{{ cluster_accounts_users }}"
   when: inventory_hostname == cluster_accounts_storage
 
-- name: Audit effective sudo permissions after removing privileged group memberships
+- name: Preserve explicitly approved compute-only sudo exceptions
+  ansible.builtin.include_role:
+    name: compute_sudo
+  when:
+    - inventory_hostname in groups.get('compute', [])
+    - slurm_installation_owner | default('') == 'partner-source'
+
+- name: Audit effective sudo permissions against host-specific exceptions
   ansible.builtin.command:
     argv: [sudo.ws, -l, -U, "{{ item.name }}"]
   loop: "{{ cluster_accounts_users }}"
@@ -112,5 +91,6 @@
     LC_ALL: C
   failed_when: >-
     cluster_accounts_sudo_audit.rc not in [0, 1] or
-    ('User ' ~ item.name ~ ' is not allowed to run sudo on ') not in cluster_accounts_sudo_audit.stdout
+    (item.name not in (compute_sudo_users | default([])) and
+     ('User ' ~ item.name ~ ' is not allowed to run sudo on ') not in cluster_accounts_sudo_audit.stdout)
   # Explicit grants in unrelated sudoers files require manual review, not blind deletion.

@@ -47,9 +47,9 @@
             raise
         print(json.dumps({'published':str(target),'previous_prefix':str(previous)}))
       - "{{ slurm_source_validation_dir }}{{ slurm_source_prefix }}"
-      - "/srv/cxl{{ slurm_source_prefix }}"
+      - "{{ slurm_source_utilities_export }}/slurm/{{ slurm_source_version }}"
       - "{{ slurm_source_version }}"
-  when: inventory_hostname == 'cxl09'
+  when: inventory_hostname == slurm_source_storage_name
   changed_when: true
 
 - name: Create local configuration and log directories
@@ -70,14 +70,14 @@
     argv: [runuser, -u, slurm, --, test, -x, "{{ slurm_source_prefix }}/sbin/slurmd"]
   changed_when: false
 
-- name: Create the shared public configuration directory on cxl09
+- name: Create the shared public configuration directory on the current software server
   ansible.builtin.file:
     path: "{{ slurm_source_config_dir }}"
     state: directory
     owner: root
     group: root
     mode: "0755"
-  when: inventory_hostname == 'cxl09'
+  when: inventory_hostname == slurm_source_storage_name
 
 - name: Publish the validated public configuration without activating services
   ansible.builtin.include_role:

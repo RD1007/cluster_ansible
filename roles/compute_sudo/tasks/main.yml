@@ -1,0 +1,43 @@
+---
+- name: Load the explicit compute-only sudo exception catalog
+  ansible.builtin.set_fact:
+    compute_sudo_users: >-
+      {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).access.compute_sudo_users | default([]) }}
+
+- name: Require a compute host and explicitly approved existing identities
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname in groups['compute']
+      - item is match('^[a-z][a-z0-9_]{0,30}$')
+  loop: "{{ compute_sudo_users }}"
+
+- name: Verify the approved account exists before granting sudo
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ item }}"
+  loop: "{{ compute_sudo_users }}"
+
+- name: Install validated compute-only sudo grants for key-authenticated accounts
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/phoenix-compute-users
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+    content: |
+      # Managed by Ansible. Explicit compute-only exceptions; no NUC grant.
+      {% for name in compute_sudo_users %}
+      {{ name }} ALL=(ALL:ALL) NOPASSWD: ALL
+      {% endfor %}
+
+- name: Verify the complete sudo policy remains valid
+  ansible.builtin.command: /usr/sbin/visudo -c
+  changed_when: false
+
+- name: Verify actual privilege escalation as each approved identity
+  ansible.builtin.command:
+    argv: [runuser, -u, "{{ item }}", --, sudo, -n, id, -u]
+  loop: "{{ compute_sudo_users }}"
+  register: compute_sudo_probe
+  changed_when: false
+  failed_when: compute_sudo_probe.rc != 0 or compute_sudo_probe.stdout | trim != '0'

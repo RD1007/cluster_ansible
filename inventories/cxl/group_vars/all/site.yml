@@ -49,10 +49,7 @@ storage_nfs_server_host: cxl09
 storage_nfs_require_distinct_filesystems: false
 storage_nfs_apps_path: /projects/apps
 storage_nfs_shares:
-  - name: home
-    export_path: /srv/cxl/home
-    mount_path: /shared/home
-    require_mount: false
+  # The NUC now owns homes; use playbooks/nuc_shared_homes.yml for that share.
   - name: projects
     export_path: /srv/cxl/projects
     mount_path: /projects

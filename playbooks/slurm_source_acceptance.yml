@@ -1,6 +1,6 @@
 ---
 - name: Build tiny infrastructure probes with the existing compute toolchain
-  hosts: storage
+  hosts: cxl05
   become: true
   gather_facts: false
   tasks:

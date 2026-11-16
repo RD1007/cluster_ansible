@@ -6,7 +6,7 @@ cluster_ufw_apply: false
 cluster_slurm_apply: false
 cluster_access_controller_migrated: false
 cluster_accounts_home_root: /shared/home
-cluster_accounts_storage: cxl09
+cluster_accounts_storage: "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).home_storage.server }}"
 cluster_accounts_admin_user: gatech
 cluster_accounts_admin_group: "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).access.admin_group }}"
 cluster_access_admin_group: "{{ cluster_accounts_admin_group }}"
@@ -46,8 +46,8 @@ cluster_ufw_allow_nuc_https: true
 # Live firewalld -> UFW migration is a separate operation, not an automatic fallback.
 # Reuse storage setup without reverting private-directory policy on later runs.
 cluster_storage_apply: false
-storage_nfs_server_host: cxl09
-nfs_server: "{{ cluster_ufw_storage_address }}"
+storage_nfs_server_host: brainard-6
+nfs_server: "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).shared_storage.address }}"
 nfs_export: /srv/cxl
 storage_nfs_apps_path: /projects/apps
 storage_nfs_apps_group: phoenix
@@ -57,8 +57,8 @@ storage_nfs_share_root_mode: "0711"
 storage_nfs_require_distinct_filesystems: false
 storage_nfs_export_clients: "{{ (cluster_ufw_compute_addresses + [cluster_ufw_login_address]) | join(' ') }}"
 storage_nfs_shares:
-  - {name: home, export_path: /srv/cxl/home, mount_path: /shared/home, require_mount: false}
-  - {name: projects, export_path: /srv/cxl/projects, mount_path: /projects, require_mount: false}
+  # Homes are managed independently by playbooks/nuc_shared_homes.yml.
+  - {name: projects, export_path: /srv/phoenix/projects, mount_path: /projects, require_mount: false}
 # Slurm is now owned by the teammate's source build, not Ubuntu packaging.
 slurm_installation_owner: partner-source
 slurm_source_release: "{{ slurm_source_version.split('.')[:2] | join('.') }}"

@@ -16,6 +16,7 @@
     groups: "{{ account_identity_record.groups | default(omit, true) }}"
     append: "{{ account_identity_record.append | default(true) }}"
     shell: /bin/bash
+    comment: "{{ account_identity_record.comment | default(omit) }}"
     home: "{{ account_identity_record.home }}"
     create_home: "{{ account_identity_record.create_home }}"
     move_home: false

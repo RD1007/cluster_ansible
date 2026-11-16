@@ -14,3 +14,6 @@ storage_nfs_export_options: rw,sync,root_squash
 # Override for the future private-home inventory; legacy inventories retain their modes.
 storage_nfs_share_root_mode: "0755"
 storage_nfs_apps_mode: "0775"
+storage_nfs_manage_apps: true
+storage_nfs_exports_file: /etc/exports.d/cxl.exports
+storage_nfs_client_options: _netdev,vers=4

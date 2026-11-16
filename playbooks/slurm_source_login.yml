@@ -52,3 +52,5 @@
         lmod_modulefiles_dir: /apps/modulefiles
         lmod_modulepath_file: /etc/profile.d/z99-phoenix-shared-modules.sh
         lmod_modulepath_guarded: true
+        lmod_modulepath_probe_address: >-
+          {{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/competition-cluster.json') | from_json).shared_storage.address }}

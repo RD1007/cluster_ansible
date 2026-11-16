@@ -1,0 +1,157 @@
+---
+- name: Validate existing identities before moving only the home service
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/shared-homes.yml
+    - ../inventories/competition/group_vars/all/users.yml
+  tasks:
+    - name: Require explicit acceptance of fresh temporary homes
+      ansible.builtin.assert:
+        that:
+          - shared_homes_fresh | default(false) | bool
+          - not ansible_check_mode
+          - shared_homes.server in ansible_play_hosts_all
+          - shared_homes.server == 'brainard-6'
+          - shared_homes.export_clients == '10.0.0.0/16'
+          - shared_homes.mount_path == '/shared/home'
+          - shared_homes.export_path == '/srv/phoenix/home'
+    - name: Load the same team and additional-user catalog as account onboarding
+      ansible.builtin.include_role:
+        name: cluster_accounts
+        tasks_from: load
+        public: true
+    - name: Inspect current home mount and verify every existing numeric identity
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/shared_homes/files/mount_transition.py') }}"
+          - inspect
+          - "{{ shared_homes | to_json }}"
+          - "{{ cluster_accounts_all_users | to_json }}"
+      changed_when: false
+
+- name: Prepare fresh private homes on the NUC before switching clients
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/shared-homes.yml]
+  tasks:
+    - name: Require the reviewed home server
+      ansible.builtin.assert:
+        that: inventory_hostname == shared_homes.server
+    - name: Create the local home backing directory
+      ansible.builtin.include_role:
+        name: shared_directory
+      vars:
+        shared_directory_entry:
+          path: "{{ shared_homes.export_path }}"
+          owner: root
+          group: root
+          mode: "0711"
+    - name: Create personal homes without touching the offline server
+      ansible.builtin.file:
+        path: "{{ shared_homes.export_path }}/{{ item.name }}"
+        state: directory
+        owner: "{{ item.uid }}"
+        group: "{{ item.gid }}"
+        mode: "0700"
+      loop: "{{ cluster_accounts_all_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+    - name: Populate missing shell startup files from Ubuntu defaults
+      ansible.builtin.copy:
+        src: "/etc/skel/{{ item.1 }}"
+        dest: "{{ shared_homes.export_path }}/{{ item.0.name }}/{{ item.1 }}"
+        remote_src: true
+        force: false
+        owner: "{{ item.0.uid }}"
+        group: "{{ item.0.gid }}"
+        mode: "0644"
+      loop: "{{ cluster_accounts_all_users | product(['.bashrc', '.profile', '.bash_logout']) | list }}"
+      loop_control:
+        label: "{{ item.0.name }}/{{ item.1 }}"
+    - name: Restore registered public keys into the new backing homes
+      ansible.posix.authorized_key:
+        user: "{{ item.name }}"
+        path: "{{ shared_homes.export_path }}/{{ item.name }}/.ssh/authorized_keys"
+        key: "{{ item.pubkey }}"
+        state: present
+      loop: "{{ cluster_accounts_all_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+    - name: Permit private subnet NFSv4 without changing other firewall rules
+      community.general.ufw:
+        rule: allow
+        direction: in
+        interface: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/firewall-current.json') | from_json).nuc_private_interface }}"
+        proto: tcp
+        from_ip: "{{ shared_homes.export_clients }}"
+        to_ip: "{{ shared_homes.address }}"
+        to_port: '2049'
+        comment: Phoenix shared homes NFSv4
+
+- name: Replace the unreachable home mount on the NUC first then compute clients
+  hosts: nuc:compute
+  order: sorted
+  serial: 1
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/shared-homes.yml]
+  tasks:
+    - name: Detach only the retired home mount while retaining old session references
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/shared_homes/files/mount_transition.py') }}"
+          - detach
+          - "{{ shared_homes | to_json }}"
+          - "{{ cluster_accounts_all_users | to_json }}"
+      register: shared_homes_transition
+      changed_when: (shared_homes_transition.stdout | from_json).changed
+    - name: Reuse the NFS role for the independent home share only
+      ansible.builtin.include_role:
+        name: storage_nfs
+    - name: Reload systemd mount definitions after updating fstab
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: (shared_homes_transition.stdout | from_json).state != 'current'
+    - name: Keep login shells usable while the separate software server is offline
+      ansible.builtin.include_role:
+        name: lmod
+        tasks_from: modulepath
+      vars:
+        lmod_modulefiles_dir: /apps/modulefiles
+        lmod_modulepath_file: /etc/profile.d/z99-phoenix-shared-modules.sh
+        lmod_modulepath_guarded: true
+        lmod_modulepath_probe_address: >-
+          {{ ([shared_homes_topology.controller] + shared_homes_topology.nodes) | selectattr('name', 'equalto', shared_homes_topology.storage)
+             | map(attribute='address') | first }}
+    - name: Verify each ordinary identity can write its private home and read its SSH key
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - "{{ item.name }}"
+          - --
+          - python3
+          - -c
+          - >-
+            import os, pathlib, stat, tempfile;
+            p = pathlib.Path.home();
+            assert str(p) == '/shared/home/' + '{{ item.name }}';
+            assert p.stat().st_uid == os.getuid() and stat.S_IMODE(p.stat().st_mode) == 0o700;
+            assert (p / '.ssh/authorized_keys').is_file();
+            fd, name = tempfile.mkstemp(prefix='.home-check-', dir=p);
+            os.close(fd); os.unlink(name);
+            print('HOME_OK ' + '{{ item.name }}')
+      loop: "{{ cluster_accounts_all_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+      changed_when: false

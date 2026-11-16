@@ -1,0 +1,10 @@
+---
+- name: Update and verify only GPU temperature alerts on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install the reviewed GPU alert thresholds
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: gpu_alerts

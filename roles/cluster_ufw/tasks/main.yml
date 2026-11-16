@@ -1,4 +1,12 @@
 ---
+- name: Refuse the historical four-subnet deployment on the source-built competition cluster
+  ansible.builtin.assert:
+    that: slurm_installation_owner | default('ubuntu-packages') != 'partner-source'
+    fail_msg: >-
+      This is the historical four-subnet firewall installer. Do not activate it
+      on the current NUC/source cluster. Use cluster_firewall_prepare.yml for
+      preparation; production activation requires a separately reviewed rollout.
+
 - name: Require explicit firewall deployment and a verified recovery path
   ansible.builtin.assert:
     that:

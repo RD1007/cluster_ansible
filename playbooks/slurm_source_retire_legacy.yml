@@ -1,6 +1,6 @@
 ---
 - name: Retire the old accounting server after the NUC acceptance checks
-  hosts: storage
+  hosts: cxl09
   become: true
   gather_facts: false
   any_errors_fatal: true

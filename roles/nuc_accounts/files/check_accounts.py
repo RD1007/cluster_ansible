@@ -11,8 +11,10 @@ import subprocess
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('mode', choices=['before', 'after'])
 parser.add_argument('users_json')
+parser.add_argument('home_profile_json')
 args = parser.parse_args()
 users = json.loads(args.users_json)
+home_profile = json.loads(args.home_profile_json)
 assert os.uname().nodename.split('.')[0] == 'brainard-6'
 assert len({u['uid'] for u in users}) == len(users)
 assert len({u['gid'] for u in users}) == len(users)
@@ -29,7 +31,9 @@ for u in users:
 for entry in grp.getgrall():
     if entry.gr_gid == 20000 or entry.gr_name == 'phoenix':
         assert entry.gr_name == 'phoenix' and entry.gr_gid == 20000, 'Project group identity conflict'
-for target, expected in [('/shared/home', 'cxl09:/srv/cxl/home'), ('/projects', 'cxl09:/srv/cxl/projects')]:
+assert os.path.ismount(home_profile['mount_path']), 'Shared homes are not mounted'
+assert os.path.samefile(home_profile['mount_path'], home_profile['export_path']), 'NUC home bind points at the wrong backing directory'
+for target, expected in [('/projects', 'cxl09:/srv/cxl/projects')]:
     result = subprocess.run(['findmnt', '-J', '-M', target], capture_output=True, text=True, check=True)
     mount = json.loads(result.stdout)['filesystems'][0]
     assert mount['source'] in [expected, expected.replace('cxl09:', '10.0.0.9:')]

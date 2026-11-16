@@ -31,6 +31,8 @@ check: ## Lint + syntax-check every playbook + power-math test + inventory graph
 	./scripts/test-power-math.sh
 	python3 tests/test_exporter_health.py
 	python3 tests/test_competition_policy.py
+	python3 tests/test_user_onboarding.py
+	python3 tests/test_current_firewall.py
 	python3 tests/test_repo_cleanup.py
 	python3 scripts/render-monitoring-policy.py
 	python3 scripts/sync-hpl-pins.py
@@ -203,10 +205,11 @@ nuc-slurm-stage: ## Stage matching NUC Slurm packages; leave control-plane servi
 nuc-test-cleanup: ## Remove temporary exporter; remove its scrape target separately
 	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_test_cleanup.yml
 
-.PHONY: enroll-user competition-accounts competition-access competition-firewall competition-bmc
-# Deliberately omit a convenience target for Slurm accounting activation.
-enroll-user: ## Interactively prepare a new private-home user; no deployment by default
-	python3 scripts/enroll-user.py
+.PHONY: enroll-user competition-accounts competition-access competition-firewall competition-firewall-prepare competition-bmc
+# Interactive enrollment selects one guest; broad accounting maintenance stays separate.
+ENROLL_ARGS ?=
+enroll-user: ## Interactive private-home account and finite Slurm-limit enrollment
+	python3 scripts/enroll-user.py $(ENROLL_ARGS)
 
 competition-accounts: ## Opt-in OS account deployment; never invoke Slurm
 	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_accounts.yml
@@ -214,7 +217,10 @@ competition-accounts: ## Opt-in OS account deployment; never invoke Slurm
 competition-access: ## Opt-in administrator/PAM/storage access policy
 	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_access.yml
 
-competition-firewall: ## Opt-in reviewed UFW policy; refuses active firewalld
+competition-firewall-prepare: ## Compile and test current UFW candidates in isolation; keep production UFW off
+	ansible-playbook -i inventories/cn5000 $(ANSIBLE_ARGS) playbooks/cluster_firewall_prepare.yml -e firewall_prepare_sandbox=true
+
+competition-firewall: ## Historical four-subnet UFW draft; do not use for the current network
 	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_firewall.yml
 
 competition-bmc: ## Opt-in read-only chassis-power monitoring

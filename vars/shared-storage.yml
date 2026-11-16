@@ -1,0 +1,12 @@
+---
+shared_storage_topology: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/competition-cluster.json') | from_json }}"
+shared_storage: "{{ shared_storage_topology.shared_storage }}"
+storage_nfs_server_host: "{{ shared_storage.server }}"
+nfs_server: "{{ shared_storage.address }}"
+storage_nfs_shares: "{{ shared_storage.shares }}"
+storage_nfs_exports_file: /etc/exports.d/phoenix-storage.exports
+storage_nfs_export_clients: "{{ shared_storage.export_clients }}"
+storage_nfs_export_options: rw,sync,root_squash,no_subtree_check
+storage_nfs_share_root_mode: "0711"
+storage_nfs_manage_apps: false
+storage_nfs_client_options: _netdev,vers=4,hard

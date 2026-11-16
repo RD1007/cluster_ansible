@@ -52,22 +52,34 @@
       path: "{{ shared_share.export_path }}"
       owner: root
       group: root
-      mode: "{{ storage_nfs_share_root_mode }}"
+      mode: "{{ shared_share.root_mode | default(storage_nfs_share_root_mode) }}"
   loop: "{{ storage_nfs_shares }}"
   loop_control:
     loop_var: shared_share
   when: inventory_hostname == storage_nfs_server_host
 
-- name: Create share mount points through the same permission owner
+- name: Identify mounted shares before touching client mount-point permissions
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ item.mount_path }}"]
+  loop: "{{ storage_nfs_shares }}"
+  register: storage_nfs_mountpoint_checks
+  changed_when: false
+  failed_when: storage_nfs_mountpoint_checks.rc not in [0, 32]
+
+- name: Create unmounted client mount points without changing root-squashed server permissions
   ansible.builtin.include_role:
     name: shared_directory
   vars:
     shared_directory_entry:
       path: "{{ shared_share.mount_path }}"
-      mode: "{{ storage_nfs_share_root_mode }}"
+      mode: "{{ shared_share.root_mode | default(storage_nfs_share_root_mode) }}"
   loop: "{{ storage_nfs_shares }}"
   loop_control:
     loop_var: shared_share
+    index_var: storage_nfs_share_index
+  when: >-
+    inventory_hostname == storage_nfs_server_host or
+    storage_nfs_mountpoint_checks.results[storage_nfs_share_index].rc != 0
 
 - name: Bind server storage to the same paths used by clients
   ansible.posix.mount:
@@ -89,7 +101,7 @@
 - name: Export home and project storage to explicit clients
   ansible.builtin.template:
     src: shares.exports.j2
-    dest: /etc/exports.d/cxl.exports
+    dest: "{{ storage_nfs_exports_file }}"
     mode: "0644"
   when: inventory_hostname == storage_nfs_server_host
   notify: Reload NFS exports
@@ -109,7 +121,7 @@
     path: "{{ item.mount_path }}"
     src: "{{ nfs_server }}:{{ item.export_path }}"
     fstype: nfs
-    opts: _netdev,vers=4
+    opts: "{{ item.client_options | default(storage_nfs_client_options) }}"
     state: mounted
   loop: "{{ storage_nfs_shares }}"
   when: inventory_hostname != storage_nfs_server_host
@@ -123,4 +135,6 @@
       owner: root
       group: "{{ storage_nfs_apps_group }}"
       mode: "{{ storage_nfs_apps_mode }}"
-  when: inventory_hostname == storage_nfs_server_host
+  when:
+    - inventory_hostname == storage_nfs_server_host
+    - storage_nfs_manage_apps | bool

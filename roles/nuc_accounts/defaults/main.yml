@@ -4,5 +4,6 @@ nuc_accounts_members: "{{ nuc_accounts_registry.users | map(attribute='name') | 
 nuc_accounts_catalog: "{{ nuc_accounts_registry.users }}"
 nuc_accounts_users: "{{ nuc_accounts_catalog | selectattr('name', 'in', nuc_accounts_members) | list }}"
 nuc_accounts_home_root: /shared/home
+nuc_accounts_home_profile: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).home_storage }}"
 nuc_accounts_project_group: phoenix
 nuc_accounts_project_gid: 20000

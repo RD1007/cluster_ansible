@@ -1,0 +1,68 @@
+---
+- name: Require an empty scheduler before refreshing stale executable references
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Temporarily prevent new allocations on the two recovering compute nodes
+      ansible.builtin.command:
+        argv:
+          - "{{ slurm_source_prefix }}/bin/scontrol"
+          - update
+          - NodeName=cxl05,cxl07
+          - State=DRAIN
+          - Reason=storage-migration-maintenance
+      changed_when: true
+    - name: Require no running teammate jobs before refreshing daemons
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import subprocess, sys
+            text = subprocess.check_output([sys.argv[1] + '/bin/squeue', '-h', '-o', '%i|%u|%T|%j'], text=True, timeout=8)
+            rows = [line.split('|') for line in text.splitlines()]
+            assert all(r[2] == 'PENDING' or (r[1] == 'rdillon9' and r[2] == 'COMPLETING' and
+                       r[3] == 'storage-recovery-check') for r in rows), 'A teammate job is active; hold daemon restart'
+            print('Safe maintenance queue: ' + text)
+          - "{{ slurm_source_prefix }}"
+      environment:
+        SLURM_CONF: /etc/slurm/slurm.conf
+      changed_when: false
+
+- name: Refresh stale Slurm daemon mappings on one compute node at a time
+  hosts: compute
+  serial: 1
+  become: true
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Reload slurmd only if it is still using the retired NFS executable
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/nuc_shared_storage/files/restart_slurm.py') }}"
+          - slurmd
+          - "{{ slurm_source_prefix }}"
+      register: storage_refresh_slurmd
+      changed_when: (storage_refresh_slurmd.stdout | from_json).changed
+
+- name: Refresh stale controller and accounting daemon mappings without touching MariaDB
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Reload each daemon only if it is still using the retired NFS executable
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/nuc_shared_storage/files/restart_slurm.py') }}"
+          - "{{ item }}"
+          - "{{ slurm_source_prefix }}"
+      loop: [slurmdbd, slurmctld]
+      register: storage_refresh_head
+      changed_when: (storage_refresh_head.stdout | from_json).changed

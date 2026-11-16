@@ -1,0 +1,49 @@
+---
+- name: Recover the verified source Slurm installation onto local NUC storage
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/shared-storage.yml, ../vars/slurm-source.yml]
+  tasks:
+    - name: Require the reviewed server and recovery version
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == shared_storage.server
+          - inventory_hostname == 'brainard-6'
+          - slurm_source_version == '26.05.6'
+          - shared_storage.address == '10.0.0.1'
+    - name: Create a local recovery-tool directory
+      ansible.builtin.file:
+        path: /opt/phoenix-storage
+        state: directory
+        mode: "0755"
+    - name: Install the public exact-file recovery manifest
+      ansible.builtin.copy:
+        src: ../roles/nuc_shared_storage/files/slurm-26.05.6-manifest.json
+        dest: /opt/phoenix-storage/slurm-manifest.json
+        mode: "0644"
+    - name: Publish only the matching validated Slurm tree
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/nuc_shared_storage/files/restore_software.py') }}"
+          - "{{ slurm_source_validation_dir }}/utilities/slurm/{{ slurm_source_version }}"
+          - "/srv/phoenix/utilities/slurm/{{ slurm_source_version }}"
+          - /opt/phoenix-storage/slurm-manifest.json
+      register: shared_storage_slurm_restore
+      changed_when: (shared_storage_slurm_restore.stdout | from_json).changed
+    - name: Create the new shared public Slurm configuration directory
+      ansible.builtin.file:
+        path: /srv/phoenix/utilities/slurm/configs
+        state: directory
+        mode: "0755"
+    - name: Recover current public configuration without copying accounting credentials
+      ansible.builtin.copy:
+        src: "/etc/slurm/{{ item }}"
+        dest: "/srv/phoenix/utilities/slurm/configs/{{ item }}"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]

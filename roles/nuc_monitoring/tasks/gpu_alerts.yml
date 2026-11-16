@@ -1,0 +1,33 @@
+---
+- name: Require the reviewed monitoring host
+  ansible.builtin.assert:
+    that: inventory_hostname == 'brainard-6'
+
+- name: Install health rules with the requested GPU temperature thresholds
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-alerts.yml"
+    dest: /etc/prometheus/phoenix-alerts.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    backup: true
+    validate: /usr/bin/promtool check rules %s
+  notify: Reload booth Prometheus
+
+- name: Apply the rules without restarting monitoring
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the loaded alert rules
+  ansible.builtin.uri:
+    url: http://127.0.0.1:9090/api/v1/rules?type=alert
+  register: nuc_monitoring_gpu_rules
+  until: >-
+    nuc_monitoring_gpu_rules.status == 200 and
+    (nuc_monitoring_gpu_rules.json.data.groups | map(attribute='rules') | flatten
+      | selectattr('name', 'equalto', 'GPUSustainedTemperatureWarning')
+      | map(attribute='query') | list) == ['nvidia_smi_temperature_gpu{cluster="cxl"} >= 95'] and
+    (nuc_monitoring_gpu_rules.json.data.groups | map(attribute='rules') | flatten
+      | selectattr('name', 'equalto', 'GPUSustainedTemperatureCritical')
+      | map(attribute='query') | list) == ['nvidia_smi_temperature_gpu{cluster="cxl"} >= 100']
+  retries: 5
+  delay: 2

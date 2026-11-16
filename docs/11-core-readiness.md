@@ -26,85 +26,139 @@ should take about two minutes each. Online syntax searches are permitted
 within the committee's stated limits. Slide 6 mentions bonus opportunities
 for the three category questions without specifying exact bonus values.
 
-## Highest priority: project onboarding and offboarding
+## Interview notes — deployed competition cluster, November 16
 
-Slide 5 explicitly asks teams to create a project Linux group and a
-non-home project directory with group permissions, then onboard users.
-Judges want to see user/team separation and inspect job execution.
-They may later try SSH to verify that temporary accounts were deleted.
+These are first-person talking points for Ryan's infrastructure work. The
+application owners built/tuned their applications, and a teammate built Slurm
+26.05.6; explain the integration and validation work without taking credit for
+someone else's build. The current deployment is the NUC plus cxl05/07/09, not
+the older single-node lab. The first-stage UFW rollout is deployed and verified; an external organizer-side
+probe and a reboot test remain unverified.
 
-Rehearse this sequence on the lab:
+### HPC Account and Job Management — 20 points / 40%
 
-1. Create a project group and a dedicated shared project directory.
-2. Add at least two ordinary users, SSH keys and project membership.
-3. Show member collaboration, permission inheritance for new files, and
-   denied access for an unrelated user.
-4. Create project-appropriate Slurm accounts/associations and submit a
-   small job as an ordinary user from the project directory.
-5. Inspect and cancel a job; explain its resource requests.
-6. Remove temporary users' scheduler and Linux login access, then verify
-   fresh SSH attempts fail. Handle retained project data deliberately.
+- I provisioned six named team accounts with SSH keys and consistent UIDs/GIDs
+  across the login and compute nodes. Each has a private home stored on cxl09
+  and mounted at the same path everywhere, so ownership remains consistent.
+- I set up the Phoenix project group and shared project directory with setgid
+  and default ACLs so teammates can collaborate while private homes stay private.
+  Personal accounts have no sudo; gatech is the separate administrator. The
+  existing shared gatech key access is intentionally retained, so this is not
+  complete separation of which people can administer the cluster.
+- I integrated the teammate's source-built Slurm 26.05.6: controller, accounting
+  and MariaDB on the NUC, three compute daemons, shared software on cxl09 and
+  matching MUNGE authentication. I corrected CPU/NUMA, memory and GPU registration
+  and validated ordinary-user CPU, GPU, multi-node MPI and accounting checks.
+- I configured/tested cgroup CPU, memory and GPU isolation, private job /tmp,
+  and pam_slurm_adopt so compute SSH joins an allocation. Team per-user scheduler
+  caps are unset; a separate guest-enrollment script records explicit limits and
+  creates private accounts without team access. The interactive command now offers
+  account-plus-Slurm enrollment as well as OS-only, save-only and read-only
+  preflight modes.
 
-Current implementation: `playbooks/adduser.yml` and `roles/users_ssh`
-provide user/key provisioning and an association to the existing cluster
-Slurm account. They do **not** implement project-group provisioning,
-project directories/permission inheritance, project-specific Slurm account
-creation, or offboarding. These remain implementation and rehearsal gaps.
-On non-LDAP clusters, `make adduser` also requires a public key; it is
-not a complete project onboarding command.
+Evidence: [source migration and acceptance](27-slurm-source-migration.md),
+`scripts/enroll-user.py`, `roles/project_groups`, `playbooks/cluster_accounts.yml`,
+and `roles/cluster_user_limits`. Acceptance jobs 149–154 exercised all six named
+team identities and home/project writes. No new jobs were submitted for these
+interview notes.
 
-## Current coverage and remaining evidence
+Hands-on rehearsal still needed: create a genuinely new project group and two
+users, demonstrate collaboration and denied access for a nonmember, submit and
+cancel a job, then remove login access and scheduler associations and verify a
+fresh SSH attempt fails. The guest script alone does not create arbitrary project
+memberships or implement offboarding. Decide how to retain project data; deleting
+an account must not blindly delete shared files. Keep a current admin session open
+and use temporary demonstration identities, never team accounts.
 
-| Area | Existing implementation/evidence | Remaining work |
-|---|---|---|
-| Accounts/projects | `users_ssh`, `adduser.yml`, sudo-group policy | Complete and rehearse the project lifecycle above |
-| Job management | Slurm/Munge/accounting; successful lab jobs | Ordinary-user submission, inspection, cancellation and project separation |
-| Networking/security | Fabric role, firewalld, AppArmor, SSH hardening, auditd; lab security checks passed | Verify intended exposure and connectivity on the competition network |
-| Monitoring | Datadog/PDU/GPU roles exist; lab monitoring is disabled | Establish and actually use a slowdown-investigation workflow |
-| Software | GCC 13.4/OpenMPI 5.0.8 built and tested; Lmod/Apptainer/Spack roles exist | Verify remaining tools and demonstrate differing project dependencies |
-| Learnings | GCC/glibc patch, PMIx discovery fix, Ubuntu sudo compatibility experience | Students explain symptoms, investigation, solution and tradeoffs |
+### Monitoring — 8 points / 16%
 
-Lab results establish single-node behavior, not multi-node fabric,
-competition-hardware or monitoring readiness. See the
-[Ubuntu walkthrough](12-ubuntu-single-node.md) for the tested scope.
+- I built a local Prometheus, Grafana and Alertmanager stack on the NUC, with
+  exporters on the real compute nodes and a dedicated booth dashboard. It shows
+  rack/node power, CPU utilization and temperatures, and utilization/temperature
+  for all 12 GPUs, arranged consistently by node and GPU index.
+- I made the competition PDU the authoritative source for the 10,000 W limit.
+  Rack warnings are 9,000 W and severe alerts 9,500 W. Per-node chassis/BMC and
+  GPU readings are diagnostic views, not additional watts to add to the PDU sum.
+- I configured Discord notifications and recovery messages, grouped alerts,
+  service/mount/disk/collector checks and missing-data detection. GPU temperature
+  warnings are 95 C for 3 minutes and critical alerts 100 C for 30 seconds; compute
+  CPU alerts also currently evaluate at 95/100 C. These notify people; they do not
+  automatically cap power or shut down workloads.
+- I tested alert logic with offline Prometheus fixtures and checked real scrapes
+  and dashboards. NUC monitoring recovered in an earlier reboot test; a full
+  reboot test of the current source-Slurm deployment remains deferred while users
+  are working. For a sluggish job I compare queue/allocation, CPU/memory/I/O,
+  GPU utilization/temperature/power and storage/network health before intervening.
 
-## Network security: review actual exposure
+Evidence: [monitoring runbook](22-nuc-monitoring.md), dashboard UID
+`phoenix-booth`, `monitoring/prometheus/tests/phoenix-alerts.test.yml` and the
+live Prometheus targets/rules pages. Alert threshold tests use synthetic offline
+inputs, not deliberate overheating or fake production metrics.
 
-Slide 8 says the committee will check open ports or vulnerabilities on
-Day 2 and deduct points for findings. It specifically calls out closed
-ports and databases without default passwords. An active firewall alone
-does not establish that only intended clients can connect.
+### Network Security — 8 points / 16%
 
-Before competition deployment:
+- I set up the NUC as the login host and gateway, with DHCP reservations and local
+  DNS for node names, plus forwarding and persistent masquerading for compute
+  downloads. This keeps changing site-facing connectivity out of application
+  scripts; the compute nodes use the NUC for routing and name resolution.
+- I configured key-based login, disabled direct root/password login on the NUC,
+  separated ordinary users from sudo, and tested compute SSH adoption into Slurm
+  allocations. Credentials, webhook URLs, MUNGE keys and private backups stay
+  outside Git. Public SSH keys are configuration, not private credentials.
+- I kept Grafana, Prometheus, Alertmanager and MariaDB listeners local to the NUC;
+  users reach the dashboard locally or through SSH forwarding. I inspected actual
+  listeners and paths rather than assuming a service is private because it has
+  authentication.
+- I audited, prepared and isolated-tested interface/source-restricted UFW rules
+  with rollback,
+  preserving DNS, DHCP, NTP, NFS, MPI/Slurm and gateway NAT. This is now deployed on all four hosts, with live private-path and job/MPI
+  acceptance. Broad legacy NFS-export findings remain, and an external scan has
+  not been performed. Do not claim the proposed four-subnet separation exists;
+  the current private IPv4 network is shared.
 
-- Review the public-zone SSH/NFS rules and Slurm ports 6817–6819. Restrict
-  sources and only open services on hosts that need them.
-- Replace the general NFS client default `*` with explicit competition
-  clients. The lab already overrides this to localhost.
-- Verify database listener addresses and credentials, rather than relying
-  solely on distribution defaults or firewall rules.
-- Verify effective SSH settings, root-login restrictions, temporary-account
-  removal and intended administrator privileges.
-- Explain management, compute-fabric and storage traffic separation and
-  how node names resolve without hard-coded addresses in job scripts.
+Evidence: [verified security plan](23-competition-access-policy.md) and
+[gateway runbook](24-nuc-gateway.md). The public-interface policy is deployed; an organizer-side probe remains
+unverified. No access to the retired bastion is needed.
 
-These are review items, not changes deployed by this document.
+### Software Management — 8 points / 16%
 
-## Prepare short answers grounded in actual use
+- I used version-controlled Ansible roles and inventories to manage the NUC and
+  each compute node by role, keeping software versions and topology in shared
+  catalogs rather than making every application script know every host address.
+- I provided shared software paths and Lmod compiler/CUDA/MPI modules, so users
+  can select their environment without replacing the system compiler. The source
+  Slurm prefix is /utilities/slurm/26.05.6; the controller uses explicit paths
+  and mount dependencies rather than a user's interactive .bashrc.
+- I supported application-specific environments with Apptainer and repaired the
+  host's path-specific AppArmor/user-namespace issue, verifying container startup
+  as an ordinary user through Slurm. Application owners retain responsibility for
+  model correctness, tuning and application-specific dependencies.
+- I integrated the teammate's NVIDIA/CUDA/Cornelis setup and source Slurm build,
+  repaired Cornelis APT signing with a repository-scoped key, and retained build
+  provenance, configuration snapshots and recovery instructions. We preserve
+  working MPI/fabric settings rather than rerunning stale package-based roles.
 
-For monitoring (slide 7), rehearse a sluggish-job investigation: inspect
-queue/node state, CPU/memory pressure, storage/I/O, logs and GPU/power
-metrics where applicable. Explain which observations distinguish causes
-and what action follows. Standard Linux tools support a good answer;
-established processes and HPC-specific considerations support a stronger one.
+Evidence: [source Slurm runbook](27-slurm-source-migration.md),
+[Apptainer repair](28-apptainer-userns.md), the shared software/version catalogs,
+`module list`, and the team's real application job scripts. Do not claim every
+optional role in the repository is installed or that all three HPL paths were
+independently validated.
 
-For software (slide 9), demonstrate compiler/MPI selection and an application
-environment. Explain modules, containers and package management with
-examples the team has actually used. Provenance (`versions.yml`, recorded
-patches and `make manifest`) supports this explanation; the slides do not
-assign it a separate scoring category.
+### Overall Learnings — 6 points / 12%
 
-For overall learnings (slide 10), prepare specific stories. The Ubuntu
-sudo-rs/Ansible issue, GCC/glibc compatibility patch and PMIx include-path
-fix are available examples. Students should understand why the remedies
-worked rather than memorize commands.
+- Consistent identities are essential for NFS: sharing directories is not enough
+  if numeric UIDs/GIDs, group permissions and home paths disagree across hosts.
+- A successful build is only one part of deployment. We had to reconcile service
+  units, runtime libraries, authentication, GPU plugins, CPU/NUMA registration,
+  configuration discovery and accounting before real user jobs worked.
+- I learned to distinguish evidence from assumptions: missing monitoring data is
+  not zero load, GPU power is not total rack power, and a network timeout does
+  not prove a host firewall blocked a connection.
+- Reproducibility and safe changes matter while teammates are using the cluster.
+  I kept configuration in Git, credentials separate, tested narrow changes,
+  preserved backups and legacy recovery data, and deferred disruptive tests and
+  firewall activation until a reviewed maintenance window.
+
+For each answer, use the same short structure: what I did, why it mattered, and
+one real example or check. Be candid about remaining work; the rubric rewards
+understanding and intent, not claims of a finished production platform.

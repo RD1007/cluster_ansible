@@ -15,7 +15,9 @@ numbered doc per subsystem.
 
 The active competition cluster uses **brainard-6 at 10.0.0.1** as login node,
 Slurm controller/accounting host and monitoring server. cxl05/cxl07/cxl09 are
-compute nodes; cxl09 retains shared storage. **Slurm 26.05.6 is installed from
+compute nodes. The NUC now serves private homes; cxl09 retains projects and
+shared software. See [the home migration and recovery notes](docs/29-nuc-shared-homes.md).
+**Slurm 26.05.6 is installed from
 source** under `/utilities/slurm/26.05.6`. Use the
 [current Slurm operating and recovery runbook](docs/27-slurm-source-migration.md)
 and [NUC/booth monitoring guide](docs/22-nuc-monitoring.md).

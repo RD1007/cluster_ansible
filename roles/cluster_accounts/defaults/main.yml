@@ -6,7 +6,8 @@ cluster_accounts_admin_group: >-
   {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).access.admin_group
      if slurm_installation_owner | default('ubuntu-packages') == 'partner-source' else 'cluster-admins' }}
 cluster_accounts_home_root: /shared/home
-cluster_accounts_storage: cxl09
+cluster_accounts_storage: >-
+  {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).home_storage.server }}
 cluster_accounts_software_groups: []
 cluster_accounts_selected_name: "{{ cluster_enroll_name | default('') }}"
 cluster_accounts_login_group: cluster-login

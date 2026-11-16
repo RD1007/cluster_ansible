@@ -1,0 +1,10 @@
+[Unit]
+Description=Automatic firewall lockout recovery (%i)
+
+[Timer]
+OnActiveSec=15min
+AccuracySec=1s
+Unit=phoenix-firewall-rollback@%i.service
+
+[Install]
+WantedBy=timers.target

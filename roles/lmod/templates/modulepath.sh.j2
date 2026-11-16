@@ -1,6 +1,13 @@
 {% if lmod_modulepath_guarded %}
 if command -v module >/dev/null 2>&1; then
+{% if lmod_modulepath_probe_address %}
+  # Avoid touching a hard NFS module path while its server is offline.
+  if /usr/bin/python3 -c 'import socket; socket.create_connection(("{{ lmod_modulepath_probe_address }}", 2049), timeout=0.5).close()' >/dev/null 2>&1; then
+{% endif %}
   module use {{ lmod_modulefiles_dir }}
+{% if lmod_modulepath_probe_address %}
+  fi
+{% endif %}
 fi
 {% else %}
 # Managed by Ansible (roles/lmod) — do not edit by hand.

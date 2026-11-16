@@ -55,9 +55,19 @@ The validated topology uses CPU-bearing NUMA domains as Slurm sockets:
 
 | Node | CPUs | Sockets x cores x threads | Configured RealMemory, MiB | GPUs |
 | --- | --- | --- | --- | --- |
-| cxl05 | 192 | 8 x 24 x 1 | 3672408 | 4 |
+| cxl05 | 192 | 8 x 24 x 1 | 4407843 | 4 |
 | cxl07 | 192 | 8 x 24 x 1 | 2446681 | 4 |
-| cxl09 | 64 | 8 x 8 x 1 | 1956448 | 4 |
+| cxl09 | 64 | 8 x 8 x 1 | 1190368 | 4 |
+
+After the November 16 memory swap, Linux reported 4,639,835 MiB on cxl05 and
+1,253,019 MiB on cxl09, with no offline memory blocks. Their Slurm declarations
+were refreshed to 95% of reported memory, and NHC bounds to 95–105%. cxl07's
+allocation remains unchanged. `playbooks/slurm_memory_refresh.yml` validates
+current topology, updates only RealMemory entries and affected NHC memory bounds,
+and reloads the controller without restarting daemons. After healthy NHC results,
+the affected nodes were resumed; ordinary-user storage/job and three-node MPI
+checks passed. Resume is deliberately a separate operator action after checking
+why a node is down; the playbook does not clear arbitrary administrative holds.
 
 `Parameters=numa_node_as_socket` matches the new `slurmd -C` and NVML GPU core
 affinity. Memory-only CXL NUMA nodes are not counted as CPU sockets. Conservative

@@ -1,0 +1,221 @@
+---
+- name: Verify the reviewed shared-software targets before changing mounts
+  hosts: nuc:compute
+  become: true
+  vars_files: [../vars/slurm-source.yml]
+  any_errors_fatal: true
+  tasks:
+    - name: Require the original cxl09 storage architecture
+      ansible.builtin.assert:
+        that: slurm_source_profile.storage == 'cxl09'
+
+    - name: Require the reviewed Ubuntu machines
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '26.04'
+
+    - name: Read installed NFS packages
+      ansible.builtin.package_facts:
+        manager: apt
+
+    - name: Require existing NFS support without changing installed packages
+      ansible.builtin.assert:
+        that:
+          - "'nfs-common' in ansible_facts.packages"
+          - "inventory_hostname != 'cxl09' or 'nfs-kernel-server' in ansible_facts.packages"
+
+    - name: Inspect the target and reject conflicting mounts or hidden files
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, os, pathlib, subprocess, sys
+            profile=json.loads(sys.argv[1]);storage=profile['storage']
+            address=next(n['address'] for n in profile['nodes'] if n['name']==storage)
+            sources=[address+':/srv/cxl/utilities',storage+':/srv/cxl/utilities']
+            p = pathlib.Path('/utilities')
+            host = os.uname().nodename.split('.')[0]
+            assert not p.is_symlink(), '/utilities must not be a symlink'
+            result = subprocess.run(['findmnt', '-J', '-M', '/utilities'], capture_output=True, text=True)
+            if result.returncode == 0:
+                entry = json.loads(result.stdout)['filesystems'][0]
+                if host == 'cxl09':
+                    assert p.samefile('/srv/cxl/utilities'), 'Conflicting server mount'
+                else:
+                    assert entry['source'] in sources, 'Conflicting client mount'
+                    assert entry['fstype'] in ['nfs', 'nfs4'], 'Expected NFS'
+            elif p.exists():
+                assert p.is_dir() and not any(p.iterdir()), 'Refusing to hide existing /utilities files'
+            result = subprocess.run(['findmnt', '--fstab', '-J', '-M', '/utilities'], capture_output=True, text=True)
+            if result.returncode == 0:
+                entries = json.loads(result.stdout)['filesystems']
+                assert len(entries) == 1, 'Duplicate fstab entries'
+                expected = ['/srv/cxl/utilities'] if host == 'cxl09' else sources
+                assert entries[0]['source'] in expected, 'Conflicting fstab entry'
+            print('Target and fstab checked')
+          - "{{ slurm_source_profile | to_json }}"
+      changed_when: false
+
+    - name: Create a private recovery directory for mount configuration
+      ansible.builtin.tempfile:
+        path: /var/backups
+        prefix: slurm-utilities-
+        state: directory
+      register: slurm_utilities_recovery
+
+    - name: Preserve the existing fstab
+      ansible.builtin.copy:
+        src: /etc/fstab
+        remote_src: true
+        dest: "{{ slurm_utilities_recovery.path }}/fstab"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Create a traversable mount point after checking it is safe to use
+      ansible.builtin.file:
+        path: /utilities
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+- name: Bind and export shared Slurm software from the existing storage node
+  hosts: storage
+  become: true
+  vars_files: [../vars/slurm-source.yml]
+  any_errors_fatal: true
+  tasks:
+    - name: Require cxl09 and its existing utilities source
+      ansible.builtin.command:
+        argv: [test, -d, /srv/cxl/utilities]
+      changed_when: false
+      failed_when: inventory_hostname != 'cxl09' or slurm_utilities_source.rc != 0
+      register: slurm_utilities_source
+
+    - name: Require the existing NFS service to be active
+      # NFS is a oneshot active/exited service; service_facts calls it stopped.
+      ansible.builtin.command: systemctl show nfs-server --property=ActiveState --value  # noqa command-instead-of-module
+      register: slurm_utilities_nfs_state
+      changed_when: false
+      failed_when: slurm_utilities_nfs_state.stdout | trim != 'active'
+
+    - name: Find an existing utilities export and reject ambiguous ownership
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, pathlib, re, sys
+            profile=json.loads(sys.argv[1])
+            expected={n['address'] for n in [profile['controller'],*profile['nodes']] if n['name']!=profile['storage']}
+            storage_address=next(n['address'] for n in profile['nodes'] if n['name']==profile['storage'])
+            paths = [pathlib.Path('/etc/exports')] + list(pathlib.Path('/etc/exports.d').glob('*.exports'))
+            matches = []
+            for path in paths:
+                if path.exists():
+                    for line in path.read_text().splitlines():
+                        text = line.split('#', 1)[0].strip()
+                        if text.startswith('/srv/cxl/utilities '):
+                            clients = re.findall(r'(\S+)\(([^)]*)\)', text)
+                            assert clients and expected <= {c[0] for c in clients}, 'Missing expected export clients'
+                            assert {c[0] for c in clients} <= expected | {storage_address}, 'Unexpected export clients'
+                            assert all('root_squash' in c[1].split(',') for c in clients), 'Expected root squashing'
+                            matches.append(str(path))
+            assert len(matches) <= 1, 'Duplicate utilities export entries'
+            print(json.dumps({'existing': bool(matches), 'configuration': matches}))
+          - "{{ slurm_source_profile | to_json }}"
+      changed_when: false
+      register: slurm_utilities_existing_export
+
+    - name: Persist the local bind mount without changing other mounts
+      ansible.posix.mount:
+        path: /utilities
+        src: /srv/cxl/utilities
+        fstype: none
+        opts: bind
+        state: mounted
+
+    - name: Configure a restricted export only when no existing entry is present
+      ansible.builtin.copy:
+        dest: /etc/exports.d/slurm-utilities.exports
+        content: |
+          # Shared software only. Builds write locally through the storage node bind mount.
+          /srv/cxl/utilities {{ slurm_source_utilities_clients | map(attribute='address')
+             | map('regex_replace', '$', '(ro,sync,root_squash,no_subtree_check)') | join(' ') }}
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      when: not (slurm_utilities_existing_export.stdout | from_json).existing
+      notify: Publish utilities export
+
+    - name: Read live exports before clients mount shared software
+      ansible.builtin.command: exportfs -v
+      register: slurm_utilities_live_exports
+      changed_when: false
+
+    - name: Request publication of a configured but inactive utilities export
+      ansible.builtin.debug:
+        msg: Publish the reviewed utilities entry while preserving existing export configuration.
+      changed_when: "'/srv/cxl/utilities' not in slurm_utilities_live_exports.stdout"
+      notify: Publish utilities export
+
+    - name: Apply exports before clients mount shared software
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify the server mount uses the same directory
+      ansible.builtin.command:
+        argv: [python3, -c, "import pathlib; assert pathlib.Path('/utilities').samefile('/srv/cxl/utilities')"]
+      changed_when: false
+
+  handlers:
+    - name: Publish utilities export
+      ansible.builtin.command: exportfs -ra
+      changed_when: true
+
+- name: Mount shared software read-only on the NUC and other compute nodes
+  hosts: brainard-6:cxl05:cxl07
+  become: true
+  vars_files: [../vars/slurm-source.yml]
+  any_errors_fatal: true
+  tasks:
+    - name: Persist the shared software mount without changing other mounts
+      ansible.posix.mount:
+        path: /utilities
+        src: "{{ slurm_source_storage_address }}:/srv/cxl/utilities"
+        fstype: nfs
+        opts: ro,hard,_netdev
+        state: mounted
+
+    - name: Verify the expected read-only export is mounted
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json, subprocess, sys
+            data = json.loads(subprocess.check_output(['findmnt', '-J', '-M', '/utilities'], text=True))
+            entry = data['filesystems'][0]
+            assert entry['source'] == sys.argv[1]
+            assert entry['fstype'] in ['nfs', 'nfs4']
+            assert 'ro' in entry['options'].split(',')
+            print('Expected read-only NFS mount verified')
+          - "{{ slurm_source_storage_address }}:/srv/cxl/utilities"
+      changed_when: false
+
+- name: Refresh generated mount units and report recovery locations
+  hosts: nuc:compute
+  become: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Refresh systemd mount definitions without restarting services
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+
+    - name: Report fstab recovery location
+      ansible.builtin.debug:
+        msg: "Mount configuration backup: {{ slurm_utilities_recovery.path }}/fstab. Slurm units, PAM and authentication were not changed."

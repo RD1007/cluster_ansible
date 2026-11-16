@@ -36,7 +36,12 @@ slurm_source_pam_install_dir: "/usr/local/lib/slurm/{{ slurm_source_version }}/s
 # RealMemory remains below each node's measured physical memory.
 slurm_source_nodes: "{{ slurm_source_profile.nodes }}"
 slurm_source_storage_name: "{{ slurm_source_profile.storage }}"
-slurm_source_storage_address: "{{ slurm_source_nodes | selectattr('name', 'equalto', slurm_source_storage_name) | map(attribute='address') | first }}"
+slurm_source_storage_address: >-
+  {{ ([slurm_source_profile.controller] + slurm_source_nodes)
+     | selectattr('name', 'equalto', slurm_source_storage_name) | map(attribute='address') | first }}
 slurm_source_utilities_clients: >-
   {{ ([slurm_source_profile.controller] + slurm_source_nodes)
      | rejectattr('name', 'equalto', slurm_source_storage_name) | list }}
+
+slurm_source_utilities_export: >-
+  {{ slurm_source_profile.shared_storage.shares | selectattr('name', 'equalto', 'utilities') | map(attribute='export_path') | first }}

@@ -1,5 +1,5 @@
 ---
-- name: Explicitly mount existing cxl09 homes and projects for the NUC login node and compute nodes
+- name: Explicitly mount current NUC projects while homes use their independent NUC playbook
   hosts: account_hosts
   become: true
   any_errors_fatal: true

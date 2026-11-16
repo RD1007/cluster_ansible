@@ -1,0 +1,117 @@
+---
+- name: Inspect shared mounts before switching to recovered NUC storage
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/shared-storage.yml]
+  tasks:
+    - name: Require explicit acceptance of fresh project directories
+      ansible.builtin.assert:
+        that:
+          - shared_storage_fresh | default(false) | bool
+          - not ansible_check_mode
+          - shared_storage.server in ansible_play_hosts_all
+          - shared_storage.server == 'brainard-6'
+          - shared_storage.export_clients == '10.0.0.0/16'
+    - name: Inspect only the known old or new project and utility mounts
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/shared_homes/files/mount_transition.py') }}"
+          - inspect
+          - "{{ (shared_storage | combine(item)) | to_json }}"
+          - '[]'
+      loop: "{{ shared_storage.shares }}"
+      loop_control:
+        label: "{{ item.name }}"
+      changed_when: false
+
+- name: Prepare private project and software entry points on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/shared-storage.yml]
+  tasks:
+    - name: Require the validated Slurm recovery before replacing its shared mount
+      ansible.builtin.stat:
+        path: /srv/phoenix/utilities/slurm/26.05.6/bin/srun
+      register: shared_storage_recovered_srun
+    - name: Refuse an empty software export
+      ansible.builtin.assert:
+        that: shared_storage_recovered_srun.stat.executable | default(false)
+    - name: Create the local project export root with private traversal permissions
+      ansible.builtin.include_role:
+        name: shared_directory
+      vars:
+        shared_directory_entry:
+          path: /srv/phoenix/projects
+          owner: root
+          group: root
+          mode: "0711"
+    - name: Reuse project group ownership and default collaboration ACLs
+      ansible.builtin.include_role:
+        name: project_groups
+      vars:
+        project_groups_projects:
+          - {name: phoenix, gid: 20000, path: /srv/phoenix/projects/phoenix}
+          - {name: phoenix, gid: 20000, path: /srv/phoenix/projects/apps}
+    - name: Clearly identify the fresh project directory and retained recovery source
+      ansible.builtin.copy:
+        dest: /srv/phoenix/projects/phoenix/RECOVERY-NOTE.txt
+        content: |
+          Fresh project directory created on brainard-6 on 2026-11-16.
+          Old project files remain on offline cxl09 and have not been copied.
+          Recover into a separate staging directory and merge with new work.
+        owner: root
+        group: phoenix
+        mode: "0640"
+        force: false
+
+- name: Switch the NUC first then each reachable compute client
+  hosts: nuc:compute
+  order: sorted
+  serial: 1
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/shared-storage.yml, ../vars/slurm-source.yml]
+  tasks:
+    - name: Detach only known retired shares while preserving existing references
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/shared_homes/files/mount_transition.py') }}"
+          - detach
+          - "{{ (shared_storage | combine(item)) | to_json }}"
+          - '[]'
+      loop: "{{ shared_storage.shares }}"
+      loop_control:
+        label: "{{ item.name }}"
+      register: shared_storage_transition
+      changed_when: (shared_storage_transition.stdout | from_json).changed
+    - name: Reuse independent NFS shares with separate project and utility access modes
+      ansible.builtin.include_role:
+        name: storage_nfs
+    - name: Reload changed mount definitions
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: shared_storage_transition.results | selectattr('changed') | list | length > 0
+    - name: Restore module discovery using the new NUC software server
+      ansible.builtin.include_role:
+        name: lmod
+        tasks_from: modulepath
+      vars:
+        lmod_modulefiles_dir: /apps/modulefiles
+        lmod_modulepath_file: /etc/profile.d/z99-phoenix-shared-modules.sh
+        lmod_modulepath_guarded: true
+        lmod_modulepath_probe_address: "{{ shared_storage.address }}"
+    - name: Verify the recovered client version without restarting Slurm services
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/srun", --version]
+      register: shared_storage_slurm_version
+      changed_when: false
+      failed_when: shared_storage_slurm_version.rc != 0 or '26.05.6' not in shared_storage_slurm_version.stdout

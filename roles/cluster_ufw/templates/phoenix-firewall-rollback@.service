@@ -1,0 +1,11 @@
+[Unit]
+Description=Recover the captured inactive UFW policy (%i)
+ConditionPathExists=/var/backups/phoenix-firewall/%i/state.json
+ConditionPathExists=!/var/backups/phoenix-firewall/%i/COMMITTED
+ConditionPathExists=!/var/backups/phoenix-firewall/%i/ROLLED_BACK
+
+[Service]
+Type=oneshot
+UMask=0077
+ExecStart=/usr/bin/python3 /var/backups/phoenix-firewall/%i/recovery.py rollback /var/backups/phoenix-firewall/%i
+TimeoutStartSec=2min

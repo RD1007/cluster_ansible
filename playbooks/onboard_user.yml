@@ -1,0 +1,192 @@
+---
+- name: Check the selected identity on every account host before any provisioning
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files:
+    - ../inventories/competition/group_vars/all/users.yml
+    - ../vars/slurm-source.yml
+  tasks:
+    - name: Require a single user and the complete reviewed cluster transport
+      ansible.builtin.assert:
+        that:
+          - onboarding_apply | default(false) | bool or onboarding_preflight_only | default(false) | bool
+          - not ansible_check_mode
+          - cluster_enroll_name | default('') is match('^[a-z][a-z0-9_]{0,30}$')
+          - ansible_user == 'gatech'
+          - slurm_installation_owner | default('') == 'partner-source'
+          - ansible_play_hosts_all | sort == ([slurm_source_controller] + (slurm_source_nodes | map(attribute='name') | list)) | sort
+        fail_msg: Use enroll-user.py with the reviewed transport and all four hosts; use --preflight instead of --check.
+
+    - name: Define account hosts for this run without changing the inventory files
+      ansible.builtin.group_by:
+        key: account_hosts
+      changed_when: false
+
+    - name: Define the existing source controller for accounting enrollment
+      ansible.builtin.group_by:
+        key: controller
+      when: inventory_hostname == slurm_source_controller
+      changed_when: false
+
+    - name: Load only the requested managed identity
+      ansible.builtin.include_role:
+        name: cluster_accounts
+        tasks_from: load
+        public: true
+
+    - name: Refuse changes to team identities or implicit broad selection
+      ansible.builtin.assert:
+        that:
+          - cluster_accounts_users | length == 1
+          - cluster_accounts_users[0].kind == 'guest'
+          - cluster_accounts_users[0].uid | int >= 30000
+          - cluster_accounts_users[0].gid | int >= 30000
+          - cluster_accounts_users[0].software_groups | default([]) | length == 0
+
+    - name: Check shared homes and all existing numeric identities
+      ansible.builtin.include_role:
+        name: cluster_accounts
+        tasks_from: preflight
+
+    - name: Refuse adoption of an unmanaged existing account
+      ansible.builtin.assert:
+        that:
+          - onboarding_allow_existing | default(false) | bool or cluster_enroll_name not in ansible_facts.getent_passwd
+          - >-
+            cluster_enroll_name not in ansible_facts.getent_passwd or
+            ansible_facts.getent_passwd[cluster_enroll_name][4] == cluster_accounts_home_root ~ '/' ~ cluster_enroll_name
+        fail_msg: Existing identity/home requires review; this command does not move or take over an unrelated account.
+
+    - name: Inspect the home without following a symlink
+      ansible.builtin.stat:
+        path: "{{ cluster_accounts_home_root }}/{{ cluster_enroll_name }}"
+        follow: false
+      register: onboarding_home
+
+    - name: Refuse symlinks or another user's existing home
+      ansible.builtin.assert:
+        that:
+          - >-
+            not onboarding_home.stat.exists or
+            (onboarding_home.stat.isdir | default(false) and
+             not onboarding_home.stat.islnk | default(false) and
+             onboarding_home.stat.uid == cluster_accounts_users[0].uid | int and
+             onboarding_home.stat.gid == cluster_accounts_users[0].gid | int)
+
+    - name: Refuse effective sudo grants on an existing guest before modifying it
+      ansible.builtin.command:
+        argv: [sudo.ws, -l, -U, "{{ cluster_enroll_name }}"]
+      environment:
+        LC_ALL: C
+      register: onboarding_existing_sudo
+      changed_when: false
+      failed_when: >-
+        onboarding_existing_sudo.rc not in [0, 1] or
+        ('User ' ~ cluster_enroll_name ~ ' is not allowed to run sudo on ') not in onboarding_existing_sudo.stdout
+      when: cluster_enroll_name in ansible_facts.getent_passwd
+
+    - name: Inspect SSH paths locally on the backing server before installing keys
+      ansible.builtin.stat:
+        path: "{{ cluster_accounts_home_root }}/{{ cluster_enroll_name }}/{{ item }}"
+        follow: false
+      loop: [.ssh, .ssh/authorized_keys]
+      register: onboarding_ssh_paths
+      when: inventory_hostname == cluster_accounts_storage
+
+    - name: Refuse SSH symlinks or paths owned by another identity
+      ansible.builtin.assert:
+        that:
+          - >-
+            not item.stat.exists or
+            (not item.stat.islnk | default(false) and
+             item.stat.uid == cluster_accounts_users[0].uid | int and
+             ((item.item == '.ssh' and item.stat.isdir | default(false)) or
+              (item.item == '.ssh/authorized_keys' and item.stat.isreg | default(false))))
+      loop: "{{ onboarding_ssh_paths.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: inventory_hostname == cluster_accounts_storage
+
+- name: Check scheduler enrollment before creating any operating-system account
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Check finite limits controller enforcement partitions and existing associations
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/cluster_user_limits/files/apply_limits.py') }}"
+          - '-'
+          - --preflight
+        stdin: >-
+          {{ {'cluster': slurm_source_cluster, 'users': cluster_accounts_users,
+              'accounts': {'guest': 'guests', 'team': 'phoenix'}} | to_json }}
+      environment:
+        PATH: "{{ slurm_source_prefix }}/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+        SLURM_CONF: /etc/slurm/slurm.conf
+      changed_when: false
+      when: onboarding_include_slurm | default(true) | bool
+
+- name: Create only the selected private-home account
+  hosts: account_hosts
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../inventories/competition/group_vars/all/users.yml]
+  vars:
+    cluster_access_apply: "{{ onboarding_apply | default(false) | bool }}"
+  tasks:
+    - name: Provision the account with the shared account policy
+      ansible.builtin.include_role:
+        name: cluster_accounts
+      when: not onboarding_preflight_only | default(false) | bool
+
+- name: Enroll only this user's scheduler associations and QOS
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../inventories/competition/group_vars/all/users.yml, ../vars/slurm-source.yml]
+  vars:
+    cluster_slurm_apply: "{{ onboarding_apply | default(false) | bool }}"
+    cluster_access_controller_migrated: true
+  tasks:
+    - name: Apply finite scheduler limits without restarting any service
+      ansible.builtin.include_role:
+        name: cluster_user_limits
+      when:
+        - onboarding_include_slurm | default(true) | bool
+        - not onboarding_preflight_only | default(false) | bool
+
+- name: Verify private home access as the selected unprivileged user
+  hosts: account_hosts
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require the user's access to their NFS-backed home and key file
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - "{{ cluster_enroll_name }}"
+          - --
+          - python3
+          - -c
+          - >-
+            import os, pathlib, stat;
+            p = pathlib.Path.home();
+            assert str(p) == '/shared/home/' + '{{ cluster_enroll_name }}';
+            assert p.stat().st_uid == os.getuid() and stat.S_IMODE(p.stat().st_mode) == 0o700;
+            assert os.access(p, os.R_OK | os.W_OK | os.X_OK);
+            assert (p / '.ssh/authorized_keys').is_file();
+            assert os.access(p / '.ssh/authorized_keys', os.R_OK);
+            print('Private home and authorized_keys are accessible to this user')
+      changed_when: false
+      when: not onboarding_preflight_only | default(false) | bool

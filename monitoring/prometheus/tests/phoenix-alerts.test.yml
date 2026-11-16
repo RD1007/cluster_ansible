@@ -91,3 +91,37 @@ tests:
         exp_alerts:
           - exp_labels: {cluster: cxl, node: cxl05, severity: critical}
             exp_annotations: {summary: Expected four GPU temperature series on cxl05}
+  - name: GPU values at the previous thresholds no longer alert
+    interval: 1m
+    input_series:
+      - series: 'nvidia_smi_temperature_gpu{cluster="cxl",node="cxl05",uuid="gpu0"}'
+        values: '85+0x6'
+    alert_rule_test:
+      - {eval_time: 5m, alertname: GPUSustainedTemperatureWarning, exp_alerts: []}
+      - {eval_time: 5m, alertname: GPUSustainedTemperatureCritical, exp_alerts: []}
+  - name: GPU warning includes 95 C and requires sustained heat
+    interval: 1m
+    input_series:
+      - series: 'nvidia_smi_temperature_gpu{cluster="cxl",node="cxl05",uuid="gpu0"}'
+        values: '95+0x6'
+    alert_rule_test:
+      - {eval_time: 2m, alertname: GPUSustainedTemperatureWarning, exp_alerts: []}
+      - eval_time: 4m
+        alertname: GPUSustainedTemperatureWarning
+        exp_alerts:
+          - exp_labels: {cluster: cxl, node: cxl05, uuid: gpu0, severity: warning}
+            exp_annotations: {summary: 'GPU at or above team-selected 95 C warning threshold on cxl05; inspect cooling'}
+      - {eval_time: 4m, alertname: GPUSustainedTemperatureCritical, exp_alerts: []}
+  - name: GPU critical includes 100 C and resolves after cooling
+    interval: 1m
+    input_series:
+      - series: 'nvidia_smi_temperature_gpu{cluster="cxl",node="cxl05",uuid="gpu0"}'
+        values: '100 100 94 94 94'
+    alert_rule_test:
+      - {eval_time: 0m, alertname: GPUSustainedTemperatureCritical, exp_alerts: []}
+      - eval_time: 1m
+        alertname: GPUSustainedTemperatureCritical
+        exp_alerts:
+          - exp_labels: {cluster: cxl, node: cxl05, uuid: gpu0, severity: critical}
+            exp_annotations: {summary: 'GPU at or above team-selected 100 C critical threshold on cxl05; inspect cooling and load immediately'}
+      - {eval_time: 3m, alertname: GPUSustainedTemperatureCritical, exp_alerts: []}

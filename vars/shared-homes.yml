@@ -1,0 +1,17 @@
+---
+shared_homes_topology: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/competition-cluster.json') | from_json }}"
+shared_homes: "{{ shared_homes_topology.home_storage }}"
+cluster_accounts_storage: "{{ shared_homes.server }}"
+storage_nfs_server_host: "{{ shared_homes.server }}"
+nfs_server: "{{ shared_homes.address }}"
+storage_nfs_shares:
+  - name: home
+    export_path: "{{ shared_homes.export_path }}"
+    mount_path: "{{ shared_homes.mount_path }}"
+    require_mount: false
+storage_nfs_exports_file: /etc/exports.d/phoenix-homes.exports
+storage_nfs_export_clients: "{{ shared_homes.export_clients }}"
+storage_nfs_export_options: rw,sync,root_squash,no_subtree_check
+storage_nfs_share_root_mode: "0711"
+storage_nfs_manage_apps: false
+storage_nfs_client_options: _netdev,vers=4,hard

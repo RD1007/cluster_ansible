@@ -1,0 +1,32 @@
+---
+- name: Verify the existing administrative identity and escalation
+  ansible.builtin.command:
+    argv: [id, -u, "{{ cluster_accounts_admin_user }}"]
+  register: cluster_accounts_admin_identity
+  changed_when: false
+  failed_when: cluster_accounts_admin_identity.rc != 0
+
+- name: Require mounted shared homes before creating any account
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ cluster_accounts_home_root }}"]
+  changed_when: false
+
+- name: Read all existing user and group identities before making changes
+  ansible.builtin.getent:
+    database: "{{ item }}"
+  loop: [passwd, group]
+
+- name: Reject local name or UID conflicts before changing any host
+  ansible.builtin.assert:
+    that:
+      - item.name not in ansible_facts.getent_passwd or ansible_facts.getent_passwd[item.name][1] | int == item.uid | int
+      - >-
+        ansible_facts.getent_passwd | dict2items | selectattr('value.1', 'equalto', item.uid | string)
+        | map(attribute='key') | difference([item.name]) | length == 0
+      - item.name not in ansible_facts.getent_group or ansible_facts.getent_group[item.name][1] | int == item.gid | int
+      - >-
+        ansible_facts.getent_group | dict2items | selectattr('value.1', 'equalto', item.gid | string)
+        | map(attribute='key') | difference([item.name]) | length == 0
+  loop: "{{ cluster_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"

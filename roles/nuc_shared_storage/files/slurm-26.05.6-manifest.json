@@ -1,0 +1,1067 @@
+{
+  "share/man/man5/slurm.conf.5": {
+    "sha256": "502aa51a5866e433a5e2afe3e8c0a12720a1e0f2e2ff40c354151e8b243af1dc"
+  },
+  "share/man/man5/gres.conf.5": {
+    "sha256": "0e78e0e337dfa9ab7465da07dff5c1661715dcda7ec616e8a6f357b3ef10be65"
+  },
+  "share/man/man5/acct_gather.conf.5": {
+    "sha256": "0a0f08a0543dabff869ca46dbe729099193046b846b4c553c751e6161ab03068"
+  },
+  "share/man/man5/namespace.yaml.5": {
+    "sha256": "db3b7325e46a5886eca5552a60237177acb5833a96b9a63140985922a2d762f7"
+  },
+  "share/man/man5/topology.yaml.5": {
+    "sha256": "d01d1f5eb2120dc3ac930501bdc8305c82c5eb7f6c0a7b3744c85043c9645c02"
+  },
+  "share/man/man5/slurmdbd.conf.5": {
+    "sha256": "c4ad0c813435646d0bd97c27b2e8307f17c559ed2af3bdadcb5d91129a2242fc"
+  },
+  "share/man/man5/oci.conf.5": {
+    "sha256": "d2678685077d8cfc87a9718488c5f73f611d94c1f958b5e4508ce52fdc66b80b"
+  },
+  "share/man/man5/resources.yaml.5": {
+    "sha256": "e6ca83fbb06573ebbe559f966377a505fe2544bd065852a4b07d2485dff1b55c"
+  },
+  "share/man/man5/helpers.conf.5": {
+    "sha256": "89492616eadd04e84277fcea77c77897dbd884a228095a68c5a81303a6e31434"
+  },
+  "share/man/man5/mpi.conf.5": {
+    "sha256": "57e44349cf62e725f85da8f3c3dfeb345ca20b30a9de302c51d2cf2a7583ce73"
+  },
+  "share/man/man5/topology.conf.5": {
+    "sha256": "c5a1f42250c523379499a2786cf70cf16f7b54d3c309b127a66fde10498ed3bb"
+  },
+  "share/man/man5/cgroup.conf.5": {
+    "sha256": "71c648bb6d3644ad1594e4a002cf9164353e8f708a3ae67b2d4b633a1c56038f"
+  },
+  "share/man/man5/job_container.conf.5": {
+    "sha256": "ca6cf16824d8ee1c3e188606428ccc060da1db58286cbb4dd900d59e7218fe59"
+  },
+  "share/man/man5/burst_buffer.conf.5": {
+    "sha256": "7dc83389526270b1d5e622c739ec0a8f7d7b36862d31daf83f56ca1cb313b2db"
+  },
+  "share/man/man8/slurmrestd.8": {
+    "sha256": "8c4029cbb10a39113f1186091ce5ab463f557bb0cb47f4dd45ee93a8866f4bcb"
+  },
+  "share/man/man8/slurmctld.8": {
+    "sha256": "5bb7409b52a244b39ab882b928e0b71acd90b8f3b0e1537632845cbc345d863e"
+  },
+  "share/man/man8/slurmstepd.8": {
+    "sha256": "055f79ed765453fde82acad50040d0811951bd6dbcc92a7eff88eacb06b5c923"
+  },
+  "share/man/man8/slurmdbd.8": {
+    "sha256": "2261116d9cf0fdefa4d568e57096f6c2f73cba5f89de44924c85f025989964ef"
+  },
+  "share/man/man8/sackd.8": {
+    "sha256": "e82d86d2e022a58fbfd6fb235ca6fbb9cf8ceac06362ef47d82ac813f51fde25"
+  },
+  "share/man/man8/slurmd.8": {
+    "sha256": "5e1ce3ee09e20555820eb429bff437df0221d252196f7fb23866e43b24b96654"
+  },
+  "share/man/man8/spank.8": {
+    "sha256": "86f28a52b11bb52f1b86784b3ac5c3563766b82cb4065bb362bd51618a36a0b8"
+  },
+  "share/man/man1/sdiag.1": {
+    "sha256": "da01b3002185b7e0d29eb3904c6e6a03a0186b13bc6271c3dc0846a3fab92a2c"
+  },
+  "share/man/man1/scrontab.1": {
+    "sha256": "e207bb63dc36913706a27e8eb18e232e20b350a6653c67abb1c1d83d166b3464"
+  },
+  "share/man/man1/sattach.1": {
+    "sha256": "66025f2b68ed8b56526658c7660e81bdc770232de1f2510b7604bb3f5f695406"
+  },
+  "share/man/man1/swait.1": {
+    "sha256": "832a8b746f65d48e7ed1a7554318ce8ed17ee794ffd6cfb1ab5ec5df347d3132"
+  },
+  "share/man/man1/scrun.1": {
+    "sha256": "0de7d9299f989a38fd2a7bc1631fbd1813ec00b774e29fc50fe7290e176cb0dc"
+  },
+  "share/man/man1/sstat.1": {
+    "sha256": "04d8acf7e16fae32ce05f1018ae139f88747d6ccb748c88289f75d57760e058c"
+  },
+  "share/man/man1/sbcast.1": {
+    "sha256": "1753853516e022ddea338743a0dafe1c61225c870bb849adc6996043d478209c"
+  },
+  "share/man/man1/strigger.1": {
+    "sha256": "990a843b325f5d0cb9d4049229f9b269f83d41773a4fb102fb7766efa2c98867"
+  },
+  "share/man/man1/sacctmgr.1": {
+    "sha256": "49d8a771f61536f28e9a3b8a0638cd16069c799da6a3853d06b76556e953cb10"
+  },
+  "share/man/man1/sinfo.1": {
+    "sha256": "7241b513059bf7ea8bfcd4fdebc377cf5881dbeba6d48f2570bc4e359c704a66"
+  },
+  "share/man/man1/slurm.1": {
+    "sha256": "0c079c588d37666b4a70614524bb6a4965d62b9792452b0e7df0e52dd1c1efd6"
+  },
+  "share/man/man1/sshare.1": {
+    "sha256": "877c2a81a412f847d8964fae5dbaac722992fbbb1766c7ecffca2c247bbb425f"
+  },
+  "share/man/man1/sacct.1": {
+    "sha256": "040f7feae78170e306f58810e05b21b7c0776fd88e5897ad08ba647fd45772dc"
+  },
+  "share/man/man1/sprio.1": {
+    "sha256": "462e09136342cd91237867881268cb9261ef1bfc667c14746aee9e02a608f5d4"
+  },
+  "share/man/man1/sbatch.1": {
+    "sha256": "196e0486c842583c03a3f286ba46fda095e02dc3c108c63a63441df6889d0aff"
+  },
+  "share/man/man1/salloc.1": {
+    "sha256": "d287a19d2f25cd74d0b249e6602419fb20d325394105e051f0290837e33043e2"
+  },
+  "share/man/man1/srun.1": {
+    "sha256": "13134b838c9b9d4b0bac23850f0b9c1706e1ec0f4bb5154b7e5e7aaf8b38c4d1"
+  },
+  "share/man/man1/sreport.1": {
+    "sha256": "972457a08a27f8b2ad25e59ab7ba15a449b443686f26a1c504158620a49d1f91"
+  },
+  "share/man/man1/scancel.1": {
+    "sha256": "e1f670466b7220a6c8c7a25c38cd8a18837ef7234ca090c81d901ea79334d4de"
+  },
+  "share/man/man1/scontrol.1": {
+    "sha256": "6f7d7adb276991d197b6546d311214afc208ed541f704b0c916dba0514582579"
+  },
+  "share/man/man1/squeue.1": {
+    "sha256": "404f6d910b867cfe5fe14522163b93e3d3d9e05d425b4bfd83aa7a4daca8b7ce"
+  },
+  "share/doc/slurm-26.05.6/html/configurator.easy.html": {
+    "sha256": "139cc62bea39a2bb63044771e91002462458b37f4e51f6f6b18ecc489ea7dcd7"
+  },
+  "share/doc/slurm-26.05.6/html/configurator.html": {
+    "sha256": "a39a2487a07c40a7d576ac3ba6b19ea4a10ef7e82c0c3b49b1b11be5ef79d1ef"
+  },
+  "include/slurm/pmi2.h": {
+    "sha256": "8df6a6006fd4b05d9377f869585fee899767838c75a1318c47dfae404c170d8e"
+  },
+  "include/slurm/slurmdb.h": {
+    "sha256": "6db4b34ee4b2deb061bc81c03c0c27b9026869ed28d0474c84ab1280f91a6720"
+  },
+  "include/slurm/slurm_version.h": {
+    "sha256": "dc4d850a8b176bb97e20a4dae680622f567543c0eb7408854aa3ed93f986197a"
+  },
+  "include/slurm/pmi.h": {
+    "sha256": "aae37d1ea8fa837533147716d7baf4bea313e4449804454dbd4bfa1a0134d4ca"
+  },
+  "include/slurm/spank.h": {
+    "sha256": "265c894adf2348550ee3a113199053587c5085806f95c957fe8d97b55e0367de"
+  },
+  "include/slurm/slurm.h": {
+    "sha256": "17c5bc7423d6cad567503148c89a26ebaf3c77eef40c2e5fb2301defe71c5101"
+  },
+  "include/slurm/slurm_errno.h": {
+    "sha256": "55bb5dfa270507565cb2fd12b11ac92a7deaa3c68131ce907e835c892488be42"
+  },
+  "bin/squeue": {
+    "sha256": "89008eaf13309bcb1fb9b68258403bcda5d9fcd6ec6c669115dd4509f4bb2139"
+  },
+  "bin/sbatch": {
+    "sha256": "9e1103719ec3cf8425a239be0d83b09d3f7ed4d0d23028a1fddec2e29b60de22"
+  },
+  "bin/strigger": {
+    "sha256": "a15f0239b1e858daaec7de34e920014632d497a43d1c379fa6fcb50b395de095"
+  },
+  "bin/sattach": {
+    "sha256": "be3a5bf0b02649676a6d36a3fa421ac46183d22773874ea3f7910f8eb6533fc9"
+  },
+  "bin/sinfo": {
+    "sha256": "116575470d5bc8489faa2a2ec337f132ca4153c313041ec49614326cc91151c4"
+  },
+  "bin/sstat": {
+    "sha256": "12b765da088278eaba18dbb0f7b4f9a5b629da53f3d3e6b428415ef2d0d0cb93"
+  },
+  "bin/srun": {
+    "sha256": "953940be22642d4a15005055dde99d466cf79d1e194908164be4039468739347"
+  },
+  "bin/sdiag": {
+    "sha256": "ee88aa18f0f6e095033689a38591b4e1e9c111793e2bc6c94e784a918bc1d1ff"
+  },
+  "bin/sprio": {
+    "sha256": "1913a39fae4098190698fcfc3c0748cca3fc1d79a36f16c512943349dce69d97"
+  },
+  "bin/scancel": {
+    "sha256": "9a2fa99bb4d083d017f3f7b3a73d09bb4fdd23f97dd07b4941c828b4e63e2f0a"
+  },
+  "bin/sacctmgr": {
+    "sha256": "f4a2b7514c021a58b979528217eef533d988b2842651924ce51f8bcb567d2cc0"
+  },
+  "bin/salloc": {
+    "sha256": "31908d4c9cb0c9ff7a77313e17d6ee27c47d1ffc097b4b1856568b5878486f8a"
+  },
+  "bin/sacct": {
+    "sha256": "ba35fdee82e7a6081f81706615c0fbabe9ab516cf71391f9a1b41342fc10ec08"
+  },
+  "bin/sbcast": {
+    "sha256": "ef265300fb99b06f51b8fc6b431217db8966f83d702168fe05622b91dcb3926d"
+  },
+  "bin/swait": {
+    "sha256": "cd75cdf8dbd7ad75c246daef78322b6ed598fd9a6e154a4553d4cf4ab9a9f7f0"
+  },
+  "bin/sshare": {
+    "sha256": "3a440b3a3e8a76ea5350df36d30d3c0e005adcb0186b0e0586dbd6acc95a70e3"
+  },
+  "bin/sreport": {
+    "sha256": "25b369c0da962a7f42e3dd0e2358b47dc8b4a75ff9d29bfd2765e9808135fc75"
+  },
+  "bin/scrontab": {
+    "sha256": "59798effa6dde2dc521cf087eae93487a33df54cf3611af299634b525bd226cc"
+  },
+  "bin/scontrol": {
+    "sha256": "8295abfd663057a8fa881d7792fd3f91b8124a76cb83b2091ffd8ff064a11c91"
+  },
+  "lib/libpmi2.so.0.0.0": {
+    "sha256": "21973518ef13bbe87a5c117635ea84b9701ed2ab93c06e7c80fecda26703761a"
+  },
+  "lib/libpmi2.a": {
+    "sha256": "1520457205e3ccac2195ae2d8300a9957f4d6c3389f0d9fb92f68c0d3780d567"
+  },
+  "lib/libslurm.la": {
+    "sha256": "84374ceb14bc8aa6fe46669c5d57a7560bc7a65e0f25f0b2b3ceb5d9090a1b10"
+  },
+  "lib/libslurm.so": {
+    "link": "libslurm.so.45.0.0"
+  },
+  "lib/libslurm.so.45": {
+    "link": "libslurm.so.45.0.0"
+  },
+  "lib/libslurm.a": {
+    "sha256": "268c5fb7cfebdaf41779878b4c63f35108934b2c0d195a846306f1969ec6898b"
+  },
+  "lib/libpmi2.so.0": {
+    "link": "libpmi2.so.0.0.0"
+  },
+  "lib/libslurm.so.45.0.0": {
+    "sha256": "890d86e4d499a061cac1ce6862016968df47ef2cf376f12cc581a48bb1c2e67c"
+  },
+  "lib/slurm/mpi_cray_shasta.so": {
+    "sha256": "15186c58207ec5fb5d50fa9c43a10170574d2730b9ad5a4effc6c95992c65ae2"
+  },
+  "lib/slurm/accounting_storage_ctld_relay.la": {
+    "sha256": "47dd346e33b374f3d651fa3de3ea979ba53f579a32250bdab61aa295f20127dd"
+  },
+  "lib/slurm/hash_sha3.la": {
+    "sha256": "dc2d36976904f0cf2a4d2b13f3c093f12cd5e335d40cdb5ef53c8b7c22cd3e7e"
+  },
+  "lib/slurm/data_parser_v0_0_43.a": {
+    "sha256": "3f726640ffea23d855cede534dca67af128dc98decb786b4054d09ae54c60569"
+  },
+  "lib/slurm/gpu_generic.la": {
+    "sha256": "934c49f4b4e820b358ce5b0ef45ddc8781d9224f843605fc555a05a57db9a912"
+  },
+  "lib/slurm/accounting_storage_slurmdbd.la": {
+    "sha256": "ca8ed1fc709b809328b1b483b4a44161154ba68c817efe38aa86f0710d54690a"
+  },
+  "lib/slurm/acct_gather_interconnect_sysfs.a": {
+    "sha256": "b478a765322ed36624e859c343365b4e578486f66f660162cdfc30e19e7cfa9e"
+  },
+  "lib/slurm/mcs_account.la": {
+    "sha256": "78c70604ff425c37b0de3ea0bfdd61388f0af7347efa730954926f4b00b6bc12"
+  },
+  "lib/slurm/src/sattach/sattach.wrapper.c": {
+    "sha256": "7f6528b44bff1a4e1f9b193ee7f488bb006c3279305f532d28d3c5335bc4f195"
+  },
+  "lib/slurm/src/srun/srun.wrapper.c": {
+    "sha256": "70497a2f7055a4c0859d553922e41fcc8814d81c5c55846cdaa8c4983853748f"
+  },
+  "lib/slurm/jobacct_gather_cgroup.la": {
+    "sha256": "e71d2774813bdcf70a4049361d25ffadab8cd9f6f5d26ceb3a52d503768136f3"
+  },
+  "lib/slurm/cli_filter_syslog.a": {
+    "sha256": "1845a195ebae67b89fced7659a1cd4726ce07887529d3c19ae979dd6c3e2b360"
+  },
+  "lib/slurm/auth_none.so": {
+    "sha256": "fd1de0d3473314fe7c8f38885d0180777de21a2a5bf3879fa83ea8bf1a785471"
+  },
+  "lib/slurm/prep_script.so": {
+    "sha256": "77cc1a6050678325cec644df624bfe51a79bbf0253ef342b97a4d730cab7a83b"
+  },
+  "lib/slurm/compress_none.a": {
+    "sha256": "af62cd86b97241850fe55d8f0aefc021c33fd658bc1309bd675c76a44df4cb15"
+  },
+  "lib/slurm/auth_munge.la": {
+    "sha256": "1d56c70ed698558b9ea7c48e9ae9494239f5e66e24881fa7d82d700205e6b6c3"
+  },
+  "lib/slurm/select_cons_tres.la": {
+    "sha256": "3ba0d3fe6b4d93168703f00780e1db3e6fa28786ec24df5f3b6f882a0dcbc7bb"
+  },
+  "lib/slurm/acct_gather_filesystem_lustre.la": {
+    "sha256": "01cd315d2a82cf833a7c4fc5b1db2a5ed4d80deb7fa1ca391b47d66e501471ab"
+  },
+  "lib/slurm/gpu_nrt.a": {
+    "sha256": "c652d599ef43665646c175436571936fd5e8afe2c8e6ea068de293d77c8d4d0f"
+  },
+  "lib/slurm/proctrack_linuxproc.a": {
+    "sha256": "230c6896f257b82acee3703c9ac8bfe2657f3b2377fdfb6cc28e6d4eac323823"
+  },
+  "lib/slurm/gres_gpu.a": {
+    "sha256": "a256bdad5266d5de03a0bf647a4b27700166347335a9b6479803bce9db3b2d38"
+  },
+  "lib/slurm/topology_tree.so": {
+    "sha256": "3ee39e32a5bbb3db6c740e52ad1cb0d80baaceb04cc5228c8ca3b9f5a12b550b"
+  },
+  "lib/slurm/proctrack_linuxproc.la": {
+    "sha256": "2892c6c0cf3f5de826a6e3f14ba8e472d503eea85adce2219b7193cf3f321715"
+  },
+  "lib/slurm/job_submit_throttle.so": {
+    "sha256": "b3f59ea4fe8d4019eb822885002bead25b9d5bc94d6fed159a9e53a1d1846839"
+  },
+  "lib/slurm/mpi_cray_shasta.a": {
+    "sha256": "2cd050cc2fa395482a9b7eae0f57d499c38595327af8beb42b29dd6e92fac6c3"
+  },
+  "lib/slurm/job_submit_all_partitions.so": {
+    "sha256": "eddf97c01e74865e96ff3316ebb6eb06349f03e22cfdd30a8ffd4a80faad7bb7"
+  },
+  "lib/slurm/mpi_pmix_v5.a": {
+    "sha256": "c118e900e1674d402fd3746bbc4443692d2ead2fdd27301901901075970ae471"
+  },
+  "lib/slurm/cred_munge.a": {
+    "sha256": "3898f84a5626e628fa3891d632c4f5461428f3f0f6f69be94a00c4c2b7284a3d"
+  },
+  "lib/slurm/data_parser_v0_0_45.so": {
+    "sha256": "f2236311b4bf801bc4d77d44a7b14f8a62b700252b2afe3cbd7953a8e5672d15"
+  },
+  "lib/slurm/job_submit_partition.la": {
+    "sha256": "081085b1043aa7c14efaf56f559d159e5c8a147fe56296ed9cc6fd294660a8de"
+  },
+  "lib/slurm/cli_filter_user_defaults.a": {
+    "sha256": "99ea941e5e6d8a14aaec5a2349ec2778f7c0192b6250f4d0bbb03c43d5bd5120"
+  },
+  "lib/slurm/url_parser_internal.a": {
+    "sha256": "75f802bb8c6150790eeab74faf2e789d88d48be4cbd5462a9e7e03ad529a0b44"
+  },
+  "lib/slurm/job_submit_pbs.a": {
+    "sha256": "8d2f407452b038cc875a54899a1c5f34c502be594a4881d6538dae33c0ce1880"
+  },
+  "lib/slurm/sched_backfill.so": {
+    "sha256": "c806d55db9212831c1df9c624dcc563660fb3893cdd62f7e80886e634d6b5385"
+  },
+  "lib/slurm/cli_filter_user_defaults.la": {
+    "sha256": "7c9844f0e7e5aaeaa9d7ebaec1812a6c2bbcee70f0ad7e6a8cd1cfff16f1e2d8"
+  },
+  "lib/slurm/cli_filter_syslog.la": {
+    "sha256": "5740bed70c037e6fa36076dd270e77342d3564b9b47ea019bfd2a6f189f599b5"
+  },
+  "lib/slurm/serializer_yaml.so": {
+    "sha256": "f4dc11bd99d4c0b5966917efc3f3751773a615db748370641219621267abee67"
+  },
+  "lib/slurm/compress_none.la": {
+    "sha256": "2a9be91edff992736b2e19882d63e8bf3bc9a70c62076ddf48a2ae401ccc6a7a"
+  },
+  "lib/slurm/serializer_yaml.la": {
+    "sha256": "e181658f24b7d8418e4700fc4d585744f4558999077ed2f25959553ff57298f3"
+  },
+  "lib/slurm/priority_basic.a": {
+    "sha256": "fcb800978a137361ec10596fd5ff7bd1f1cd8e1ed3eccb7d25f929a690bed5fd"
+  },
+  "lib/slurm/cgroup_v2.so": {
+    "sha256": "9162f428c9649c32f9afd0898c71cee02132423fc67a299fc13688e27750c6c6"
+  },
+  "lib/slurm/sched_builtin.so": {
+    "sha256": "4da3ea7e60c6f19f51b39f9777c4d640acd0ac19a0df098694a36e0c942512fe"
+  },
+  "lib/slurm/select_linear.la": {
+    "sha256": "59d88fa286062bef1a6ce4857905e445a48204137c1a3c325b9459891672d65c"
+  },
+  "lib/slurm/burst_buffer_datawarp.so": {
+    "sha256": "120a2c27d7136e8f2adee60871a6352aa367a092d9c5905f6f89db3b9268c7be"
+  },
+  "lib/slurm/libslurmfull.la": {
+    "sha256": "7e265c84b95bffdfe6ac3e052d5e22de09762ebace0d628ac801ee2c463e0e48"
+  },
+  "lib/slurm/gpu_rsmi.so": {
+    "sha256": "5b16dec60bbc09a79c030f0d1d1081052431ab7a9e61c854fb416fbaab1d2246"
+  },
+  "lib/slurm/proctrack_pgid.la": {
+    "sha256": "0bd52a0b1286e2e5dc2e4dc20d53021ef337897851f21504e501c64e6d49f125"
+  },
+  "lib/slurm/gpu_nrt.la": {
+    "sha256": "15869b529c92bc27bd5f59199fabcf8fad49e00ae1ac3e224e03517931064097"
+  },
+  "lib/slurm/libslurm_pmi.a": {
+    "sha256": "268c5fb7cfebdaf41779878b4c63f35108934b2c0d195a846306f1969ec6898b"
+  },
+  "lib/slurm/proctrack_pgid.so": {
+    "sha256": "4657f0029bfff6ae668574d36e9dd3ae5a430e5825a58fb9d1c75941a20fd3d7"
+  },
+  "lib/slurm/jobcomp_script.a": {
+    "sha256": "45587cd9664955a1a51e28f835528e88b4cdb9eddf7f5a24f89455b304aaa072"
+  },
+  "lib/slurm/job_submit_logging.a": {
+    "sha256": "e3288385ea04fd701a2e82b42270b19c96dc6d6308930e151056595b9fd6b04d"
+  },
+  "lib/slurm/select_cons_tres.so": {
+    "sha256": "566dba898b496cc988dcca111eae76132b46ac731ea911a7871ca589d971b6ea"
+  },
+  "lib/slurm/node_features_helpers.a": {
+    "sha256": "a383ca0550d1843ebbf93004e87ef58ea8761f26fbe217f4e6ffe2f863432804"
+  },
+  "lib/slurm/cli_filter_user_defaults.so": {
+    "sha256": "9ecca9212c6cadac897b48e298cc1cb568a4fad6fd2d0dd82f784cc876e8904f"
+  },
+  "lib/slurm/certmgr_script.so": {
+    "sha256": "76cca10446d8d235f6b07f8da94ccef96889608e45b2c227a487f2385c028627"
+  },
+  "lib/slurm/gpu_rsmi.la": {
+    "sha256": "0a983528268371d9704ad1a64e8adfc4da5645d9cf5e582cf49477128483ae55"
+  },
+  "lib/slurm/job_submit_all_partitions.a": {
+    "sha256": "b30aa3b2ba36e4d5ca3b26c62c6dfcdb4c3176a4076928647fa6c5b82eec5a67"
+  },
+  "lib/slurm/mpi_pmix_v5.la": {
+    "sha256": "792481b276e5409070d24dd052d06485bce3329376ec4d1012d76492c8ba7d62"
+  },
+  "lib/slurm/acct_gather_filesystem_lustre.so": {
+    "sha256": "b5186bcfade86b6a516f984393136e3e076a7f46a05ab58052f5ebe5f6edee22"
+  },
+  "lib/slurm/site_factor_example.a": {
+    "sha256": "acfe5a33673fbe42b5591945b477ed2aeeb0eb7ba1eb8edcc07c49dff4d7b4e4"
+  },
+  "lib/slurm/site_factor_example.la": {
+    "sha256": "678ca98d3c59e8b1039855990c48b84c8a74401fe0279fdc81a0e389c0260941"
+  },
+  "lib/slurm/mcs_user.la": {
+    "sha256": "6c59db300fe7d70ebcbbb1037fee57626c4b055234840145f59dbaf661844af3"
+  },
+  "lib/slurm/data_parser_v0_0_42.so": {
+    "sha256": "e95cae63f67702ee680e7d4347d21a666d5d209195723c3c8f5dea58de30f994"
+  },
+  "lib/slurm/gres_shard.a": {
+    "sha256": "a6d9dd488fe493fc56dd8e7fca1038daf716eaf0c8ee55a67c3c13ceca8f0cef"
+  },
+  "lib/slurm/gpu_nvidia.la": {
+    "sha256": "494115349337d3a53e903864b94703805dd244d63fdfde8efbf2b20a966f8e45"
+  },
+  "lib/slurm/hash_k12.a": {
+    "sha256": "04dc56bb9ddee673b3621bf65e37e902686e48a9239e1faaa7e6d90f64c37314"
+  },
+  "lib/slurm/cgroup_v1.so": {
+    "sha256": "0472b2469efbd6088df830ed27e76278fd13c3bb7152031ea6bd666ebe0bc41f"
+  },
+  "lib/slurm/metrics_openmetrics.la": {
+    "sha256": "8cce486e658dd67e38ff0b14e17ef5d163c066402db0f824cc62c9c90bb02c0b"
+  },
+  "lib/slurm/job_submit_require_timelimit.so": {
+    "sha256": "bb0e2736c9c361c19916cf2a0dc70b37a40ec7d063abb40fa3a64dcb6678ae1a"
+  },
+  "lib/slurm/topology_flat.la": {
+    "sha256": "f28ddb0dcee91e4fe5c6d8b97537c1499de4c4bb84cccd5ec66c2907ba22eb09"
+  },
+  "lib/slurm/job_submit_defaults.so": {
+    "sha256": "f08d7ce4de6cba1ff537b2c8c16a5dd1f35e9a83088a82b70935fd65c0dc4e26"
+  },
+  "lib/slurm/prep_script.la": {
+    "sha256": "cdf66bad767747ac02d360cba77e22ab1deb47729e4e9b6e5a79b03a1f038dc0"
+  },
+  "lib/slurm/preempt_qos.la": {
+    "sha256": "06e8d1d33cb25344f9ec9600a31edc22ab0d0270deb40b7095b921f4ff9858bd"
+  },
+  "lib/slurm/node_features_helpers.la": {
+    "sha256": "c4d30ed7fa794eb47775783d702afdb0b75e992fba4e87a2569c3e626baed9b3"
+  },
+  "lib/slurm/tls_none.a": {
+    "sha256": "66939c61da680c020b6f47b6dd745d5e2de1f579483fd6adee3a66d74073b829"
+  },
+  "lib/slurm/acct_gather_energy_gpu.a": {
+    "sha256": "52a2315e9dbc6bee2f81634bf5cd465d6157f9840a82eb600dbe6832e281339e"
+  },
+  "lib/slurm/topology_tree.la": {
+    "sha256": "6c5f5abf988fab37a4ed2df0fdc7a39c49905288490c5cf674891f487f17eafd"
+  },
+  "lib/slurm/job_submit_logging.la": {
+    "sha256": "f24b48e8feefa71ef17897cea2714d5a206f191cafd999a956af9e32c473c4db"
+  },
+  "lib/slurm/task_cgroup.so": {
+    "sha256": "22033222383563a8333430d92b9b8128d4bffca05d2bd0e684e5548d318a3048"
+  },
+  "lib/slurm/cli_filter_syslog.so": {
+    "sha256": "c6dacfae8ef9e0fb7a847a3d1b44b67b983cfa4e7f42b34cae3e5a0db3a76e3c"
+  },
+  "lib/slurm/tls_none.la": {
+    "sha256": "1caa9da7b09cdcf8e40a01707d918ed6a6c50928f7186cafc3fd68f4ef3f77a3"
+  },
+  "lib/slurm/hash_sha3.a": {
+    "sha256": "67fe05d4919951b1306886ca9814807c8c9f65742a78bd8321ee97f000dc998a"
+  },
+  "lib/slurm/node_features_helpers.so": {
+    "sha256": "a936a21bb5ac61c6215e0f6d28d6130409f7d3af526bc9ee18bf857f768810e9"
+  },
+  "lib/slurm/preempt_partition_prio.so": {
+    "sha256": "90e325373d75bf46b5e3cf92e34db02744aade5445a693be364d763647195352"
+  },
+  "lib/slurm/acct_gather_interconnect_sysfs.so": {
+    "sha256": "e4c98e4f6eb9a39600b0727a3b257313674a1e375b094a6f93d546a1c0e311d3"
+  },
+  "lib/slurm/gpu_nvidia.so": {
+    "sha256": "40e65bdf213f7c909d9996bd6fa156b4368f7e0f58e036a7b65eefa5900e2e6e"
+  },
+  "lib/slurm/spank_pbs.so": {
+    "sha256": "3a98ba568fb340397059a48f0d807008a26f6683feac509c38fc65c26200f721"
+  },
+  "lib/slurm/job_submit_defaults.la": {
+    "sha256": "cd49db001eb5428e1fee4d071c1ab120282bc94a860394ed984eee06a0bab312"
+  },
+  "lib/slurm/jobcomp_mysql.la": {
+    "sha256": "82f65da15b1cfc37a60268e868093787223c868daf5e3c0c02fc3feaec288e67"
+  },
+  "lib/slurm/data_parser_v0_0_43.la": {
+    "sha256": "7aa60f130c9c3e3d8728660b3a72207279948b1fc4a1b1026bf429ba32860834"
+  },
+  "lib/slurm/topology_flat.a": {
+    "sha256": "5ec77f8a66e585f99f964bedd0197e1bf6b6c1616bcf960227c001b53e3494bc"
+  },
+  "lib/slurm/preempt_partition_prio.la": {
+    "sha256": "117ab0484928a50314ec6f45baf5d02b3a48d1703cab9633ec5012af726fd03e"
+  },
+  "lib/slurm/acct_gather_energy_ibmaem.la": {
+    "sha256": "d0b7a17a553132cbeea590f60ecb5b1baf2c1ee230f87d741490bc5b9ef04121"
+  },
+  "lib/slurm/namespace_tmpfs.a": {
+    "sha256": "985c8fd5bbc7cdcc48b07dee66a9b5f2bc51a5b6323572b9953c8974635f65f6"
+  },
+  "lib/slurm/gres_gpu.so": {
+    "sha256": "786ff1847b150fd0dac7944d6674d15fdb6fe23762187d2619e4ab037644e3f2"
+  },
+  "lib/slurm/topology_flat.so": {
+    "sha256": "4bb978fe17ba61b368047565892a5d02963704f95407a509e9f317a281c44c4e"
+  },
+  "lib/slurm/job_submit_partition.a": {
+    "sha256": "1ebedbe3de1cc3ef93b94b0d42a0c3d89aa31ededa8d7e1ccf318bfa662fcd4c"
+  },
+  "lib/slurm/topology_torus3d.a": {
+    "sha256": "de8625f142a59d34f41890a31346d948f621ac339f3080141b7906b721f5b8e7"
+  },
+  "lib/slurm/jobacct_gather_cgroup.so": {
+    "sha256": "77d31602d59b5b83164b85ddce21fd5a1451c4bdb9831f714a938385c253f6f4"
+  },
+  "lib/slurm/acct_gather_energy_pm_counters.so": {
+    "sha256": "10a3d7d0d29841d2c8ca333b0a00b80beee39fb35cc5d6b7560e74f143beedef"
+  },
+  "lib/slurm/compress_none.so": {
+    "sha256": "521b1c5ef22716a023ddd3a9c76ddcd52619ab6eb8345af136d2420d1b2b8500"
+  },
+  "lib/slurm/accounting_storage_ctld_relay.a": {
+    "sha256": "5edb4136508a92aca4470f68c370bf3cbaf03291d981db937cb230d1289d2664"
+  },
+  "lib/slurm/job_submit_throttle.a": {
+    "sha256": "a3c038b7d1f1b040e69de98f3991113a2d3e6658efc8110c5bb7bd101c6280f7"
+  },
+  "lib/slurm/auth_none.a": {
+    "sha256": "50dfa1bd460ed66152843585d8a112e736234d13ccc4a9fc4cc706d02ad61e38"
+  },
+  "lib/slurm/accounting_storage_mysql.so": {
+    "sha256": "11f574b95b52f6c85d47755288a05aad7d5c3d43d6dd43a1da5bd57ccfee5bf1"
+  },
+  "lib/slurm/serializer_json.so": {
+    "sha256": "28ae98ceceab664b1bcc52877ab185ec134c0cbad89e019fab813cf8fb834cba"
+  },
+  "lib/slurm/topology_tree.a": {
+    "sha256": "c6da0ec49ad565749ef37b6e0316436ee3524901753c68eabfe1898ac53618bf"
+  },
+  "lib/slurm/proctrack_cgroup.la": {
+    "sha256": "a7b086b5102168febedd4d0f8ab5488ad52981ebde927db85405416920cddfc3"
+  },
+  "lib/slurm/jobacct_gather_cgroup.a": {
+    "sha256": "f50b25a9226f8e33920b738ba046af581882c3bc3e0c4e3c2bce670db4dee3be"
+  },
+  "lib/slurm/metrics_openmetrics.a": {
+    "sha256": "ce836880462d16b4ed99a43771fef0f95c777f1581a3b6fa665d7ecae348a973"
+  },
+  "lib/slurm/certmgr_script.la": {
+    "sha256": "d210f79edde0d7583340d3be085a33bd1a77864f433193c029884e9fcdf63c75"
+  },
+  "lib/slurm/auth_munge.a": {
+    "sha256": "0152db3f9c6e9917c3e5c2ec9460eef3bfa274ac5a522df04668d150f1d8acf8"
+  },
+  "lib/slurm/switch_nvidia_imex.so": {
+    "sha256": "d162b7961db06e93eabc490458723736bc7e1ad6ac6d45174882f9ba6f21aeeb"
+  },
+  "lib/slurm/job_submit_defaults.a": {
+    "sha256": "49e26e77f4cd96ad1f4dd996f47a4a36436a495290917c4f17c176c0e59ddb19"
+  },
+  "lib/slurm/preempt_qos.so": {
+    "sha256": "b400e84d4b5adec9ebecbc777e3f5e6f051050016e4851bc653e63744457cdb5"
+  },
+  "lib/slurm/acct_gather_interconnect_sysfs.la": {
+    "sha256": "016eeb3c1c39086ab0fca58e5608173517eba1fc5c77d8f3e4e72ab846e72f69"
+  },
+  "lib/slurm/acct_gather_energy_pm_counters.la": {
+    "sha256": "6b8aa6fa35abe1817f20ba86f269b2b79e059a241e6c63ec649c6442162b0cb4"
+  },
+  "lib/slurm/namespace_linux.la": {
+    "sha256": "affadadd99218c60a8047a2367377b241fe233a4ee59e9bec26e7968ffae1d55"
+  },
+  "lib/slurm/accounting_storage_mysql.a": {
+    "sha256": "7ee7d10db61da7e6bf043f365c337ad476117ed8c3b4d9ac71812188c74527c1"
+  },
+  "lib/slurm/certgen_script.la": {
+    "sha256": "23139c590308747631d580a14e4a0e47446693f3a3d1c1aec6e0bde4a390bac9"
+  },
+  "lib/slurm/switch_nvidia_imex.a": {
+    "sha256": "963c304b8c8503b784ab87563e23600ee4ba448f37dbab8ddfc336deb99359d0"
+  },
+  "lib/slurm/cred_none.so": {
+    "sha256": "e95a6f3e2d56e85520bc712174056e0fc26fa5aa7f267c2c4788dd3662f2ed87"
+  },
+  "lib/slurm/gpu_nvml.so": {
+    "sha256": "4444ae735bea9a8363b520a29586a90411ef8927057cd220a03ab0c77a6e0602"
+  },
+  "lib/slurm/mcs_user.a": {
+    "sha256": "a29e25161f88d5a0a34999195a8befd328e5537b3df0153d354543378eb45455"
+  },
+  "lib/slurm/spank_pbs.a": {
+    "sha256": "8e0bfceba29629c34737cc51a135217c0c09d4aa678c504e8638d56960f410a0"
+  },
+  "lib/slurm/gpu_nvidia.a": {
+    "sha256": "082f27024475e365d1e62d780bffb3e47b50e5cb87f9346f02a68f06ec473ade"
+  },
+  "lib/slurm/topology_block.la": {
+    "sha256": "8742159ee9e26bf121df84152ff5062f30a6eaaf9878e072f8fc58cd70bb012a"
+  },
+  "lib/slurm/mpi_pmix.so": {
+    "link": "./mpi_pmix_v5.so"
+  },
+  "lib/slurm/proctrack_cgroup.a": {
+    "sha256": "ee434927377e331cc2d73fe1ea31372da7e8a4961db8099b922d80835ffc80ee"
+  },
+  "lib/slurm/data_parser_v0_0_45.la": {
+    "sha256": "ab71c7b14e3a05f56227cadb4cca63be2a185428f12a2e773854adaf3609c3e3"
+  },
+  "lib/slurm/preempt_qos.a": {
+    "sha256": "59f923e3608404ac9f47d84b48dc20c2b11022f1604a4591699ed402b6406efb"
+  },
+  "lib/slurm/job_submit_throttle.la": {
+    "sha256": "b48888b62c1462ce8c1cdec2201b3c54bf6b48afba7fd551346807adff33d8e1"
+  },
+  "lib/slurm/job_submit_require_timelimit.la": {
+    "sha256": "bd66a58bb0c95d911d7452232184db0ddfa40bd0d24e5bc519380d63da9aa2cc"
+  },
+  "lib/slurm/task_affinity.la": {
+    "sha256": "91f766f0b55499d0d9526b88c871bf1335417023dba26324507797ec6ce9cd27"
+  },
+  "lib/slurm/cred_munge.so": {
+    "sha256": "27f2d71bbc0512672aadad2bff887de74ab3df2ebcc1885996bd1ce4c2528aa8"
+  },
+  "lib/slurm/topology_torus3d.so": {
+    "sha256": "fb441f8cd457e2c30c2c0e3bb15f6f12e09351d7d7469702ce83949bf845edac"
+  },
+  "lib/slurm/acct_gather_energy_rapl.a": {
+    "sha256": "8e6adb893141253faf12cc62cef65adaa329d1663eafa5adcdfc11c72b724b23"
+  },
+  "lib/slurm/job_submit_all_partitions.la": {
+    "sha256": "090b6ce688ec3aa03808a4a8bac13b72f2f4eff83c7466d76d268dad4109c58d"
+  },
+  "lib/slurm/gres_mps.a": {
+    "sha256": "989921135a01ed970277ca2e650871e767c68b14e3ef0e084abf772b02685bcb"
+  },
+  "lib/slurm/mcs_group.la": {
+    "sha256": "bf3863e63293e55187aeec6bdb8d1349b781625ecf6d8c8a4d45577d8f37232a"
+  },
+  "lib/slurm/metrics_openmetrics.so": {
+    "sha256": "17509d234313b57d0259d0212bb74e790bdf5fe9b0375a7d7e2966a8c1b85ee1"
+  },
+  "lib/slurm/acct_gather_energy_rapl.la": {
+    "sha256": "40842c7c425eb0702f6e53d868e5d275b96dec57db73e23512cc63c11b1ca768"
+  },
+  "lib/slurm/data_parser_v0_0_45.a": {
+    "sha256": "d71c482bc2654a329a33217b5afdca87eebc9ed143cac0aca9fd69b3a4377bab"
+  },
+  "lib/slurm/select_cons_tres.a": {
+    "sha256": "db4c964a9246c4dde01d6330a98fff6f5fc9e5ab08ea435d7c592942f73133ad"
+  },
+  "lib/slurm/certgen_script.a": {
+    "sha256": "7c4e3d229a56a166321d6f4c082e586d2237274435b974b0eb9e18672b076f8f"
+  },
+  "lib/slurm/http_auth_local.a": {
+    "sha256": "db7cd6411e3030d56e83188439f6d5be621fcca4d064c8d44c521f6f1bba3cf3"
+  },
+  "lib/slurm/accounting_storage_slurmdbd.so": {
+    "sha256": "fd13c385fc79d2c4b22611efdd0f851e67448482d41aaa5de50db87336df3ea4"
+  },
+  "lib/slurm/serializer_json.la": {
+    "sha256": "e5718f30a0283afb3f16204e625a86b1fdecb880a921161d55683a8d6986aeb2"
+  },
+  "lib/slurm/http_auth_local.la": {
+    "sha256": "b89ca54adb3ba5c24a5317be1f6327c4aa4e8b1049968421f8babcb412d71474"
+  },
+  "lib/slurm/mcs_account.so": {
+    "sha256": "7f13a2601e1bf86b8428b9d54b3ea91f00fda1bbe77c5a9e74d9cc4a68a3b5b2"
+  },
+  "lib/slurm/task_affinity.so": {
+    "sha256": "3a1a5ceb39c614daef7df0d353d81e7a9f09453647c2b1e3e5713745de509ffc"
+  },
+  "lib/slurm/data_parser_v0_0_44.a": {
+    "sha256": "71841f985e4b8c71df9ba7c712d46ce40cb029c58ef110a7d99bbc7b2796671c"
+  },
+  "lib/slurm/http_auth_local.so": {
+    "sha256": "e619a42ce1bed32d2d033e5720080c438126e0d23e1cd4ccbc7a3d08060add31"
+  },
+  "lib/slurm/mpi_pmi2.la": {
+    "sha256": "935330af61779619001b5365b4ef08dd4df3bedadc73c836b0ac6eaef3568678"
+  },
+  "lib/slurm/libslurmfull.a": {
+    "sha256": "268c5fb7cfebdaf41779878b4c63f35108934b2c0d195a846306f1969ec6898b"
+  },
+  "lib/slurm/task_affinity.a": {
+    "sha256": "9f61a8711d772b21e4dbda64c773f936b9a387deddb1f6cc5dfb409739adecde"
+  },
+  "lib/slurm/gpu_nvml.a": {
+    "sha256": "f1a63c0b6b1790b7db9d66b5ed2e8a1d399ba18ca54656b1afb2fcadba4311d4"
+  },
+  "lib/slurm/sched_backfill.a": {
+    "sha256": "b7f40ca373691c3236bd17d5eec1f947f768566f8a6b5ef7025e300be48c2198"
+  },
+  "lib/slurm/cred_munge.la": {
+    "sha256": "f3b05809b49015101a4308fd9f6182b3596127ef5be813697d280d06bd9169f0"
+  },
+  "lib/slurm/data_parser_v0_0_42.la": {
+    "sha256": "6288d4961940606f89d48132ae5d1febf7da1446846e9f984efb2e93568257e0"
+  },
+  "lib/slurm/gpu_generic.so": {
+    "sha256": "7c43b01ef2fd8f792a99856a02e0896642e7115f471ced3278e6dd8193135968"
+  },
+  "lib/slurm/libslurm_pmi.la": {
+    "sha256": "76aab8a699e0fd3df6068e47673b22fe2821e0175c99aa31e9b60fff60804e5a"
+  },
+  "lib/slurm/url_parser_internal.la": {
+    "sha256": "bf56bf6e971e1f953fa409f6516a7c296be6ad5e8a2d091442541c908f3fa787"
+  },
+  "lib/slurm/hash_k12.la": {
+    "sha256": "6cf91a7f8147f5b75007f8c0c56187316ae5c606cd84205c2a6f90593dbc1536"
+  },
+  "lib/slurm/priority_multifactor.la": {
+    "sha256": "1d757c4ace006fac75c39eb2783cbd5816983e19fbbcae4728a594f7bdd34ba3"
+  },
+  "lib/slurm/acct_gather_energy_ibmaem.so": {
+    "sha256": "1e026a0947b7b4f7d9223dd9528184f750d40e6785c8596d010e0024a9f9339c"
+  },
+  "lib/slurm/gres_mps.so": {
+    "sha256": "dbe8c07336f165cdb0bd9b1b6eae6859f447cbf78cfa0ecc1d752aa1b9e2f354"
+  },
+  "lib/slurm/accounting_storage_slurmdbd.a": {
+    "sha256": "8923ac1fa165ce67c5c6a3841f55b64758e2a4f5d878369eb03ed1bafe1373c5"
+  },
+  "lib/slurm/mcs_group.so": {
+    "sha256": "e0b29dec999c7959e77d38bb18d03116c551c374391fd507cb36d1422cefd830"
+  },
+  "lib/slurm/job_submit_pbs.la": {
+    "sha256": "b46e8068e32efc1d28c03452b8238db474441420d6643c9cd268aefca8db642e"
+  },
+  "lib/slurm/jobacct_gather_linux.so": {
+    "sha256": "3ee24165b1a26974e593e8bff8d6ae7257501c6599b569098720bcd3e87f85d0"
+  },
+  "lib/slurm/jobcomp_filetxt.so": {
+    "sha256": "bcafbff5f6361b5c9982f6e0298d235e1baf00e64328e7bbdbc900873c0aaaed"
+  },
+  "lib/slurm/mpi_cray_shasta.la": {
+    "sha256": "6053d686dec8ced29126ca2b7f38568dfd9ceb7f336de1316bdec46702d3ce5d"
+  },
+  "lib/slurm/acct_gather_filesystem_lustre.a": {
+    "sha256": "c4764d33c68377f1786ab40a58e40174b68f54b127c992547112c5879414057a"
+  },
+  "lib/slurm/data_parser_v0_0_42.a": {
+    "sha256": "8292c65ad00f8556bf9d0f045828f47c4a8df32c85928a15509c8c255edda48d"
+  },
+  "lib/slurm/acct_gather_energy_pm_counters.a": {
+    "sha256": "26fb5fc0abe81afea8dbe98ab09b1534b80a4cbf4ba1fc46cec3ca06c364cf49"
+  },
+  "lib/slurm/priority_basic.la": {
+    "sha256": "f38077ed2a3fbcb88fdceda83f527e79ee09455dfc96f155583bc502c75205f7"
+  },
+  "lib/slurm/cgroup_v2.la": {
+    "sha256": "ecce38afa9f6b5d71cd69ff17ae6880219586cf366ae695c5a79ea84d41f081d"
+  },
+  "lib/slurm/mcs_label.so": {
+    "sha256": "8194137e1427bc04b7af3c38a74410c6b72f8f1a34d8132219b3f64da4e30132"
+  },
+  "lib/slurm/gres_shard.so": {
+    "sha256": "60b9fa797a27225a2706b4a9cc64e43149717bcd7c88b6e4e5af85f2e051562e"
+  },
+  "lib/slurm/gres_mps.la": {
+    "sha256": "491369e07be28125ea77b53bed1ca036b0382399c157b2c327cbfc449e0ae4bb"
+  },
+  "lib/slurm/mcs_label.a": {
+    "sha256": "214783bf9415f4412c2be9a7312e085db5c276821a82aaeee11cbd29a6044d0f"
+  },
+  "lib/slurm/job_submit_pbs.so": {
+    "sha256": "847f41074557e082643c749dc9f15552044f1e0273006dbd7918851d69df3056"
+  },
+  "lib/slurm/accounting_storage_mysql.la": {
+    "sha256": "bf2827cea48f6948a8f878e5be1462ac7ac1e2c109741cc10b04f4ae34dd9695"
+  },
+  "lib/slurm/acct_gather_energy_gpu.la": {
+    "sha256": "9e4d723682e2798672421c497b340543f1a125db751adcc62b640cd053979ba0"
+  },
+  "lib/slurm/auth_munge.so": {
+    "sha256": "db8a3764c33ad40146f2e2a11c1a29ba6c92bae3fb0dc6388a825377919b6240"
+  },
+  "lib/slurm/topology_block.so": {
+    "sha256": "f13bc902fb2ee8af26a31256dd0dd381fe0f0e6ed3f0d0baeb770362c998b45f"
+  },
+  "lib/slurm/priority_basic.so": {
+    "sha256": "dd9fc038c5bfebbd400edd7d2c18d9041433f0d4cf60c1aebb185d6f0f0fd976"
+  },
+  "lib/slurm/jobcomp_filetxt.a": {
+    "sha256": "f371718837dae1a84bf11611d0f4f119568484eb19951452601e2e9a76f66e70"
+  },
+  "lib/slurm/burst_buffer_datawarp.a": {
+    "sha256": "bafb59219e2e842e7ef078558b204abe4b7e814bcd76e6cb11757d5fc7b88cda"
+  },
+  "lib/slurm/jobcomp_mysql.a": {
+    "sha256": "41f36bdeb055e740f0d0d4731463f9f482a255eebfe16fc2c638ea4a9ba025e0"
+  },
+  "lib/slurm/certgen_script.so": {
+    "sha256": "a7198eedefbbb086bce51b6d68ac9ed349fcba269e395293521635ddc3371f1d"
+  },
+  "lib/slurm/jobcomp_script.la": {
+    "sha256": "55f9aa345d0212a2a186ddba728d98662cdb636650c78a73549111f5f815937c"
+  },
+  "lib/slurm/hash_k12.so": {
+    "sha256": "a8693e416150d373a4176761b73fb7df8492492aded44c4e59aa6272af7cc2e7"
+  },
+  "lib/slurm/hash_sha3.so": {
+    "sha256": "ee1ce5c9d5dda31535e1e57de95fcc8128a1882ed05ffc2092bcae0d1168aa0f"
+  },
+  "lib/slurm/gres_nic.so": {
+    "sha256": "0630bf7ddcc478650e803d441053fa620ce2ca9045f413bd2a419c34379ba042"
+  },
+  "lib/slurm/proctrack_pgid.a": {
+    "sha256": "21165ce6fa6697f0c39b603eab41f14c0c3f39516266b83194a38eeebd33d8bc"
+  },
+  "lib/slurm/namespace_linux.so": {
+    "sha256": "7591899873f2cb6ca661fe4e1a484643a6b368e2c1eb795170d6b706f996086b"
+  },
+  "lib/slurm/acct_gather_energy_ibmaem.a": {
+    "sha256": "fdbfba3b6b91f7ac2dec6590b1177ac2a5a553db8c7f8609600ace1176bc161e"
+  },
+  "lib/slurm/serializer_yaml.a": {
+    "sha256": "14bfc9f3bd28e24b1829677433608280c31e363e99f3b7cc858c2f324eba5a6d"
+  },
+  "lib/slurm/select_linear.so": {
+    "sha256": "966b858363c7f995fd275fcd517b0d0e126252c338b34ba58169384b92b335a8"
+  },
+  "lib/slurm/namespace_tmpfs.la": {
+    "sha256": "301726f1a8ecd008426e9841138f2878bbece8e5d1303159f64a8338325ef395"
+  },
+  "lib/slurm/mpi_pmi2.a": {
+    "sha256": "76174cb1f1cc3adc646c3489d9e0d7d38c160c7957ab8b21d884f1154cd31031"
+  },
+  "lib/slurm/topology_block.a": {
+    "sha256": "3d0701d4acdcba795940a52a4ee9186021aa6caca6a502216200bf41da0e9af7"
+  },
+  "lib/slurm/gpu_nrt.so": {
+    "sha256": "997a732f100521cab82ce99e58e2ab2c4f33fe6dfffbe2aa4b0aa6d60769a45f"
+  },
+  "lib/slurm/mpi_pmix_v5.so": {
+    "sha256": "c3e13e8f4d91c39a333dfc024b47a5cb42d2593ca9d72fff47ef004b465e8831"
+  },
+  "lib/slurm/jobcomp_mysql.so": {
+    "sha256": "9051b3b0c36c01ad982ca4399ec238ba55620d3d95e9532c0094f636e2bf17ea"
+  },
+  "lib/slurm/gpu_generic.a": {
+    "sha256": "996655165c26a36fa9de1e629dab54b3b1296d48e8b1a2d68fe7b9bcdb6b9ccb"
+  },
+  "lib/slurm/acct_gather_energy_gpu.so": {
+    "sha256": "ca26ff0c7c7d7a2f631b1c4fe042f2fa160fc1f9e4c7f17f3419249a5f90ed4f"
+  },
+  "lib/slurm/job_submit_require_timelimit.a": {
+    "sha256": "852592443621eaab1587ee8134706aa8aaea9dfd056fe4e7fcf36fe5b86c2feb"
+  },
+  "lib/slurm/priority_multifactor.a": {
+    "sha256": "304547c6895ebe920cc399d819eb6c8500635471ac745b5457c43fb6716fecaf"
+  },
+  "lib/slurm/mcs_account.a": {
+    "sha256": "f3fcf8e0b4519a3e1bcc4e64db57e3a5ba5e38b874f662f2afbe9dac4f987c43"
+  },
+  "lib/slurm/job_submit_logging.so": {
+    "sha256": "6a61c8fdf40ba5350ac140e657f95738800155f7087e9e495cb0f55cb20a44bc"
+  },
+  "lib/slurm/task_cgroup.a": {
+    "sha256": "9672b171d6be205cb5328f81c258d7cff42116252e3eb74338d26652b89cd0e0"
+  },
+  "lib/slurm/topology_ring.so": {
+    "sha256": "d255f64e4e5583e8a776a138a9e91c920c798ceaaf4593844fa3a72b6a57ee37"
+  },
+  "lib/slurm/priority_multifactor.so": {
+    "sha256": "58a0d043369b012eae6176d687f6a5f7325b88141bdf955c3253c9e839c9a141"
+  },
+  "lib/slurm/url_parser_internal.so": {
+    "sha256": "2e2972ceb20709a5a75d5febd68bddc465959759d5633303aae7b6c04e375799"
+  },
+  "lib/slurm/gres_gpu.la": {
+    "sha256": "ad9f07281795c8861ef06e228f33bb08c846f0e454f6bbd87fa4c4fc7f896b00"
+  },
+  "lib/slurm/mpi_pmi2.so": {
+    "sha256": "dbc95d7124f870f0000ae5e31c3db0c958d3692156cd7da5fddde4647a769e2a"
+  },
+  "lib/slurm/auth_none.la": {
+    "sha256": "3a03ff2eb4e39cab544725148718a0ad19a38f0c09b7d8d99b4a9d46ee1a2917"
+  },
+  "lib/slurm/sched_builtin.a": {
+    "sha256": "92c3eba3c9f380e7c2f7764b23d6f41db4cba41c308d571acb154081edbad90c"
+  },
+  "lib/slurm/gres_nic.a": {
+    "sha256": "cb044495659dcd7503a50a652f9d80ade051ed25f86e3101aa6af0c79b9f7cd7"
+  },
+  "lib/slurm/libslurmfull.so": {
+    "sha256": "ac6f41632cd737e171076dc75cf7d2677371b5452a078178849aa65a1ff5c9b7"
+  },
+  "lib/slurm/gres_shard.la": {
+    "sha256": "70b049d45b951acc684281aa9b4ffd839292595b5a0d49ee531152219d3cb0fe"
+  },
+  "lib/slurm/proctrack_cgroup.so": {
+    "sha256": "5778774b2a324dda82aa2744a4b4bf3e9e794008da8d72f781671c0983230fae"
+  },
+  "lib/slurm/topology_torus3d.la": {
+    "sha256": "cbf7be3b2a64a21faa6a4bf55d104689171f1794d7318e9aeeca2e14fe59a84e"
+  },
+  "lib/slurm/sched_builtin.la": {
+    "sha256": "709a8cec18673f5bc63261d0f21f586920255459e26f6fadd3eadca0d74a105b"
+  },
+  "lib/slurm/data_parser_v0_0_44.la": {
+    "sha256": "3a68808977c1e2a51fbdba8cc1e251ceea72f4b2391694c92d2060f31115e9e8"
+  },
+  "lib/slurm/gpu_nvml.la": {
+    "sha256": "8d2ba05abaa91b35ff2c1d0a844b759ab495f7d284658cb4a741488342c81dd2"
+  },
+  "lib/slurm/serializer_url_encoded.la": {
+    "sha256": "b80b9f1a5cb1f2b0de8bc87f0cf2b033d2a1dc519b4007b5ee2b44c501ea1fdb"
+  },
+  "lib/slurm/switch_nvidia_imex.la": {
+    "sha256": "dd6c68cf11dfd52b93f96c3fc613a75b1b43c82f87f810a9fba82600e950aebd"
+  },
+  "lib/slurm/jobacct_gather_linux.a": {
+    "sha256": "5c05b2e268f089c7425a0636a82eabe3da0581d9d5cffcd1476d30f20fff08cc"
+  },
+  "lib/slurm/site_factor_example.so": {
+    "sha256": "080c6a3fcca4d9ef645f223c3ba847e74fff14426fd42594531d5382ae232cfe"
+  },
+  "lib/slurm/namespace_tmpfs.so": {
+    "sha256": "4c67858fe3a02e703760dae686bdcc280d8eab4001d2d66b65a8ec4ac42764e5"
+  },
+  "lib/slurm/jobcomp_filetxt.la": {
+    "sha256": "51eb53e685f54524e9856c84cbdc341d66635ad6776692d060f3e0ba94921087"
+  },
+  "lib/slurm/serializer_json.a": {
+    "sha256": "d3b94d424b222d4c7f11d019aafbd5a467ac920a59359b34e1f99b5bd477e8ff"
+  },
+  "lib/slurm/gpu_rsmi.a": {
+    "sha256": "9fc45e464bbc5f881d6b50298e86ea7494d2e9ebd947e7a23385f15e11864b59"
+  },
+  "lib/slurm/cgroup_v2.a": {
+    "sha256": "74ea1c9d20d7189fb52c1a63749931bb0cd3fc4179c4c9c6db42cd0a58e071b0"
+  },
+  "lib/slurm/preempt_partition_prio.a": {
+    "sha256": "8182f124887ca5c636b7162a2ba3e12621ea0a763ccfa52bc5413802b66cdeca"
+  },
+  "lib/slurm/certmgr_script.a": {
+    "sha256": "73cdecbd94aef43b76d3de8ed1a1e8c482e4a4d65e1713d7831b7b797a31fda3"
+  },
+  "lib/slurm/libslurm_pmi.so": {
+    "sha256": "129f596944cb545199ac6b40833a0df1c55c35d203a493982d8799e5d26754f1"
+  },
+  "lib/slurm/cgroup_v1.a": {
+    "sha256": "ecdc3ddbfae1fed8a383c50849658303856b7abe1cf7583ac8f3523e79cd7739"
+  },
+  "lib/slurm/spank_pbs.la": {
+    "sha256": "e3057467bb44498beb4573ab8b0339b31b9c8f7603658f6829151fd1d556738f"
+  },
+  "lib/slurm/mcs_user.so": {
+    "sha256": "65412fa514366e1c5dbb61c27ed71eaddfbc5b4ae8129bc6badcb56ef3f7e900"
+  },
+  "lib/slurm/mcs_group.a": {
+    "sha256": "abc7e0e342a8e649e7e7b0d0f5f0cb5c1a2c108892d4dd335a6298e6c588fd0e"
+  },
+  "lib/slurm/job_submit_partition.so": {
+    "sha256": "4dde5378f08f7de9926d301999bd3d6796a001e7610cf9b30501e14f7ee71b89"
+  },
+  "lib/slurm/proctrack_linuxproc.so": {
+    "sha256": "3019d28b83c90e5dd0cab19107f88f55bc96cfe657e8b782fcae2080f5e0db50"
+  },
+  "lib/slurm/acct_gather_energy_rapl.so": {
+    "sha256": "884849dde9ee2b3f7f7d5765cc1b663759eaa4b33ccb23a45a0cb62cdd0aa3dd"
+  },
+  "lib/slurm/mcs_label.la": {
+    "sha256": "918aafac7ee8984970fcf19496a6ff60ad9d0e6cbc25877638614ae4f3f7691c"
+  },
+  "lib/slurm/select_linear.a": {
+    "sha256": "d2d48a567f3dbf402c0c428ef5eed8a7d1364cf0126ffefe8b84205f2a623c3c"
+  },
+  "lib/slurm/topology_ring.a": {
+    "sha256": "2c8561e92bf2d2278fdddcb98f287a6da6502b8c4253a48830fc560db6afcbeb"
+  },
+  "lib/slurm/cred_none.a": {
+    "sha256": "93ef49c645b1cf66ed83fc11579f1e8b0fe562b50f610639be4e36a3fd02fd2b"
+  },
+  "lib/slurm/burst_buffer_datawarp.la": {
+    "sha256": "f8f4da234583b4d67328a4d5b860db0913651d8fc72647b93d2cba746f401fb2"
+  },
+  "lib/slurm/tls_none.so": {
+    "sha256": "0e616bb57c3a43618e6885335e534542f7345d0a514c6ec4ac5826f6936f6ee1"
+  },
+  "lib/slurm/task_cgroup.la": {
+    "sha256": "e255792c5e4f928c493575e1343366a8243206ff1f52bfa3220ae56779b0876f"
+  },
+  "lib/slurm/cgroup_v1.la": {
+    "sha256": "956b0676b93c2fae4a4ca57ae8a0bd7ae7f85041cf99202f106e9cc1595ac84c"
+  },
+  "lib/slurm/cred_none.la": {
+    "sha256": "1c9d6e89b6a98c6c133ec9367b79cda95cc19098aaad52a6dd0377a71dd3ef2c"
+  },
+  "lib/slurm/data_parser_v0_0_43.so": {
+    "sha256": "713c375b02f220c54c360998bb8e7a03d28c5897c0b48c7643110066b1ac6979"
+  },
+  "lib/slurm/sched_backfill.la": {
+    "sha256": "839a9024c1ba6a7f199b7c50b7a75fd563d8489c2ab8d97e67b22d5b96b0ec3c"
+  },
+  "lib/slurm/topology_ring.la": {
+    "sha256": "13a6ff9c0b54037aadd73303b036f8aa924e748dc38d431482ae76c9b38c6677"
+  },
+  "lib/slurm/jobcomp_script.so": {
+    "sha256": "b7c32f4cc6e2f8caa0110895e5932162aedefbeb539fce9bb9241f42cf94c68b"
+  },
+  "lib/slurm/serializer_url_encoded.a": {
+    "sha256": "8cdc1f723f6fa43a7f09e1c32ed28e0ae8d49634324c78deeaed3a6c63979cea"
+  },
+  "lib/slurm/prep_script.a": {
+    "sha256": "bf044d7d3d4dd1da6f115cf1b9bd0982bba41a99f80d92fa8e9095514b730158"
+  },
+  "lib/slurm/data_parser_v0_0_44.so": {
+    "sha256": "4a1207a65dcbf81d8e3d46afff9d4f6407e21b51b84dc4159d3331add860c04b"
+  },
+  "lib/slurm/namespace_linux.a": {
+    "sha256": "a448842bfb1b068f99843357c561bff7fbfada3b3ca61913e17b2bcddcd1bf45"
+  },
+  "lib/slurm/gres_nic.la": {
+    "sha256": "a2c2816dfe6f6e7e89982326839a589f943fe89732c75f092997bf2acd04ee99"
+  },
+  "lib/slurm/jobacct_gather_linux.la": {
+    "sha256": "d4a1989bfc3b527d0fd874a3252d39d3ed211a3bc7f8c3faa31c2567b7260a7c"
+  },
+  "lib/slurm/accounting_storage_ctld_relay.so": {
+    "sha256": "32c96ad38cb5934dd1e0cbf4ca3b88a2ce963487e2b9db1825e79711c27c84f6"
+  },
+  "lib/slurm/serializer_url_encoded.so": {
+    "sha256": "8c00946b17f4f802c59b40f6b3da3c476c56108865b3a23abd68d2553e7c5ea4"
+  },
+  "lib/libpmi2.la": {
+    "sha256": "6885b2f7c22540594909c39fb5765e059d71dedf94f1c73fd975812c71241a24"
+  },
+  "lib/libpmi2.so": {
+    "link": "libpmi2.so.0.0.0"
+  },
+  "sbin/slurmdbd": {
+    "sha256": "ed974b4c0bfc04aa6649cf458a78d0f021cada7691e3924c04009a9db22b6488"
+  },
+  "sbin/slurmctld": {
+    "sha256": "a493603125352b856456d365b60648b0b539f2c503eee9ee71750f365819e424"
+  },
+  "sbin/slurmd": {
+    "sha256": "3605dd3b55b9df727718b0198d8794721d71d06054e6da3978967f4429793880"
+  },
+  "sbin/sackd": {
+    "sha256": "3b4de1474c7f3c91a833d1770ba006f04fe64936f7809a4749717460972ba7d9"
+  },
+  "sbin/slurmstepd": {
+    "sha256": "8adc7db551bf09eb2316a103879963391f26671aa72b300a09d4436538627e2d"
+  }
+}

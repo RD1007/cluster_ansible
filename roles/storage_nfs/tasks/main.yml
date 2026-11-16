@@ -17,3 +17,4 @@
 
 - name: Shared apps symlink
   ansible.builtin.include_tasks: common.yml
+  when: storage_nfs_manage_apps | bool

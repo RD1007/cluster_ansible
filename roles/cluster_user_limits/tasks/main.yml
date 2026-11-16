@@ -42,5 +42,8 @@
 
 - name: Apply associations and QOS without changing controller services
   ansible.builtin.command: /usr/local/sbin/phoenix-user-limits /root/phoenix-user-limits.json --apply
+  environment:
+    PATH: "{{ cluster_user_limits_prefix }}/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+    SLURM_CONF: /etc/slurm/slurm.conf
   register: cluster_user_limits_result
   changed_when: "'CHANGED' in cluster_user_limits_result.stdout"

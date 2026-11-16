@@ -1,0 +1,169 @@
+---
+- name: Create a private local firewall review directory
+  hosts: localhost
+  connection: local
+  become: false
+  gather_facts: false
+  tasks:
+    - name: Choose a unique preparation directory without overwriting earlier reviews
+      ansible.builtin.tempfile:
+        state: directory
+        path: "{{ playbook_dir }}/../local"
+        prefix: firewall-preparation-
+      register: firewall_review
+
+- name: Read and compile the current inactive firewall baseline
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Generate this host's proposed policy locally
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/../roles/cluster_ufw/files/current.py"
+          - --topology
+          - "{{ playbook_dir }}/../vars/competition-cluster.json"
+          - --settings
+          - "{{ playbook_dir }}/../vars/firewall-current.json"
+          - --host
+          - "{{ inventory_hostname }}"
+      delegate_to: localhost
+      become: false
+      register: firewall_proposed
+      changed_when: false
+
+    - name: Read the existing configuration and verify reviewed addresses and rule ownership
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/cluster_ufw/files/collect_current.py') }}"]
+        stdin: "{{ firewall_proposed.stdout }}"
+      register: firewall_current
+      changed_when: false
+      no_log: true
+
+    - name: Save the private baseline on the Ansible controller
+      ansible.builtin.copy:
+        content: "{{ firewall_current.stdout }}"
+        dest: "{{ hostvars['localhost'].firewall_review.path }}/{{ inventory_hostname }}.json"
+        mode: "0600"
+      delegate_to: localhost
+      become: false
+      no_log: true
+
+- name: Optionally exercise real UFW only inside private namespaces and chroots on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Test candidates without touching live firewall state
+      when: firewall_prepare_sandbox | default(false) | bool
+      block:
+        - name: Create private scratch storage for isolated tests
+          ansible.builtin.tempfile:
+            state: directory
+            path: /var/tmp
+            prefix: phoenix-firewall-sandbox-
+          register: firewall_scratch
+
+        - name: Copy the isolated test tools without installing them as host services
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../roles/cluster_ufw/files/{{ item }}"
+            dest: "{{ firewall_scratch.path }}/{{ item }}"
+            mode: "0600"
+          loop: [current.py, collect_current.py, recovery.py, sandbox.py, timer_entry.py, transition.py, preflight.py]
+
+        - name: Copy recovery timer definitions for offline validation only
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../roles/cluster_ufw/templates/{{ item }}"
+            dest: "{{ firewall_scratch.path }}/{{ item }}"
+            mode: "0600"
+          loop: [phoenix-firewall-rollback@.service, phoenix-firewall-rollback@.timer]
+
+        - name: Copy authoritative catalogs into the private test bundle
+          ansible.builtin.copy:
+            src: "{{ playbook_dir }}/../vars/{{ item.source }}"
+            dest: "{{ firewall_scratch.path }}/{{ item.dest }}"
+            mode: "0600"
+          loop:
+            - {source: competition-cluster.json, dest: topology.json}
+            - {source: firewall-current.json, dest: settings.json}
+
+        - name: Copy the reviewed snapshots into private test storage
+          ansible.builtin.copy:
+            src: "{{ hostvars['localhost'].firewall_review.path }}/{{ item }}.json"
+            dest: "{{ firewall_scratch.path }}/{{ item }}.json"
+            mode: "0600"
+          loop: "{{ groups['nuc'] + groups['compute'] }}"
+          no_log: true
+
+        - name: Exercise new connections NAT rule ordering repeated reloads and rollback in isolation
+          ansible.builtin.command:
+            argv:
+              - python3
+              - "{{ firewall_scratch.path }}/sandbox.py"
+              - "{{ firewall_scratch.path }}/{{ item }}.json"
+              - "{{ firewall_scratch.path }}/{{ item }}-result"
+          loop: "{{ firewall_prepare_test_hosts | default(groups['nuc'] + groups['compute']) }}"
+          register: firewall_sandbox_results
+          changed_when: false
+          async: 240
+          poll: 2
+
+        - name: Fetch reviewed candidate configurations and test receipts locally
+          ansible.builtin.fetch:
+            src: "{{ firewall_scratch.path }}/{{ item }}-result/candidate.json"
+            dest: "{{ hostvars['localhost'].firewall_review.path }}/{{ item }}-candidate.json"
+            flat: true
+          loop: "{{ firewall_prepare_test_hosts | default(groups['nuc'] + groups['compute']) }}"
+          no_log: true
+      rescue:
+        - name: Remember sandbox failure and verify production state before reporting it
+          ansible.builtin.set_fact:
+            firewall_preparation_failed: true
+      always:
+        - name: Remove only the private scratch directory after tests finish
+          ansible.builtin.file:
+            path: "{{ firewall_scratch.path }}"
+            state: absent
+          when: firewall_scratch is defined and firewall_scratch.path is defined
+
+- name: Verify that preparation left every production firewall unchanged
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read the same baseline checks again
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/cluster_ufw/files/collect_current.py') }}"]
+        stdin: "{{ firewall_proposed.stdout }}"
+      register: firewall_current_after
+      changed_when: false
+      no_log: true
+
+    - name: Require identical live rules and UFW configuration with UFW still inactive
+      vars:
+        before: "{{ firewall_current.stdout | from_json }}"
+        after: "{{ firewall_current_after.stdout | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - before.fingerprint == after.fingerprint
+          - before.rules_fingerprint == after.rules_fingerprint
+          - before.forwarding == after.forwarding
+          - before.boot_enabled == after.boot_enabled
+
+    - name: Report the private review location and the held activation
+      ansible.builtin.debug:
+        msg: "Review: {{ hostvars['localhost'].firewall_review.path }}. Production UFW remains inactive; nothing was activated or rebooted."
+      when: inventory_hostname == groups['nuc'][0]
+
+- name: Report any isolated test failure after verifying production state
+  hosts: nuc
+  gather_facts: false
+  tasks:
+    - name: Require successful requested sandbox tests
+      ansible.builtin.assert:
+        that: not firewall_preparation_failed | default(false)
+        fail_msg: Isolated tests failed; production state was checked above and no activation is permitted.

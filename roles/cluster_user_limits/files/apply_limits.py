@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import subprocess
+import sys
 
 KEYS = ('cpus_per_job', 'cpus_total', 'memory_mb_per_job', 'memory_mb_total',
         'gpus_per_job', 'gpus_total', 'running_jobs', 'submitted_jobs', 'wall_minutes')
@@ -51,31 +52,74 @@ def commands(config):
 
 
 def query(*args):
-    return subprocess.check_output(['sacctmgr', '-nP', *args], text=True).splitlines()
+    return subprocess.check_output(['sacctmgr', '-nP', *args], text=True, timeout=30).splitlines()
 
 
-def main():
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('configuration'); p.add_argument('--apply', action='store_true')
-    a = p.parse_args()
-    with open(a.configuration) as f:
-        config = json.load(f)
-    plans = commands(config)  # All validation completes before the first RPC/mutation.
-    if not a.apply:
-        print(json.dumps(plans, indent=2)); return
+def preflight(config, plans):
+    """Read-only checks before either OS or accounting enrollment."""
     cluster = config['cluster']
     assert cluster in [line.rstrip('|') for line in query('show', 'cluster', 'format=Cluster')], 'Cluster missing'
-    # Refuse pre-existing associations that would leave an alternate unrestricted path.
+    control = subprocess.check_output(['scontrol', 'show', 'config'], text=True, timeout=30)
+    enforcement = re.search(r'^AccountingStorageEnforce\s*=\s*(.*)$', control, re.M)
+    assert enforcement and {'limits', 'qos'} <= set(enforcement[1].strip().lower().split(',')), (
+        'Controller must already enforce accounting limits and QOS; enrollment does not reconfigure it')
+    partitions = subprocess.check_output(['scontrol', 'show', 'partition', '-o'], text=True, timeout=30)
+    known = set(re.findall(r'(?:^|\s)PartitionName=(\S+)', partitions))
+    associations = query('show', 'assoc', 'format=User,QOS')
     for plan in plans:
+        assert set(plan['partitions']) <= known, 'Unknown partition for ' + plan['name']
         rows = query('show', 'assoc', 'where', 'Cluster=' + cluster, 'User=' + plan['name'], 'format=Account,Partition')
         for row in rows:
             account, partition = row.split('|')[:2]
             assert account == plan['account'] and partition in plan['partitions'], (
-                'Review/remove legacy associations before enrollment', plan['name'], account, partition)
+                'Review alternate associations before enrollment', plan['name'], account, partition)
+        for row in associations:
+            user, qos = row.split('|')[:2]
+            assert user == plan['name'] or plan['qos'] not in qos.split(','), (
+                'Requested per-user QOS is used by another identity; refusing to change it', plan['qos'], user)
+
+
+def verify(config, plans):
+    """Check selected associations and reject an alternate QOS access path."""
+    for plan in plans:
+        rows = query('show', 'assoc', 'where', 'Cluster=' + config['cluster'],
+                     'User=' + plan['name'], 'format=Account,Partition,QOS,DefaultQOS')
+        actual = [row.split('|')[:4] for row in rows]
+        expected = [[plan['account'], partition, plan['qos'], plan['qos']] for partition in plan['partitions']]
+        assert sorted(actual) == sorted(expected), ('Association verification failed', plan['name'], actual)
+        user = query('show', 'user', 'where', 'Name=' + plan['name'], 'format=DefaultAccount,AdminLevel')
+        assert len(user) == 1 and user[0].split('|')[:2] == [plan['account'], 'None'], (
+            'User default account/admin-level verification failed', plan['name'])
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('configuration', help='JSON file, or - for standard input')
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument('--apply', action='store_true')
+    mode.add_argument('--preflight', action='store_true')
+    mode.add_argument('--verify', action='store_true')
+    a = p.parse_args()
+    if a.configuration == '-':
+        config = json.load(sys.stdin)
+    else:
+        with open(a.configuration) as f:
+            config = json.load(f)
+    plans = commands(config)  # All validation completes before the first RPC/mutation.
+    if a.preflight:
+        preflight(config, plans)
+        print(json.dumps({'preflight': 'passed', 'plans': plans}, indent=2)); return
+    if a.verify:
+        verify(config, plans)
+        print('Selected user associations and QOS access verified'); return
+    if not a.apply:
+        print(json.dumps(plans, indent=2)); return
+    preflight(config, plans)
+    cluster = config['cluster']
     qos_names = {row.rstrip('|') for row in query('show', 'qos', 'format=Name')}
     accounts = {row.rstrip('|') for row in query('show', 'account', 'format=Account')}
     def run(*args):
-        result = subprocess.check_output(['sacctmgr', '-i', *args], text=True)
+        result = subprocess.check_output(['sacctmgr', '-i', *args], text=True, timeout=30)
         if 'Nothing' not in result and 'nothing' not in result:
             print('CHANGED', result.strip())
     for plan in plans:
@@ -94,6 +138,7 @@ def main():
         run('modify', 'user', 'where', 'Name=' + name, 'Cluster=' + cluster, 'Account=' + account,
             'set', 'QOS=' + qos, 'DefaultQOS=' + qos)
         run('modify', 'user', 'where', 'Name=' + name, 'set', 'DefaultAccount=' + account)
+    verify(config, plans)
 
 
 if __name__ == '__main__':
