@@ -1,0 +1,43 @@
+---
+# Shared software (playbooks/cxl_software.yml) for the NUC-served /apps.
+#
+# /apps -> /projects/apps is exported by brainard-6 with root_squash and is
+# root:phoenix 2770, so root on a compute node can't write it. One compute node
+# builds (software_build_host); everything under /apps is written as a phoenix
+# member (software_install_user) via sudo, which pam_slurm_adopt doesn't gate.
+# This is deliberately not a `head` group: in this inventory head would also make
+# the node the Slurm controller, munge key source and NFS server for other roles.
+software_build_host: cxl05            # has the OPX/hfi1 bits libfabric's opx needs
+software_install_user: sshi77
+
+# Versions: same catalog and pins as inventories/cxl/group_vars/all/versions.yml
+software_common: "{{ lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/software-common.yml') | from_yaml }}"
+software_overrides: "{{ lookup('ansible.builtin.template', inventory_dir ~ '/../../vars/software-cxl.yml') | from_yaml }}"
+sw: "{{ software_common.sw | combine(software_overrides.sw) }}"
+containers: "{{ software_common.containers }}"
+
+# Build settings carried over from inventories/cxl/group_vars/all/site.yml
+opa_runtime_policy: "{{ lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/opa-runtime.json') | from_json }}"
+lmod_disable_gdrcopy: "{{ not opa_runtime_policy.openmpi_gdrcopy }}"
+libfabric_cpu_enabled: true
+gcc_openmpi_use_packaged_compiler: true   # Ubuntu gcc-13 is 13.4.0 = sw.gcc.version
+gcc_openmpi_transport_args:
+  - --with-ofi=/usr
+  - --with-cuda=/usr/local/cuda-13.3
+  - --with-cuda-libdir=/usr/local/cuda-13.3/lib64/stubs
+  - --disable-mpi-java
+  - --without-ucx
+  - --without-ucc
+# No libslurm-dev: --with-slurm doesn't link it, and Ubuntu's libslurm would sit
+# beside the source-built Slurm in /utilities.
+gcc_openmpi_ucx_packages: [libpmix-dev, libhwloc-dev, libevent-dev, librdmacm-dev, uuid-dev]
+gcc_openmpi_configure_environment:
+  LDFLAGS: -L/opt/gdrcopy/2.6/lib -L/usr/local/cuda-13.3/lib64/stubs
+lmod_cuda_version: '13.3'
+lmod_cuda_prefix: /usr/local/cuda-13.3
+# Same module path file playbooks/nuc_shared_storage.yml publishes (no second copy)
+lmod_modulepath_file: /etc/profile.d/z99-phoenix-shared-modules.sh
+lmod_modulepath_guarded: true
+lmod_modulepath_probe_address: "{{ competition_cluster.controller.address }}"
+apptainer_install_method: ubuntu-archive
+apptainer_archive_package: apptainer=1.4.5-1

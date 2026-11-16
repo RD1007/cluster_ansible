@@ -18,3 +18,6 @@ setenv("FI_HMEM_CUDA_USE_GDRCOPY", "0")
 local prefix = "/apps/openmpi/{{ sw.openmpi.version }}"
 prepend_path("PATH", pathJoin(prefix, "bin"))
 prepend_path("LD_LIBRARY_PATH", pathJoin(prefix, "lib"))
+-- PRRTE/external PMIx rewrites the MCA component path: without this, ranks get the
+-- `null` accelerator and OPX treats GPU buffers as host memory (SIGSEGV in dput).
+setenv("OMPI_MCA_mca_base_component_path", pathJoin(prefix, "lib/openmpi"))

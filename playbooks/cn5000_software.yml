@@ -1,0 +1,19 @@
+---
+# Shared /apps software (compiler alias, Open MPI, Lmod modulefiles, CPU-only
+# libfabric) for the cn5000 inventory, where brainard-6 serves /apps with
+# root_squash. Builds on software_build_host and writes /apps as
+# software_install_user (inventories/cn5000/group_vars/compute.yml).
+#
+# Unlike cxl_software.yml it leaves out gdrcopy (a kernel-module install that
+# needs a maintenance window; cn5000_host owns GDRCopy here) and apptainer
+# (already installed from the Ubuntu archive).
+#
+#   ansible-playbook -i inventories/cn5000 playbooks/cn5000_software.yml --check --diff --limit cxl05,cxl07
+- name: Publish the shared compiler, MPI and modules into /apps
+  hosts: compute
+  become: true
+  roles:
+    - gcc_openmpi
+    - lmod
+    - role: libfabric_cpu
+      when: libfabric_cpu_enabled | default(false)

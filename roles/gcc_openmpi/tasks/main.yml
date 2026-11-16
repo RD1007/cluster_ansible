@@ -15,13 +15,13 @@
   ansible.builtin.include_tasks: packaged_gcc.yml
   when:
     - gcc_openmpi_use_packaged_compiler
-    - inventory_hostname in groups['head']
+    - inventory_hostname == gcc_openmpi_build_host
 
 - name: Build the shared GCC installation on the head node
   ansible.builtin.include_tasks: gcc.yml
   when:
     - not gcc_openmpi_use_packaged_compiler
-    - inventory_hostname in groups['head']
+    - inventory_hostname == gcc_openmpi_build_host
   tags: [gcc-prepare]
 
 - name: Build shared OpenMPI with Ubuntu PMIx on the head node
@@ -29,5 +29,5 @@
     file: openmpi.yml
     apply:
       tags: [openmpi]
-  when: inventory_hostname in groups['head']
+  when: inventory_hostname == gcc_openmpi_build_host
   tags: [openmpi]
