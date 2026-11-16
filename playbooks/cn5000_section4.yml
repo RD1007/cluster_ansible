@@ -32,8 +32,7 @@
     - cn5000_host
 
 - name: Build the shared NCCL OFI plugin after all nodes have matching packages
-  # A compute node: the storage host (the NUC) has no CUDA or OPX to build against
-  hosts: compute
+  hosts: storage
   become: true
   any_errors_fatal: true
   tasks:
@@ -41,4 +40,3 @@
       ansible.builtin.include_role:
         name: cn5000_host
         tasks_from: nccl
-      when: inventory_hostname == (software_build_host | default(groups['storage'][0]))

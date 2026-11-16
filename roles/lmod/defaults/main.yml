@@ -1,8 +1,5 @@
 ---
 lmod_modulefiles_dir: /apps/modulefiles
-# Node that writes the shared modulefiles, and as whom (see roles/gcc_openmpi)
-lmod_publish_host: "{{ software_build_host | default(storage_nfs_server_host | default(groups.get('head', [''])[0])) }}"
-lmod_install_user: "{{ software_install_user | default('root') }}"
 lmod_cuda_version: ''
 lmod_cuda_prefix: /usr/local/cuda
 

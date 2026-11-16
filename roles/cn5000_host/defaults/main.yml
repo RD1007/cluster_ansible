@@ -16,11 +16,3 @@ cn5000_host_nccl_version: 2.31.2-1+cuda13.3
 cn5000_host_plugin_version: 1.22.0
 cn5000_host_plugin_sha256: c791bd33b73c089bd37e314c8e7c551a5247e3feee53f077e0835daf730db09a
 cn5000_host_plugin_prefix: /apps/aws-ofi-nccl/1.22.0-opx-12.4.1.0.2
-# The NCCL plugin build (tasks/nccl.yml) runs on one node and writes /apps as this user
-cn5000_host_plugin_build_host: "{{ software_build_host | default(groups['storage'][0]) }}"
-cn5000_host_install_user: "{{ software_install_user | default('root') }}"
-# A per-user tree, so a non-root build never reuses an old root-owned one
-cn5000_host_plugin_src_dir: "/usr/local/src/cn5000-nccl{{ '' if cn5000_host_install_user == 'root' else '-' ~ cn5000_host_install_user }}"
-# Publish the nccl-opx module: after the reboot + verify flow in cn5000_section4.yml,
-# or directly from cn5000_software.yml when the fabric stack is already verified
-cn5000_host_nccl_publish_module: "{{ cn5000_host_allow_reboot }}"
