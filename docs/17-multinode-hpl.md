@@ -82,3 +82,8 @@ and tunes a *netlib* HPL for a single node (best 12.69 TFLOPS). The AMD binary i
 faster (13.20 single / 26.15 two-node) and is the competition path now that it is
 permitted; the autotuner remains the reference/fallback and for DGEMM/BLAS
 comparison.
+
+## Submission run
+
+`scripts/submissions/cert-hpl.run` runs this configuration (N=400128) and writes
+the committee's `cert-{N}-hpl.*` files; see [docs/30](30-benchmark-submissions.md).

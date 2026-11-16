@@ -8,7 +8,7 @@
 #SBATCH --cpus-per-task=96
 #SBATCH --exclusive
 #SBATCH --mem=0
-#SBATCH -t 01:00:00
+#SBATCH -t 02:00:00                  # full-DDR N on 1.48 TiB nodes is ~75 min
 #SBATCH -o %x-%j.out
 #
 # Multi-node AMD Zen HPL across the SCC26 cxl EPYC 9655 (Zen 5) nodes over the
@@ -26,6 +26,13 @@
 # docs/17-multinode-hpl.md. Point AMD_HPL_DIR at it (must be on a shared/NFS path so every
 # node sees the same xhpl).
 #   AMD_HPL_DIR=/shared/home/$USER/amd-hpl sbatch tests/cxl/amd-hpl-multinode.sbatch [N]
+#
+# Without Slurm (nodes are `inval` today), run it with bash from one of the nodes;
+# mpirun then starts the ranks over ssh on HOSTS (default cxl05,cxl07):
+#   AMD_HPL_DIR=/projects/apps/amd-hpl bash tests/cxl/amd-hpl-multinode.sbatch [N]
+#
+# Default N: MEM_FRAC (0.80) of the DDR (NUMA nodes with CPUs; CXL never counts) of the
+# node with the least, measured at run time on every node.
 set -eo pipefail
 
 AMD_HPL_DIR=${AMD_HPL_DIR:-$HOME/amd-hpl}
@@ -43,24 +50,56 @@ fi
 [ -r /etc/profile.d/z00-scc26-modulepath.sh ] && . /etc/profile.d/z00-scc26-modulepath.sh
 module load openmpi/5.0.8 libfabric-cpu
 command -v mpirun >/dev/null || { echo "no mpirun after module load" >&2; exit 1; }
+MPI_PREFIX=$(dirname "$(dirname "$(command -v mpirun)")")
+# PRRTE/external PMIx rewrites Open MPI's component path (CLAUDE.md): pin it
+if [ -z "${OMPI_MCA_mca_base_component_path:-}" ] && [ -d "$MPI_PREFIX/lib/openmpi" ]; then
+    export OMPI_MCA_mca_base_component_path=$MPI_PREFIX/lib/openmpi
+fi
 
-NR=$((SLURM_NNODES * 2))             # 1 rank per socket, 2 sockets/node
+# Inside Slurm, mpirun uses the allocation. Otherwise ranks go to HOSTS over ssh, which
+# passes no environment: forward the module's MPI/fabric settings explicitly.
+if [ -n "${SLURM_JOB_ID:-}" ]; then
+    NNODES=$SLURM_NNODES
+    HOST_LIST=$(scontrol show hostnames "$SLURM_JOB_NODELIST")
+    LAUNCH=()
+else
+    HOSTS=${HOSTS:-cxl05,cxl07}
+    NNODES=$(tr ',' '\n' <<< "$HOSTS" | grep -c .)
+    HOST_LIST=$(tr ',' '\n' <<< "$HOSTS")
+    LAUNCH=(--prefix "$MPI_PREFIX" -x PATH -x LD_LIBRARY_PATH)
+    for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_)'); do LAUNCH+=(-x "$v"); done
+fi
+hosts_arg() {  # $1 = ranks per node -> mpirun -H list (nothing under Slurm)
+    [ -n "${SLURM_JOB_ID:-}" ] || printf -- '-H %s' "$(sed "s/,/:$1,/g; s/\$/:$1/" <<< "$HOSTS")"
+}
+
+NR=$((NNODES * 2))                   # 1 rank per socket, 2 sockets/node
 
 # near-square process grid P<=Q (4 ranks -> 2x2, 6 -> 2x3, 8 -> 2x4)
 P=1
 for ((f = 1; f * f <= NR; f++)); do (( NR % f == 0 )) && P=$f; done
 Q=$((NR / P))
 
-# default N ~ 80% of aggregate DDR (755 GiB/node), rounded to NB*lcm(P,Q)
+# default N ~ MEM_FRAC of aggregate DDR, sized by the node with the least DDR (every rank
+# holds the same share), rounded to NB*lcm(P,Q)
+MEM_FRAC=${MEM_FRAC:-0.80}
 if [ -n "${1:-}" ]; then
     N=$1
 else
+    # shellcheck disable=SC2046  # hosts_arg is an option list
+    DDR_GIB=$(mpirun "${LAUNCH[@]}" $(hosts_arg 1) -np "$NNODES" --map-by ppr:1:node bash -c '
+        for n in /sys/devices/system/node/node[0-9]*; do
+            [ -n "$(cat "$n/cpulist")" ] && awk "/MemTotal/ {print \$4}" "$n/meminfo"
+        done | awk "{s += \$1} END {printf \"%d\n\", s / 1048576}"' | sort -n | head -1)
+    [ "${DDR_GIB:-0}" -gt 0 ] || { echo "could not read DDR size on the nodes" >&2; exit 1; }
     LCM=$(awk -v p="$P" -v q="$Q" 'function g(a,b){return b?g(b,a%b):a} BEGIN{print p/g(p,q)*q}')
     STEP=$((NB * LCM))
-    N=$(awk -v n="$SLURM_NNODES" -v s="$STEP" 'BEGIN{b=n*755*0.80*2^30/8; printf "%d", int(sqrt(b)/s)*s}')
+    N=$(awk -v n="$NNODES" -v d="$DDR_GIB" -v f="$MEM_FRAC" -v s="$STEP" \
+        'BEGIN{b=n*d*f*2^30/8; printf "%d", int(sqrt(b)/s)*s}')
+    echo "== N=$N from ${DDR_GIB} GiB DDR (smallest node) x ${NNODES} x ${MEM_FRAC} =="
 fi
 
-echo "== nodes =="; scontrol show hostnames "$SLURM_JOB_NODELIST"
+echo "== nodes =="; echo "$HOST_LIST"
 echo "== libfabric =="; echo "$LD_LIBRARY_PATH" | tr : '\n' | grep -m1 libfabric || true
 fi_info -l 2>/dev/null | grep -E '^opx' || true
 
@@ -109,6 +148,7 @@ EOF
 chmod +x dmap.sh
 
 echo "== launch: ${NR} ranks (1/socket, 96 threads) N=${N} NB=${NB} grid ${P}x${Q} BCAST=7 DEPTH=1 =="
-mpirun -np "${NR}" --map-by socket:PE=96 --bind-to core \
+# shellcheck disable=SC2046  # hosts_arg is an option list
+mpirun "${LAUNCH[@]}" $(hosts_arg 2) -np "${NR}" --map-by socket:PE=96 --bind-to core \
     -x OMP_NUM_THREADS=96 -x OMP_PROC_BIND=close -x OMP_PLACES=cores \
     ./dmap.sh ./xhpl -p

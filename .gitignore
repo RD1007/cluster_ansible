@@ -22,3 +22,8 @@ __pycache__/
 # Editor / OS
 *.swp
 .DS_Store
+
+# Vendor tarballs: too big for GitHub (100 MB limit). Keep them on /projects or local.
+*.tar.gz
+*.tar.xz
+*.tar.bz2

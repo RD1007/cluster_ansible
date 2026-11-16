@@ -1,0 +1,119 @@
+#!/bin/bash
+# HPL certification run: AMD Zen HPL (CPU) on cxl05 + cxl07 over Cornelis OPX.
+#
+#   mkdir -p ~/submissions/run-1 && cd ~/submissions/run-1   # /shared/home: every node sees it
+#   bash /path/to/cert-hpl.run 1              # -> cert-1-hpl.{input,rslts,tstamps,run}
+#
+# Writes, in the current directory:
+#   cert-N-hpl.input    the HPL.dat used
+#   cert-N-hpl.rslts    HPL's output (stdout + stderr)
+#   cert-N-hpl.tstamps  start/end time, America/Chicago
+#   cert-N-hpl.run      a copy of this script + the values it ran with
+# Then run collect-config.sh N for cert-N-configuration.txt.
+#
+# Configuration = the validated 2-node result (docs/17-multinode-hpl.md):
+#   N=400128 NB=384 P=2 Q=2, 1 rank/socket x 96 threads, BCAST=7 DEPTH=1 -> 26.15 TFLOPS
+# cxl09 is left out: 64 cores vs 192, a 3-node grid would be bottlenecked by it.
+#
+# Overrides (environment): HOSTS (default cxl05,cxl07), N, NB, AMD_HPL_DIR.
+set -eo pipefail
+
+NUMBER=${1:-${NUMBER:-1}}
+HOSTS=${HOSTS:-cxl05,cxl07}
+N=${N:-400128}
+NB=${NB:-384}
+AMD_HPL_DIR=${AMD_HPL_DIR:-/projects/apps/amd-hpl}   # AMD Zen HPL 2024_10_08 (not in git, vendor EULA)
+THREADS=96                                           # cores per socket on EPYC 9655
+RUN_DIR=$PWD
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+NNODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
+NR=$((NNODES * 2))                                   # 1 rank per socket
+P=1; for ((f = 1; f * f <= NR; f++)); do ((NR % f == 0)) && P=$f; done
+Q=$((NR / P))
+((N % NB == 0)) || die "N=$N is not a multiple of NB=$NB"
+[[ -x $AMD_HPL_DIR/xhpl ]] || die "no $AMD_HPL_DIR/xhpl (docs/17-multinode-hpl.md)"
+[[ -e cert-${NUMBER}-hpl.rslts ]] && die "cert-${NUMBER}-hpl.rslts exists: pick another number"
+
+# --- environment: host Open MPI 5.0.8 + CUDA-free libfabric (OPX) -------------------
+if ! command -v module >/dev/null 2>&1; then
+    for f in /etc/profile.d/lmod.sh /usr/share/lmod/lmod/init/bash; do [[ -r $f ]] && . "$f" && break; done
+fi
+[[ -r /etc/profile.d/z00-scc26-modulepath.sh ]] && . /etc/profile.d/z00-scc26-modulepath.sh
+module use /apps/modulefiles 2>/dev/null || true
+module load openmpi/5.0.8 libfabric-cpu || die "module load openmpi/5.0.8 libfabric-cpu failed"
+MPI_PREFIX=$(dirname "$(dirname "$(command -v mpirun)")")
+# PRRTE/external PMIx rewrites Open MPI's component path (CLAUDE.md): pin it
+export OMPI_MCA_mca_base_component_path=${OMPI_MCA_mca_base_component_path:-$MPI_PREFIX/lib/openmpi}
+# mpirun over ssh forwards nothing: pass the module's MPI/fabric settings explicitly
+FWD=(-x PATH -x LD_LIBRARY_PATH)
+for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_)'); do FWD+=(-x "$v"); done
+
+# every rank starts in this directory, so it must exist on every node
+for h in ${HOSTS//,/ }; do
+    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: run from a shared dir (~ = /shared/home, or /projects)"
+done
+
+# --- HPL.dat: tuned parameters (docs/17) -------------------------------------------
+# PFACT=Crout NBMIN=4 NDIV=2 RFACT=Right BCAST=7 (AMD hybrid ShMem/Ibcast) DEPTH=1 SWAP=mix
+cat > HPL.dat <<DAT
+HPLinpack benchmark input file
+Innovative Computing Laboratory, University of Tennessee
+HPL.out      output file name (if any)
+6            device out (6=stdout,7=stderr,file)
+1            # of problems sizes (N)
+${N}         Ns
+1            # of NBs
+${NB}          NBs
+0            PMAP process mapping (0=Row-,1=Column-major)
+1            # of process grids (P x Q)
+${P}            Ps
+${Q}            Qs
+16.0         threshold
+1            # of panel fact
+1            PFACTs (0=left, 1=Crout, 2=Right)
+1            # of recursive stopping criterium
+4            NBMINs (>= 1)
+1            # of panels in recursion
+2            NDIVs
+1            # of recursive panel fact.
+2            RFACTs (0=left, 1=Crout, 2=Right)
+1            # of broadcast
+7            BCASTs (0=1rg,1=1rM,2=2rg,3=2rM,4=Lng,5=LnM,6=Ibcast,7=AMD hybrid)
+1            # of lookahead depth
+1            DEPTHs (>=0)
+2            SWAP (0=bin-exch,1=long,2=mix)
+64           swapping threshold
+0            L1 in (0=transposed,1=no-transposed) form
+0            U  in (0=transposed,1=no-transposed) form
+1            Equilibration (0=no,1=yes)
+8            memory alignment in double (> 0)
+DAT
+
+# Save input file and this script
+cp HPL.dat cert-${NUMBER}-hpl.input
+{
+    cat "$0"
+    echo "# --- ran as: NUMBER=$NUMBER HOSTS=$HOSTS N=$N NB=$NB P=$P Q=$Q AMD_HPL_DIR=$AMD_HPL_DIR"
+    echo "# --- in $RUN_DIR on $(hostname -s), $(TZ=America/Chicago date)"
+} > cert-${NUMBER}-hpl.run
+
+# Initial Timestamp
+echo "$(TZ=America/Chicago date)" > cert-${NUMBER}-hpl.tstamps
+
+# Launch HPL P x Q = $NR MPI ranks, 1 per socket x 96 OpenMP threads, local DDR only
+# (numactl --localalloc keeps pages off the CPU-less CXL NUMA nodes).
+# Output directed to results file.
+rc=0
+mpirun --prefix "$MPI_PREFIX" "${FWD[@]}" \
+    -H "$(sed 's/,/:2,/g; s/$/:2/' <<<"$HOSTS")" -np "$NR" \
+    --map-by socket:PE=$THREADS --bind-to core --wdir "$RUN_DIR" \
+    -x OMP_NUM_THREADS=$THREADS -x OMP_PROC_BIND=close -x OMP_PLACES=cores \
+    numactl --localalloc "$AMD_HPL_DIR/xhpl" &> cert-${NUMBER}-hpl.rslts || rc=$?
+
+# Final Timestamp (note >> to append)
+echo "$(TZ=America/Chicago date)" >> cert-${NUMBER}-hpl.tstamps
+
+grep -E '^W[RC]|PASSED|FAILED' cert-${NUMBER}-hpl.rslts || true
+[[ $rc -eq 0 ]] || die "mpirun exited $rc: see cert-${NUMBER}-hpl.rslts"
+grep -q PASSED cert-${NUMBER}-hpl.rslts || die "no PASSED residual check in cert-${NUMBER}-hpl.rslts"
