@@ -28,6 +28,34 @@
   changed_when: false
   failed_when: cn5000_host_driver_label.stdout | trim != cn5000_host_hfi1_compatibility_label
 
+- name: Verify the hfi1 bulk transfer service is enabled
+  ansible.builtin.command: cat /sys/module/hfi1/parameters/use_bulksvc
+  register: cn5000_host_bulksvc
+  changed_when: false
+  failed_when: cn5000_host_bulksvc.stdout | trim != 'Y'
+
+# Version I single-port SuperNICs (PCI subsystem 0x0001) carry traffic on port 2.
+- name: Verify every SuperNIC's port 2 is Active
+  ansible.builtin.shell: |
+    set -o pipefail
+    for d in /sys/class/infiniband/hfi1_*; do
+      echo "$(basename "$d") $(cat "$d/ports/2/state")"
+    done
+  args:
+    executable: /bin/bash
+  register: cn5000_host_ports
+  changed_when: false
+  failed_when: >-
+    cn5000_host_ports.rc != 0 or cn5000_host_ports.stdout_lines | length == 0 or
+    cn5000_host_ports.stdout_lines | reject('search', 'ACTIVE') | list | length > 0
+
+- name: Verify the Fabric Manager runs only on its designated host
+  ansible.builtin.command: systemctl is-active opafm
+  register: cn5000_host_fm_state
+  changed_when: false
+  failed_when: >-
+    (inventory_hostname == cn5000_host_fabric_manager_host) != (cn5000_host_fm_state.stdout | trim == 'active')
+
 - name: Read NVIDIA GPU support from the running hfi1 driver
   ansible.builtin.command: dmesg
   register: cn5000_host_dmesg

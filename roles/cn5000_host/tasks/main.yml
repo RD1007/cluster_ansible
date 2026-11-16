@@ -116,6 +116,22 @@
     mode: "0644"
     backup: true
 
+- name: Record the Fabric Manager configuration before vendor packages change
+  ansible.builtin.stat:
+    path: /etc/opa-fm/opafm.xml
+    checksum_algorithm: sha256
+  register: cn5000_host_fm_config_before
+
+- name: Back up the Fabric Manager configuration privately
+  ansible.builtin.copy:
+    src: /etc/opa-fm/opafm.xml
+    dest: "{{ cn5000_host_backup.path }}/opafm.xml"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  when: cn5000_host_fm_config_before.stat.exists
+
 - name: Install the verified target Cornelis release while preserving NVIDIA and CUDA
   ansible.builtin.include_role:
     name: cxl_vendor
@@ -124,21 +140,41 @@
     cxl_vendor_manage_gpu_stack: false
     cxl_vendor_nvidia_source_dir: "{{ cn5000_host_nvidia_root }}"
 
-- name: Find installed kernels with build headers
-  ansible.builtin.command: find /lib/modules -maxdepth 2 -name build -type l
-  register: cn5000_host_kernel_headers
-  changed_when: false
+- name: Read the Fabric Manager configuration after the vendor upgrade
+  ansible.builtin.stat:
+    path: /etc/opa-fm/opafm.xml
+    checksum_algorithm: sha256
+  register: cn5000_host_fm_config_after
+  when: cn5000_host_fm_config_before.stat.exists
 
-- name: Require a successful DKMS installation for each bootable prepared kernel
-  ansible.builtin.include_tasks: dkms.yml
-  loop: "{{ cn5000_host_kernel_headers.stdout_lines | map('dirname') | map('basename') | list }}"
-  loop_control:
-    loop_var: cn5000_host_build_kernel
+# An opa-fm upgrade must not change where or how the Fabric Manager runs.
+- name: Restore the Fabric Manager configuration if the opa-fm upgrade replaced it
+  ansible.builtin.copy:
+    src: "{{ cn5000_host_backup.path }}/opafm.xml"
+    dest: /etc/opa-fm/opafm.xml
+    remote_src: true
+    owner: "{{ cn5000_host_fm_config_before.stat.pw_name }}"
+    group: "{{ cn5000_host_fm_config_before.stat.gr_name }}"
+    mode: "{{ cn5000_host_fm_config_before.stat.mode }}"
+  when:
+    - cn5000_host_fm_config_before.stat.exists
+    - cn5000_host_fm_config_after.stat.checksum | default('') != cn5000_host_fm_config_before.stat.checksum
 
 - name: Configure NVIDIA and GDRCopy before hfi1
   ansible.builtin.copy:
     dest: /etc/modprobe.d/90-cn5000-load-order.conf
     content: "# Guide section 4.1.4.4\nsoftdep hfi1 pre: nvidia gdrdrv\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+# Performance Tuning Guide 5.1, section 10: line rate needs BTS (use_bulksvc=Y)
+# with FI_OPX_HFISVC=1 at runtime. Written before the DKMS loop so each
+# kernel's initramfs is rebuilt with it.
+- name: Enable the hfi1 bulk transfer service
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/90-cn5000-hfi1.conf
+    content: "# Performance Tuning Guide 5.1, section 10\noptions hfi1 use_bulksvc=Y\n"
     owner: root
     group: root
     mode: "0644"
@@ -153,6 +189,24 @@
     mode: "0644"
     backup: true
   loop: [nvidia, gdrdrv, hfi1]
+
+# Only kernels that can boot: removed kernels can leave headers and DKMS trees
+# behind without modules.dep or a vmlinuz (7.0.0-31 here), and dracut cannot
+# build an initramfs for them.
+- name: Find bootable installed kernels with build headers
+  ansible.builtin.shell: |
+    for b in /lib/modules/*/build; do
+      k=$(basename "$(dirname "$b")")
+      if [ -e "/boot/vmlinuz-$k" ] && [ -f "/lib/modules/$k/modules.dep" ]; then echo "$k"; fi
+    done
+  register: cn5000_host_kernel_headers
+  changed_when: false
+
+- name: Require a successful DKMS installation for each bootable prepared kernel
+  ansible.builtin.include_tasks: dkms.yml
+  loop: "{{ cn5000_host_kernel_headers.stdout_lines }}"
+  loop_control:
+    loop_var: cn5000_host_build_kernel
 
 - name: Refresh module dependency metadata
   ansible.builtin.command: depmod -a

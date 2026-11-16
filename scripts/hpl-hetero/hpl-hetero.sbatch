@@ -1,6 +1,7 @@
 #!/bin/bash
 #SBATCH -J hpl-hetero
-#SBATCH -N 3
+#SBATCH -N 2
+#SBATCH -w cxl07,cxl09
 #SBATCH --exclusive
 #SBATCH -t 02:00:00
 #SBATCH -o hpl-hetero-%j.out
@@ -14,11 +15,19 @@
 # different number of ranks (srun --distribution=arbitrary from a host file); each
 # rank pins itself to its own cores and to DDR (never CXL).
 #
-#   sbatch scripts/hpl-hetero/hpl-hetero.sbatch                  # 3 nodes, full-memory N
+#   sbatch scripts/hpl-hetero/hpl-hetero.sbatch                  # cxl07 + cxl09, full-memory N
 #   NS=200000 NBS="224 256" sbatch scripts/hpl-hetero/hpl-hetero.sbatch
-#   sbatch -N 1 -w scc26-n3 scripts/hpl-hetero/hpl-hetero.sbatch # one node: its rate
-#   RATES=scc26-n1=11800,scc26-n2=11800,scc26-n3=6100 sbatch ...# measured rates
+#   sbatch -N 1 -w cxl09 scripts/hpl-hetero/hpl-hetero.sbatch    # one node: its rate
+#   sbatch -N 3 -w cxl05,cxl07,cxl09 scripts/hpl-hetero/hpl-hetero.sbatch   # all three
+#   RATES=cxl07=11800,cxl09=6100 sbatch ...                      # measured rates
 #   DRY_RUN=1 sbatch ...                                         # plan only, no HPL
+#
+# Without Slurm (the CXL nodes today: Slurm marks them inval), run it with bash from
+# one of the nodes, in a checkout every node can see (/projects, not the local ~).
+# Ranks then start with mpirun over ssh; HOSTS (default cxl07,cxl09) picks the nodes:
+#   bash scripts/hpl-hetero/hpl-hetero.sbatch
+#   HOSTS=cxl09 bash ...                    # one node: its rate
+#   HOSTS=cxl05,cxl07,cxl09 bash ...        # all three
 #
 # The split comes from each node's GFLOPS. By default that's its peak (cores x base
 # GHz x flops/cycle); real all-core clocks under the cTDP caps differ, so run each
@@ -41,7 +50,9 @@
 #   MEM_FRAC    share of (DDR - RESERVE_GIB) per node for the matrix (default 0.80)
 #   HPL_DAT     your own HPL.dat (its P x Q must equal the ranks)
 #   PREFLIGHT   1 (default): a few-second HPL on all ranks first, to catch MPI trouble
-#   SRUN_EXTRA  extra srun options for the HPL steps
+#   SRUN_EXTRA  extra srun options for the HPL steps (Slurm)
+#   HOSTS       comma-separated nodes, as `hostname -s` prints them (no Slurm only)
+#   MPIRUN_EXTRA  extra mpirun options for the HPL steps (no Slurm only)
 set -euo pipefail
 
 HPL_PREFIX=${HPL_PREFIX:-/apps/hpl/2.3-blis}
@@ -53,16 +64,26 @@ LIBFABRIC_CPU=${LIBFABRIC_CPU:-/apps/libfabric-nocuda/lib}
 PREFLIGHT=${PREFLIGHT:-1}
 DRY_RUN=${DRY_RUN:-0}
 SRUN_EXTRA=${SRUN_EXTRA:-}
+MPIRUN_EXTRA=${MPIRUN_EXTRA:-}
 export NBS MEM_FRAC RESERVE_GIB          # read by the planner below
 
 die() { echo "ERROR: $*" >&2; exit 1; }
-[[ -n ${SLURM_JOB_ID:-} ]] || die "run inside a Slurm job (sbatch, or salloc then bash this script)"
+# Inside a Slurm job: srun. Otherwise: mpirun over ssh on HOSTS.
+if [[ -n ${SLURM_JOB_ID:-} ]]; then
+    LAUNCH=srun
+    NODES=$SLURM_JOB_NUM_NODES
+    JOB=$SLURM_JOB_ID
+else
+    LAUNCH=mpirun
+    HOSTS=${HOSTS:-cxl07,cxl09}
+    NODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
+    JOB=$(date +%Y%m%d-%H%M%S)
+fi
 
-NODES=$SLURM_JOB_NUM_NODES
 SUBMIT=${SLURM_SUBMIT_DIR:-$PWD}
 REPO=$(git -C "$SUBMIT" rev-parse --show-toplevel 2>/dev/null || echo "$SUBMIT")
 HPLGEN=$REPO/hpl-ansible/tools/hplgen.py
-OUT=$SUBMIT/results/hpl-hetero-$SLURM_JOB_ID
+OUT=$SUBMIT/results/hpl-hetero-$JOB
 [[ -f $HPLGEN ]] || die "no $HPLGEN: submit from the cluster_ansible checkout"
 mkdir -p "$OUT"
 
@@ -71,6 +92,11 @@ mkdir -p "$OUT"
 # shellcheck disable=SC1091
 source "$HPL_PREFIX/env.sh"
 XHPL=$HPL_PREFIX/bin/xhpl
+MPI_PREFIX=$(dirname "$(dirname "$(command -v mpirun)")")
+# PRRTE/external PMIx rewrites Open MPI's component path (CLAUDE.md): pin it
+if [[ -z ${OMPI_MCA_mca_base_component_path:-} && -d $MPI_PREFIX/lib/openmpi ]]; then
+    export OMPI_MCA_mca_base_component_path=$MPI_PREFIX/lib/openmpi
+fi
 
 # Only NET=tcp may carry HPL's data over TCP: the others name the transport, so
 # one that can't start fails the run instead of falling back.
@@ -164,8 +190,15 @@ print(json.dumps({
 }))
 PY
 echo "== probing $NODES node(s)"
-srun -N "$NODES" --ntasks-per-node=1 --whole python3 "$OUT/probe.py" "$XHPL" "$OUT" > "$OUT/nodes.jsonl" \
-    || die "probe failed on some node"
+if [[ $LAUNCH == srun ]]; then
+    srun -N "$NODES" --ntasks-per-node=1 --whole python3 "$OUT/probe.py" "$XHPL" "$OUT" > "$OUT/nodes.jsonl" \
+        || die "probe failed on some node"
+else
+    mpirun --prefix "$MPI_PREFIX" -np "$NODES" -H "$(sed 's/,/:1,/g; s/$/:1/' <<<"$HOSTS")" \
+        --map-by slot --bind-to none -x PATH -x LD_LIBRARY_PATH \
+        python3 "$OUT/probe.py" "$XHPL" "$OUT" > "$OUT/nodes.jsonl" \
+        || die "probe failed on some node (mpirun over ssh to $HOSTS)"
+fi
 python3 - "$OUT/nodes.jsonl" <<'PY' || die "node checks failed (above)"
 import json, sys
 bad = 0
@@ -177,7 +210,8 @@ for line in open(sys.argv[1]):
     if n["xhpl_missing"]:
         print("ERROR %s: xhpl doesn't load: %s" % (n["host"], n["xhpl_missing"])); bad = 1
     if not n["out_visible"]:
-        print("ERROR %s: can't see the results dir (needs a shared filesystem)" % n["host"]); bad = 1
+        print("ERROR %s: can't see the results dir (needs a shared filesystem: run from a"
+              " checkout under /projects, not the node-local ~)" % n["host"]); bad = 1
 sys.exit(bad)
 PY
 
@@ -262,6 +296,8 @@ for k in ("rank_map", "ranks", "est_gflops", "est_min"):
     print("%s=%s" % (k.upper(), shlex.quote(str(round(plan[k], 1) if isinstance(plan[k], float) else plan[k]))))
 print("SUMMARY=%s" % shlex.quote("N %s, NB %s, grids %s, HPL.dat %s" % (
     " ".join(map(str, ns)), " ".join(map(str, nbs)), " ".join("%dx%d" % tuple(x) for x in grids), plan["hpl_dat"])))
+# mpirun -H with --map-by slot: same rank order as the host file
+print("MPI_HOSTS=%s" % shlex.quote(",".join("%s:%d" % (h, split[h][0]) for h in hosts)))
 PY
 ) || die "planning failed"
 eval "$PLAN"
@@ -274,17 +310,20 @@ echo "== estimate: ~$EST_GFLOPS GFLOPS (slowest rank x ranks), ~$EST_MIN min"
 cat > "$OUT/rank.sh" <<EOF
 #!/bin/bash
 # One HPL rank. This node's ranks and threads come from HPL_RANK_MAP, this rank's
-# cores from its place on the node (SLURM_LOCALID).
+# cores from its place on the node (SLURM_LOCALID under srun, Open MPI's local rank
+# under mpirun).
 set -euo pipefail
 cd "\$HPL_RUN_DIR"
+LOCAL=\${SLURM_LOCALID:-\${OMPI_COMM_WORLD_LOCAL_RANK:-}}
+if [[ -z \$LOCAL ]]; then echo "rank.sh: no SLURM_LOCALID or OMPI_COMM_WORLD_LOCAL_RANK" >&2; exit 1; fi
 me=\${SLURMD_NODENAME:-\$(hostname -s)}
 N="" T=""
 for e in \${HPL_RANK_MAP//,/ }; do
     if [[ \${e%%=*} == "\$me" ]]; then v=\${e#*=}; N=\${v%%:*}; T=\${v##*:}; fi
 done
 if [[ -z \$T ]]; then echo "rank.sh: \$me is not in HPL_RANK_MAP=\$HPL_RANK_MAP" >&2; exit 1; fi
-CPUS=\$(python3 $HPLGEN rank-cpus --threads "\$T" --index "\$SLURM_LOCALID" --ranks "\$N")
-if [[ \${HPL_VERBOSE:-0} == 1 ]]; then echo "rank \$SLURM_PROCID on \$me: cores \$CPUS" >&2; fi
+CPUS=\$(python3 $HPLGEN rank-cpus --threads "\$T" --index "\$LOCAL" --ranks "\$N")
+if [[ \${HPL_VERBOSE:-0} == 1 ]]; then echo "rank \${SLURM_PROCID:-\${OMPI_COMM_WORLD_RANK:-?}} on \$me: cores \$CPUS" >&2; fi
 export OMP_NUM_THREADS=\$T BLIS_NUM_THREADS=\$T OPENBLAS_NUM_THREADS=\$T
 export OMP_PROC_BIND=close OMP_PLACES=cores
 if command -v numactl >/dev/null; then
@@ -299,21 +338,34 @@ chmod +x "$OUT/rank.sh"
 
 # --- runs --------------------------------------------------------------------------------
 export HPL_RANK_MAP=$RANK_MAP
-hpl() {  # $1 = run dir (HPL.dat there, log to $1/hpl.log), then extra srun options
-    # one line per rank in the host file: --distribution=arbitrary puts rank i on
-    # line i's host; --whole gives the step all of the job's cores, rank.sh binds
-    local dir=$1; shift
-    # SRUN_EXTRA is an option list: split on purpose
-    # shellcheck disable=SC2086
-    HPL_RUN_DIR=$dir SLURM_HOSTFILE=$OUT/hostfile srun --mpi=pmix --ntasks="$RANKS" \
-        --distribution=arbitrary --whole --cpu-bind=none --kill-on-bad-exit=1 "$@" $SRUN_EXTRA \
-        bash "$OUT/rank.sh" > "$dir/hpl.log" 2>&1
+hpl() {  # $1 = run dir (HPL.dat there, log to $1/hpl.log), $2 = time limit in minutes (optional)
+    local dir=$1 limit=${2:-}
+    export HPL_RUN_DIR=$dir
+    if [[ $LAUNCH == srun ]]; then
+        # one line per rank in the host file: --distribution=arbitrary puts rank i on
+        # line i's host; --whole gives the step all of the job's cores, rank.sh binds
+        # SRUN_EXTRA is an option list: split on purpose
+        # shellcheck disable=SC2086
+        SLURM_HOSTFILE=$OUT/hostfile srun --mpi=pmix --ntasks="$RANKS" \
+            --distribution=arbitrary --whole --cpu-bind=none --kill-on-bad-exit=1 \
+            ${limit:+--time=$limit} $SRUN_EXTRA \
+            bash "$OUT/rank.sh" > "$dir/hpl.log" 2>&1
+    else
+        # -H host:ranks in plan order + --map-by slot = the host file's rank order.
+        # mpirun forwards nothing by default over ssh: pass MPI/fabric/HPL settings.
+        local fwd=(-x PATH -x LD_LIBRARY_PATH) v
+        for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_|UCX_|HPL_|BLIS_|OPENBLAS_)'); do fwd+=(-x "$v"); done
+        # shellcheck disable=SC2086
+        mpirun --prefix "$MPI_PREFIX" -np "$RANKS" -H "$MPI_HOSTS" --map-by slot --bind-to none \
+            ${limit:+--timeout $((limit * 60))} "${fwd[@]}" $MPIRUN_EXTRA \
+            bash "$OUT/rank.sh" > "$dir/hpl.log" 2>&1
+    fi
 }
 results() { grep -E '^W[RC][0-9]' "$1" || true; }
 
 if [[ $PREFLIGHT == 1 ]]; then
     echo "== preflight ($(date +%T)): all $RANKS ranks, a few seconds"
-    rc=0; hpl "$OUT/preflight" --time=10 || rc=$?     # a hang costs 10 min, not the job
+    rc=0; hpl "$OUT/preflight" 10 || rc=$?     # a hang costs 10 min, not the job
     results "$OUT/preflight/hpl.log"
     if [[ $rc -ne 0 ]] || ! grep -q PASSED "$OUT/preflight/hpl.log"; then
         tail -30 "$OUT/preflight/hpl.log"
@@ -328,7 +380,7 @@ fi
 echo "== HPL ($(date +%T))"
 rc=0; hpl "$OUT/run" || rc=$?
 {
-    echo "### $SLURM_JOB_ID  HPL_RANK_MAP=$RANK_MAP  NET=$NET  rc=$rc"
+    echo "### $JOB  HPL_RANK_MAP=$RANK_MAP  NET=$NET  rc=$rc"
     results "$OUT/run/hpl.log"
     echo "residual checks: $(grep -c PASSED "$OUT/run/hpl.log" || true) passed, $(grep -c FAILED "$OUT/run/hpl.log" || true) failed"
     best=$(results "$OUT/run/hpl.log" | sort -k7 -g | tail -1)

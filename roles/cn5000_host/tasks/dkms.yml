@@ -23,6 +23,14 @@
   loop: [build, install]
   changed_when: true
 
+# Rebuild right after the modules change: a later failure must not leave an
+# initramfs whose rdmavt no longer matches hfi1 (cxl07 failed to load hfi1
+# with "disagrees about version of symbol rvt_*" this way).
+- name: Rebuild this kernel's initramfs with the new hfi1 and rdmavt
+  ansible.builtin.command:
+    argv: [update-initramfs, -u, -k, "{{ cn5000_host_build_kernel }}"]
+  changed_when: true
+
 - name: Require the target driver to be installed for this kernel
   ansible.builtin.command:
     argv: [dkms, status, -m, opxs-modules-dkms-cuda, -v, "{{ cn5000_host_opxs_dkms_version }}", -k, "{{ cn5000_host_build_kernel }}"]
@@ -43,3 +51,29 @@
   register: cn5000_host_rdmavt_verified
   changed_when: false
   failed_when: "'/updates/dkms/' not in cn5000_host_rdmavt_verified.stdout"
+
+- name: Locate this kernel's hfi1 module
+  ansible.builtin.command:
+    argv: [modinfo, -k, "{{ cn5000_host_build_kernel }}", -F, filename, hfi1]
+  register: cn5000_host_hfi1_path
+  changed_when: false
+
+- name: Read the hfi1 module time
+  ansible.builtin.stat:
+    path: "{{ cn5000_host_hfi1_path.stdout | trim }}"
+  register: cn5000_host_hfi1_file
+
+- name: Read the initramfs time
+  ansible.builtin.stat:
+    path: "/boot/initrd.img-{{ cn5000_host_build_kernel }}"
+  register: cn5000_host_initrd_file
+
+- name: Require an initramfs at least as new as hfi1 before any reboot
+  ansible.builtin.assert:
+    that:
+      - cn5000_host_initrd_file.stat.exists
+      - cn5000_host_initrd_file.stat.mtime >= cn5000_host_hfi1_file.stat.mtime
+    fail_msg: >-
+      /boot/initrd.img-{{ cn5000_host_build_kernel }} is older than hfi1; the
+      initramfs would load a mismatched rdmavt. Run update-initramfs -u -k
+      {{ cn5000_host_build_kernel }} before rebooting.

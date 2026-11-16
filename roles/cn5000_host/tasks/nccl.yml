@@ -39,12 +39,23 @@
     remote_src: true
     creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/configure"
 
+# The driver ships only libnvidia-ml.so.1; the linkable libnvidia-ml.so comes from
+# NVIDIA's cuda-nvml-dev package, whose pkg-config file points -L at its stubs
+# directory. At runtime the plugin loads the driver's libnvidia-ml.so.1 (the stub's
+# soname), so the stub is only used for linking.
+- name: Read the NVML link flags from NVIDIA's cuda-nvml-dev package
+  ansible.builtin.command:
+    argv: [pkg-config, --libs-only-L, "nvidia-ml-{{ cn5000_host_cuda_prefix | basename | regex_replace('^cuda-', '') }}"]
+  register: cn5000_host_nvml_ldflags
+  changed_when: false
+
 - name: Configure OFI against the GPU libfabric and the existing MPI installation
   ansible.builtin.command:
     argv:
       - ./configure
       - "--prefix={{ cn5000_host_plugin_prefix }}"
-      - --with-libfabric=/usr
+      # The GPU libfabric is in /usr already; --with-libfabric=/usr adds
+      # -isystem /usr/include, which breaks GCC 15's #include_next <stdlib.h>.
       - "--with-cuda={{ cn5000_host_cuda_prefix }}"
       - "--with-mpi={{ cn5000_host_mpi_prefix }}"
       - --disable-platform-aws
@@ -54,6 +65,7 @@
   environment:
     PATH: "{{ cn5000_host_mpi_prefix }}/bin:{{ ansible_env.PATH }}"
     LD_LIBRARY_PATH: "{{ cn5000_host_mpi_prefix }}/lib:{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
+    LDFLAGS: "{{ cn5000_host_nvml_ldflags.stdout | trim }}"
 
 - name: Build the OPX NCCL plugin
   ansible.builtin.command:
@@ -84,6 +96,11 @@
       setenv("NCCL_NET_PLUGIN", "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so")
       setenv("FI_PROVIDER", "opx")
       setenv("FI_HMEM_CUDA_USE_GDRCOPY", "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/opa-runtime.json') | from_json).nccl_gdrcopy | int }}")
+      -- Performance Tuning Guide 5.1, section 10: BTS (hfi1 use_bulksvc=Y) and dma-buf for GPUs
+      setenv("FI_OPX_HFISVC", "1")
+      setenv("FI_HMEM_CUDA_USE_DMABUF", "1")
+      -- Same guide, section 10.5.2: avoids hangs with the plugin on GPUs without NVLink
+      setenv("NCCL_CUMEM_ENABLE", "0")
     owner: root
     group: phoenix
     mode: "0644"

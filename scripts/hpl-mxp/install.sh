@@ -83,7 +83,8 @@ done
 
 # The driver must support the build's CUDA (13.x for cuda13)
 if command -v nvidia-smi >/dev/null; then
-    drv_cuda=$(nvidia-smi | grep -o 'CUDA Version: *[0-9.]*' | grep -o '[0-9.]*$' || true)
+    # older drivers print "CUDA Version: 12.8", 610+ prints "CUDA UMD Version: 13.3"
+    drv_cuda=$(nvidia-smi | grep -oE 'CUDA (UMD )?Version: *[0-9.]+' | grep -oE '[0-9.]+$' || true)
     echo "driver $(nvidia-smi --query-gpu=driver_version --format=csv,noheader | sort -u | tr '\n' ' ')supports CUDA ${drv_cuda:-?}"
     if [[ $CUDA_BUILD == cuda13 && ${drv_cuda%%.*} -lt 13 ]]; then
         echo "FAIL the driver's CUDA ${drv_cuda} < 13: use CUDA_BUILD=cuda12 or a newer driver"
