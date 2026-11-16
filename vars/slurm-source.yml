@@ -1,0 +1,62 @@
+---
+# Validated source deployment. Preparation alone never activates any services.
+slurm_source_version: "26.05.6"
+slurm_source_cluster: cxl
+slurm_source_controller: brainard-6
+slurm_source_controller_address: 10.0.0.1
+slurm_source_controller_port: 6817
+slurm_source_compute_port: 6818
+slurm_source_accounting_port: 6819
+slurm_source_prefix: /utilities/slurm/26.05.6
+slurm_source_config_dir: /utilities/slurm/configs
+slurm_source_head_config_dir: /etc/slurm
+slurm_source_state_dir: /var/lib/slurmctld
+slurm_source_partition: compute
+slurm_source_slurm_uid: 64030
+slurm_source_slurm_gid: 64030
+slurm_source_database: slurm_acct_db
+slurm_source_database_user: slurm
+slurm_source_pmix_prefix: /usr/lib/x86_64-linux-gnu/pmix2
+slurm_source_pmix_mca_file: /usr/lib/x86_64-linux-gnu/pmix2/share/pmix-mca-params.conf
+slurm_source_cuda_prefix: /usr/local/cuda-13.3
+slurm_source_pam_directory: /usr/lib/x86_64-linux-gnu/security
+slurm_source_admin_group: slurm-admin
+slurm_source_expected_gpus: 12
+# These are gates, not claims that offline checks prove runtime correctness.
+slurm_source_topology_validated: true
+slurm_source_pmix_validated: true
+slurm_source_accounting_migrated: true
+slurm_source_cutover_ready: false
+slurm_source_artifact_sha256: 1d8b01fc1153530d143741de54233b3010f120d08852ed979c0ec183224861b5
+slurm_source_validation_dir: /var/tmp/phoenix-slurm-validation-1d8b01fc1153
+slurm_source_pam_install_dir: /usr/local/lib/slurm/26.05.6/security
+# CPU-bearing NUMA domains match the validated new slurmd -C probe and GPU affinity.
+# RealMemory remains below each node's measured physical memory.
+slurm_source_nodes:
+  - name: cxl05
+    address: 10.0.0.5
+    cpus: 192
+    sockets: 8
+    cores_per_socket: 24
+    threads_per_core: 1
+    real_memory_mb: 3672408
+    gpus: 4
+    parameters: numa_node_as_socket
+  - name: cxl07
+    address: 10.0.0.7
+    cpus: 192
+    sockets: 8
+    cores_per_socket: 24
+    threads_per_core: 1
+    real_memory_mb: 2446681
+    gpus: 4
+    parameters: numa_node_as_socket
+  - name: cxl09
+    address: 10.0.0.9
+    cpus: 64
+    sockets: 8
+    cores_per_socket: 8
+    threads_per_core: 1
+    real_memory_mb: 1956448
+    gpus: 4
+    parameters: numa_node_as_socket

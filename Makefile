@@ -168,6 +168,17 @@ cxl-monitors: ## Repair CXL event monitoring on cxl05/cxl09 without changing mem
 	$(WITH_ENV) $(PLAYBOOK) playbooks/cxl_monitoring.yml
 
 .PHONY: nuc-monitoring nuc-slurm-stage nuc-test-cleanup
+nuc-booth-monitoring: ## Update live PDU/CPU/GPU monitoring and the booth TV dashboard on the NUC only
+	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_booth_monitoring.yml
+
+.PHONY: nuc-booth-monitoring
+slurm-source-prepare: ## Render a local-only Slurm source migration review bundle
+	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/slurm_source_prepare.yml
+
+slurm-source-preflight: ## Read NUC-local prerequisites without touching shared NFS paths
+	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/slurm_source_preflight.yml
+
+.PHONY: slurm-source-prepare slurm-source-preflight
 nuc-monitoring: ## Deploy NUC monitoring and the separate temporary host exporter
 	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_monitoring.yml
 

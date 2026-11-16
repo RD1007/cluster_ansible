@@ -7,11 +7,12 @@ package/configuration roles. NUC controller and accounting daemons must be align
 with the new build before reconnecting compute nodes. Do not unmask old 25.11
 services or combine its plugins with 26.05. Monitoring deployment is independent.
 
-Brainard-6 (`gatech@brainard-6.cc.gatech.edu`) runs Ubuntu 26.04.1 Desktop.
-The initial deployment uses native systemd services. It leaves the desktop,
-networking, firewall and SSH policy unchanged. No competition nodes are contacted.
-The NUC's public lab address is currently 130.207.113.43; competition addressing
-is still to be agreed.
+For source migration preparation and cutover gates, use
+[the Slurm 26.05.6 migration plan](27-slurm-source-migration.md).
+
+Brainard-6 (`gatech@10.0.0.1`) runs Ubuntu 26.04.1 Desktop. Monitoring uses
+native systemd services and reads existing exporters on the three compute nodes.
+The booth deployment leaves networking, firewall, SSH policy and Slurm unchanged.
 
 ## CPU monitoring on the competition network
 
@@ -39,7 +40,10 @@ id, so hot NVMe devices are not mistaken for CPUs. AMD readings are Tctl, not a
 promise of physical die temperature. Sustained warnings use a provisional 85 C
 when no hardware critical value is exported. The NUC reports 105 C critical,
 so its warning is 95 C. Warning holds for 3 minutes; reported-critical alerts hold
-for 1 minute. A missing package sensor alerts rather than showing a false zero.
+for 30 seconds. Compute Tctl sensors currently export no hardware critical value,
+so severe alerts use a provisional 90 C threshold there. This is an operational
+escalation threshold, not a verified AMD shutdown/damage limit. A missing package
+sensor alerts rather than showing a false zero.
 These alerts do not alter clocks or power limits; review operating thresholds
 against vendor guidance before treating them as an enforcement policy.
 
@@ -56,7 +60,6 @@ The NUC inventory explicitly uses `/usr/bin/sudo.ws`, matching the other Ubuntu
 
 ```bash
 make nuc-monitoring ANSIBLE_ARGS='--limit brainard-6 --ask-become-pass'
-make nuc-slurm-stage ANSIBLE_ARGS='--ask-become-pass'
 ```
 
 Enter the NUC's sudo password locally. Do not put it in chat or Git. The hosts
@@ -84,10 +87,10 @@ It does not restore cluster credentials, migrate state or claim an active contro
 All NUC monitoring listeners are loopback-only. From the remote display computer:
 
 ```bash
-ssh -N -L 3000:127.0.0.1:3000 gatech@brainard-6.cc.gatech.edu
+ssh -N -L 3000:127.0.0.1:3000 -o HostKeyAlias=brainard-6.cc.gatech.edu gatech@10.0.0.1
 ```
 
-Open `http://127.0.0.1:3000/d/phoenix-overview?kiosk&refresh=1m` in that computer's
+Open `http://127.0.0.1:3000/d/phoenix-booth/phoenix-booth-live?kiosk&refresh=15s` in that computer's
 browser. Use the `booth` Viewer account, not `admin`. The browser can be configured
 to open this address at startup once the display computer is selected. No HDMI
 connection to the NUC and no JetKVM session are needed for Grafana.
@@ -108,15 +111,16 @@ plan; do not bind Grafana publicly merely to eliminate the tunnel.
 
 ## Dashboards and alerts
 
-Five dashboards cover cluster overview, GPUs, Slurm, hosts/storage and the NUC.
+Six dashboards cover the booth display, cluster overview, GPUs, Slurm, hosts/storage and the NUC.
 The environment selector separates `cxl`, `nuc` and `phoenix-test`. Competition
 GPU/Slurm queries explicitly select `cluster="cxl"`. Missing data displays
 `NO DATA`; absence is never converted into zero utilization or healthy status.
 
-The NUC self-monitors and scrapes the temporary host now. Competition targets
-are disabled until the cluster returns. GPU, shared-storage and Slurm panels
-will correctly have no data in the meantime. No fake production metrics are
-injected. Tests of failure conditions use promtool fixtures offline.
+The NUC self-monitors and scrapes the three real host/GPU exporters and team PDU.
+The temporary host target is retired. Slurm/textfile health scraping remains
+separate while the partner-owned source migration is underway. Storage-health
+alerts that need those textfiles are not active just because their rules exist.
+No fake production metrics are injected; failure conditions use offline fixtures.
 
 Alerts cover unreachable targets, low disk space, missing mounts/services,
 failed/stale/missing collectors, GPU count and unexpected Slurm capacity.
@@ -128,15 +132,15 @@ false alarms from normal SSH socket activation.
 
 Firing alerts appear in the overview and NUC dashboards. Alertmanager groups
 notifications and inhibits secondary alerts when the same node's target is down.
-The receiver currently sends no external messages. Discord is a later phase;
-store any future webhook privately. An on-screen alert is visible only while
+Discord delivery is enabled with a private webhook; see routing below. An on-screen alert is visible only while
 someone watches, and a failed NUC cannot reliably alert about its own failure.
 
-Scraping/evaluation is every 60 seconds. Storage retention is bounded to 30 days
+NUC self-scraping/general rule evaluation is every 60 seconds. Hardware scrapes
+and CPU/PDU rule evaluation use 15 seconds; GPU exporter collection itself is
+about 30 seconds. Storage retention is bounded to 30 days
 or 50 GB of retained blocks; WAL/head data and temporary work can exceed the block
-limit, so monitor actual disk space. Grafana refreshes every minute. GPU watts
-exclude the rest of the rack. No wall-power compliance claim is made without
-PDU collection; its model, credentials and measurement scope remain pending.
+limit, so monitor actual disk space. The booth dashboard refreshes every 15 seconds.
+GPU watts exclude the rest of the rack; the competition PDU is the rack power source.
 
 ## Temporary test node
 
@@ -259,6 +263,136 @@ hardware validation window. It runs no diagnostics or profiling, changes no caps
 and does not replace the working NVML exporter. The package candidate may need
 review against the nodes' configured repository; do not guess dependency fixes.
 
-Login VM, AI assistant, Discord delivery, PDU integration and competition-network
-activation are deferred. No display-machine auto-login or startup policy has
+Login VM and AI assistant work remain deferred. Discord and PDU collection are
+now deployed; Slurm integration remains partner-owned. No display-machine auto-login or startup policy has
 been changed remotely.
+
+## Discord notifications
+
+The NUC inventory enables native Alertmanager Discord notifications. Keep the
+webhook in ignored `local/nuc-secrets/discord-webhook` (mode 0600). It is installed
+as `/etc/prometheus/discord-webhook`, root-owned and readable by the Prometheus
+service group, with mode 0640. Do not put the URL in inventory, Git or chat.
+
+To apply notification routing without reinstalling monitoring, changing scrape
+targets or contacting compute nodes:
+
+```bash
+ansible-playbook -i inventories/nuc playbooks/nuc_discord.yml --ask-become-pass
+```
+
+Existing warning and critical alerts use Discord, with recovery notifications.
+Normal grouping waits 30 seconds, updates a group after five minutes, and repeats
+unresolved notifications every four hours. Alerts labeled `environment=test`
+remain dashboard-only, so retired practice targets do not notify the team.
+The explicitly named `DiscordDeliveryTest` is the sole test exception.
+
+To intentionally send one test alert and its recovery (this posts to Discord):
+
+```bash
+ssh -o HostKeyAlias=brainard-6.cc.gatech.edu gatech@10.0.0.1 \
+  python3 - < scripts/test-discord-alerts.py
+```
+
+The test checks Alertmanager's Discord notification counters and fails on a
+reported delivery error. It uses the NUC's local API and never reads or displays
+the webhook. Confirm the messages in the intended Discord channel as well.
+
+Notifications survive NUC reboots through the enabled Alertmanager service.
+They require NUC internet access. Only installed, loaded Prometheus rules can
+notify: configuring Discord does not create a PDU collector, restore unavailable
+cluster metrics, or apply power limits. The competition PDU remains the
+requested authoritative source for total power; CPU/GPU and chassis measurements
+must not be presented as equivalent to that meter.
+
+
+## Live booth display and PDU alerts
+
+Apply only the hardware monitoring update on the NUC:
+
+```bash
+make nuc-booth-monitoring ANSIBLE_ARGS='--ask-become-pass'
+```
+
+This installs SNMP Exporter 0.30.1-1 on the NUC only, binds it to loopback,
+loads rules, reads the existing host/GPU exporters and provisions `phoenix-booth`.
+It does not contact bigbang0, change compute software or touch Slurm. It preserves
+unrelated scrape jobs and removes the retired temporary-host job. The full NUC
+monitoring role also retains this configuration when reapplied.
+
+The TV view emphasizes a large Team Power reading from the PDU, power state/history,
+hottest CPU Tctl per node, CPU utilization averaged across each node's logical
+CPUs over two minutes, and utilization/temperature for all 12 individual GPUs.
+The booth display shows CPU and GPU temperatures in Celsius. CPU utilization
+and temperature use tall vertical bars, with additional height for the GPU bars.
+Per-node power bars read each BMC's `SYS_POWER` sensor through the local IPMI
+device every 30 seconds. These are coarse BMC readings, with unverified wall-meter
+calibration; the PDU remains authoritative for total power and competition alerts.
+The three node readings are never added to PDU or GPU watts. Failed readings are
+omitted and samples older than 90 seconds are hidden rather than displayed as zero.
+Install this read-only collector separately from the dashboard:
+
+```bash
+ansible-playbook -i inventories/cn5000 playbooks/cxl_chassis_power.yml
+```
+
+To update only the dashboard without changing services or scrape configuration:
+
+```bash
+ansible-playbook -i inventories/nuc playbooks/nuc_booth_dashboard.yml
+```
+
+The layout uses the booth display's extra vertical space with tall graphs and
+bars; the separate headroom card has been removed. Use the authenticated `booth`
+Viewer account. On the NUC monitor, open localhost directly; remote browsers
+use the SSH tunnel above. No public Grafana listener or anonymous
+access is enabled. It is the organization's default home dashboard.
+
+The team-only Geist IMD3 PDU is `140.221.169.160`, label Team10. Its real-power
+OID is `1.3.6.1.4.1.21239.5.2.3.1.1.9.1`. Phase readings agree with the total;
+they are not added to it again. Credentials remain private in ignored
+`local/nuc-secrets/pdu-snmp.yml`, deployed as `/etc/prometheus/snmp-phoenix.yml`
+with root:prometheus ownership and mode 0640. The collector only issues reads.
+
+| Condition | Hold before firing | Discord behavior |
+| --- | --- | --- |
+| PDU power >= 9,000 W | No additional hold | Warning; repeat every 15 minutes |
+| PDU power >= 9,500 W | No additional hold | Severe; repeat every 5 minutes; suppress lower power warning |
+| PDU reading absent, scrape failed, or sample >= 45 seconds old | 30 seconds | Critical unknown-power alert |
+| CPU >= warning threshold (85 C fallback) | 3 minutes | Warning |
+| CPU >= critical threshold (90 C compute fallback) | 30 seconds | Critical; suppress warning for the same sensor |
+
+PDU warning/severe and CPU critical notifications have zero initial grouping
+wait; polling, evaluation and network delivery still add delay. Recovery messages
+are enabled. This is alerting, not automatic load shedding or power enforcement.
+CPU hardware critical thresholds take precedence where exported. The fallback
+Tctl values are deliberately provisional and should be reviewed against BMC and
+vendor guidance after load testing. No temperatures or power limits are altered.
+
+A failed/stale PDU scrape removes the usable power reading: watts, headroom and
+power status show `NO DATA`, never a fabricated zero or NORMAL state. The GPU and
+CPU count indicators expose missing sensors. Existing live alerts also cover
+unreachable targets, low disk space, GPU count and sustained GPU heat. Shared
+mount/textfile and Slurm service rules require their separate collector integration.
+
+Acceptance on November 16 verified ten healthy targets, six CPU sensors, twelve
+GPU series, the phase sum, enabled boot services and loopback listeners. Offline
+promtool tests covered 8,999/9,000/9,499/9,500/10,100 W, recovery, failed scrapes,
+missing metrics and stale samples. CPU tests covered the severe fallback,
+reported-threshold precedence, hold time and recovery. A browser using the booth
+Viewer account rendered the live display and browser-only severe/missing-data
+fixtures without errors; no synthetic power/temperature was inserted into the
+server. The PDU was about 2.4 kW during acceptance. A repeated deployment made no
+changes before the CPU severe-alert update.
+
+Re-run the offline checks with the installed Prometheus version's `promtool`:
+
+```bash
+python tests/test_pdu_alerts.py /path/to/promtool
+python tests/test_cpu_alerts.py /path/to/promtool
+python tests/test_nuc_dashboards.py /path/to/promtool
+```
+
+Monitoring backups include the Grafana SQLite online backup, dashboard JSON,
+Prometheus/Alertmanager/private SNMP configuration, and the SNMP exporter service
+override. Treat these archives as credentials and keep them outside Git.

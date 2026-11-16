@@ -1,0 +1,26 @@
+---
+- name: Check only local NUC prerequisites without traversing shared storage
+  hosts: nuc
+  gather_facts: false
+  become: true
+  vars_files:
+    - ../vars/slurm-source.yml
+  tasks:
+    - name: Require the reviewed NUC
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'brainard-6'
+          - ansible_host == '10.0.0.1'
+
+    - name: Read local service database network and authentication metadata
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/slurm-source-nuc-preflight.py') }}"
+      register: slurm_source_preflight
+      changed_when: false
+
+    - name: Report readiness without exposing database or MUNGE credentials
+      ansible.builtin.debug:
+        msg: "{{ slurm_source_preflight.stdout | from_json }}"

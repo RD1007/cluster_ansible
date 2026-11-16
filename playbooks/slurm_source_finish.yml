@@ -1,0 +1,60 @@
+---
+# Recovery entry point after software installation but before database import.
+- name: Verify the final checkpoint before resuming activation
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  tasks:
+    - name: Require the reviewed stopped-state backup
+      vars:
+        checkpoint: "{{ lookup('ansible.builtin.file', slurm_source_final_backup_dir ~ '/INDEX.json') | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - slurm_source_migration_apply | default(false) | bool
+          - not checkpoint.final_stopped_state_backup_required
+          - checkpoint.archives.keys() | sort == ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+
+- name: Check source executables before activating the restored state
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require Slurm identity access to the published executables
+      ansible.builtin.command:
+        argv: [runuser, -u, slurm, --, test, -x, "{{ slurm_source_prefix }}/sbin/slurmd"]
+      changed_when: false
+
+    - name: Verify the published source version
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/sbin/slurmd", -V]
+      register: slurm_source_published_version
+      changed_when: false
+      failed_when: slurm_source_published_version.stdout | trim != 'slurm 26.05.6'
+
+    - name: Verify installed compute units with accessible public executables
+      ansible.builtin.command:
+        argv: [systemd-analyze, verify, slurmd.service]
+      when: inventory_hostname != 'brainard-6'
+      changed_when: false
+
+    - name: Refresh the stopped source accounting snapshot privately
+      ansible.builtin.command:
+        argv: [mariadb-dump, --single-transaction, --quick, --skip-lock-tables, --databases, slurm_acct_db]
+      register: slurm_source_sql_dump
+      changed_when: false
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Refresh the protected source database authentication definition
+      ansible.builtin.command:
+        argv: [mariadb, --batch, --raw, --skip-column-names, --execute, "SHOW CREATE USER 'slurm'@'localhost'"]
+      register: slurm_source_database_user_ddl
+      changed_when: false
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+- name: Restore and activate the source deployment
+  ansible.builtin.import_playbook: slurm_source_activate.yml

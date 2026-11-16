@@ -1,0 +1,250 @@
+---
+- name: Require explicit migration execution
+  ansible.builtin.assert:
+    that:
+      - slurm_source_migration_apply | default(false) | bool
+      - slurm_source_topology_validated | bool
+      - slurm_source_pmix_validated | bool
+
+- name: Preserve the Slurm service group
+  ansible.builtin.group:
+    name: slurm
+    gid: "{{ slurm_source_slurm_gid }}"
+    system: true
+
+- name: Preserve the Slurm service identity
+  ansible.builtin.user:
+    name: slurm
+    uid: "{{ slurm_source_slurm_uid }}"
+    group: slurm
+    home: /nonexistent
+    shell: /usr/sbin/nologin
+    create_home: false
+    system: true
+
+- name: Publish the validated prefix atomically and preserve its predecessor
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import hashlib,json,os,pathlib,shutil,tempfile,time
+        source=pathlib.Path('/var/tmp/phoenix-slurm-validation-1d8b01fc1153/utilities/slurm/26.05.6')
+        target=pathlib.Path('/srv/cxl/utilities/slurm/26.05.6')
+        assert source.is_dir() and target.is_dir()
+        ready=pathlib.Path(tempfile.mkdtemp(prefix='.source-26.05.6-',dir=target.parent))
+        shutil.copytree(source,ready,symlinks=True,dirs_exist_ok=True)
+        for path in [ready, *ready.rglob("*")]:
+            if path.is_symlink():continue
+            path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o111 else 0o644)
+        for relative in ['bin/srun','sbin/slurmctld','sbin/slurmdbd','sbin/slurmd','lib/slurm/mpi_pmix_v5.so']:
+            assert hashlib.sha256((source/relative).read_bytes()).digest()==hashlib.sha256((ready/relative).read_bytes()).digest()
+        previous=target.with_name('26.05.6.pre-cutover-'+time.strftime('%Y%m%dT%H%M%SZ',time.gmtime()))
+        os.rename(target,previous)
+        try:os.rename(ready,target)
+        except BaseException:
+            os.rename(previous,target)
+            raise
+        print(json.dumps({'published':str(target),'previous_prefix':str(previous)}))
+  when: inventory_hostname == 'cxl09'
+  changed_when: true
+
+- name: Create local configuration and log directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ item.owner }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /etc/slurm, owner: root, mode: '0755'}
+    - {path: /var/log/slurm, owner: slurm, mode: '0755'}
+    - {path: /var/spool/slurmd, owner: root, mode: '0755'}
+    - {path: /var/lib/slurm/job-namespaces, owner: root, mode: '0700'}
+
+- name: Require public executable access as the Slurm service identity
+  ansible.builtin.command:
+    argv: [runuser, -u, slurm, --, test, -x, "{{ slurm_source_prefix }}/sbin/slurmd"]
+  changed_when: false
+
+- name: Create the shared public configuration directory on cxl09
+  ansible.builtin.file:
+    path: "{{ slurm_source_config_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: inventory_hostname == 'cxl09'
+
+- name: Publish public configuration for shared-prefix clients
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
+    dest: "{{ slurm_source_config_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+  when: inventory_hostname == 'cxl09'
+
+- name: Install matching local public configuration
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
+    dest: "/etc/slurm/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+
+- name: Create versioned local PAM library directory
+  ansible.builtin.file:
+    path: "{{ slurm_source_pam_install_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  when: inventory_hostname != 'brainard-6'
+
+- name: Install matching PAM and its local API dependency independently of NFS
+  ansible.builtin.unarchive:
+    src: "{{ playbook_dir }}/../local/slurm-install-audit/pam-local-26.05.6.tar.gz"
+    dest: "{{ slurm_source_pam_install_dir }}"
+    owner: root
+    group: root
+  when: inventory_hostname != 'brainard-6'
+
+- name: Verify PAM loads its matching API locally
+  ansible.builtin.command:
+    argv: [ldd, "{{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so"]
+  register: slurm_source_install_pam_ldd
+  changed_when: false
+  failed_when: >-
+    slurm_source_install_pam_ldd.rc != 0 or
+    'not found' in slurm_source_install_pam_ldd.stdout or
+    '/utilities/' in slurm_source_install_pam_ldd.stdout or
+    (slurm_source_pam_install_dir ~ '/libslurm.so.45') not in slurm_source_install_pam_ldd.stdout
+  when: inventory_hostname != 'brainard-6'
+
+- name: Keep existing compute PAM enforcement using the new absolute module path
+  ansible.builtin.blockinfile:
+    path: /etc/pam.d/sshd
+    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
+    block: |
+      account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
+      account required {{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
+      @include cxl-slurm-session
+    backup: true
+  when: inventory_hostname in ['cxl05', 'cxl07']
+
+- name: Verify SSH configuration before proceeding
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false
+
+- name: Remove only the reviewed distribution Slurm packages without purging
+  ansible.builtin.apt:
+    name: "{{ slurm_source_distribution_packages.stdout | from_json }}"
+    state: absent
+    purge: false
+    autoremove: false
+    policy_rc_d: 101
+  when: slurm_source_distribution_packages.stdout | from_json | length > 0
+
+- name: Remove the reviewed legacy configless executable override
+  ansible.builtin.file:
+    path: /etc/systemd/system/slurmd.service.d/override.conf
+    state: absent
+  when: inventory_hostname != 'brainard-6'
+
+- name: Retire only the unreachable legacy export entry
+  ansible.builtin.replace:
+    path: /etc/fstab
+    regexp: '^(scc26-n1:/export/scc26[ \t]+/export/scc26[ \t]+nfs[^\n]*)$'
+    replace: '# Retired unreachable legacy export during source migration: \1'
+    backup: true
+  when: inventory_hostname in ['cxl07', 'cxl09']
+
+- name: Normalize only the managed cluster names in local hosts files
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import pathlib,tempfile,os,stat
+        p=pathlib.Path('/etc/hosts');before=p.read_text();meta=p.stat()
+        mapping={'brainard-6':'10.0.0.1','brainard-6.cc.gatech.edu':'10.0.0.1',
+                 'cxl-admin.scc.gatech.edu':'10.0.0.1','cxl05':'10.0.0.5','cxl07':'10.0.0.7','cxl09':'10.0.0.9'}
+        lines=[]
+        for line in before.splitlines():
+            if line in ['# BEGIN PHOENIX SOURCE SLURM HOSTS','# END PHOENIX SOURCE SLURM HOSTS']:continue
+            body,mark,comment=line.partition('#');words=body.split()
+            if len(words)>1 and any(alias in mapping for alias in words[1:]):
+                kept=[alias for alias in words[1:] if alias not in mapping]
+                if kept:lines.append(words[0]+' '+ ' '.join(kept)+(' #'+comment if mark else ''))
+            else:lines.append(line)
+        lines+=['# BEGIN PHOENIX SOURCE SLURM HOSTS',
+                '10.0.0.1 brainard-6 brainard-6.cc.gatech.edu cxl-admin.scc.gatech.edu',
+                '10.0.0.5 cxl05','10.0.0.7 cxl07','10.0.0.9 cxl09',
+                '# END PHOENIX SOURCE SLURM HOSTS']
+        after='\n'.join(lines)+'\n'
+        if after!=before:
+            fd,name=tempfile.mkstemp(prefix='.hosts-source-',dir='/etc')
+            with os.fdopen(fd,'w') as f:f.write(after)
+            os.chmod(name,stat.S_IMODE(meta.st_mode));os.chown(name,meta.st_uid,meta.st_gid);os.replace(name,p)
+            print('changed')
+  register: slurm_source_install_hosts_update
+  changed_when: slurm_source_install_hosts_update.stdout == 'changed'
+
+- name: Provide source paths to login shells
+  ansible.builtin.copy:
+    dest: /etc/profile.d/slurm-source.sh
+    content: |
+      export SLURM_HOME={{ slurm_source_prefix }}
+      export PATH="$SLURM_HOME/bin:$SLURM_HOME/sbin:$PATH"
+      export SLURM_CONF=/etc/slurm/slurm.conf
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Preserve the namespace-safe PMIx hash setting
+  ansible.builtin.lineinfile:
+    path: "{{ slurm_source_pmix_mca_file }}"
+    regexp: '^\s*gds\s*='
+    line: gds = hash
+    state: present
+  when: inventory_hostname != 'brainard-6'
+
+- name: Remove the old accounting mask only on the new controller
+  ansible.builtin.command:
+    argv: [systemctl, unmask, slurmctld, slurmdbd]
+  when: inventory_hostname == 'brainard-6'
+  changed_when: true
+
+- name: Install source control-plane units only on the NUC
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.service.j2"
+    dest: "/etc/systemd/system/{{ item }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [slurmctld, slurmdbd]
+  when: inventory_hostname == 'brainard-6'
+
+- name: Install source compute unit only on compute hosts
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/slurmd.service.j2"
+    dest: /etc/systemd/system/slurmd.service
+    owner: root
+    group: root
+    mode: "0644"
+  when: inventory_hostname != 'brainard-6'
+
+- name: Reload unit definitions without starting services
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+
+- name: Verify the installed source unit syntax
+  ansible.builtin.command:
+    argv: [systemd-analyze, verify, slurmd.service]
+  when: inventory_hostname != 'brainard-6'
+  changed_when: false

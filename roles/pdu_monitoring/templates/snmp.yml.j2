@@ -1,0 +1,30 @@
+auths:
+  phoenix_pdu:
+    version: 2
+    community: {{ pdu_monitoring_private.community | to_json }}
+modules:
+  phoenix_pdu:
+    get:
+      - 1.3.6.1.4.1.21239.5.2.3.1.1.9.1
+      - 1.3.6.1.4.1.21239.5.2.3.2.1.12.1
+      - 1.3.6.1.4.1.21239.5.2.3.2.1.12.2
+      - 1.3.6.1.4.1.21239.5.2.3.2.1.12.3
+    retries: 1
+    timeout: 2s
+    metrics:
+      - name: phoenix_pdu_power_watts
+        oid: 1.3.6.1.4.1.21239.5.2.3.1.1.9.1
+        type: gauge
+        help: Authoritative team PDU total real power in watts.
+      - name: phoenix_pdu_phase_ab_power_watts
+        oid: 1.3.6.1.4.1.21239.5.2.3.2.1.12.1
+        type: gauge
+        help: PDU phase AB real power in watts. Do not add to the total a second time.
+      - name: phoenix_pdu_phase_bc_power_watts
+        oid: 1.3.6.1.4.1.21239.5.2.3.2.1.12.2
+        type: gauge
+        help: PDU phase BC real power in watts. Do not add to the total a second time.
+      - name: phoenix_pdu_phase_ca_power_watts
+        oid: 1.3.6.1.4.1.21239.5.2.3.2.1.12.3
+        type: gauge
+        help: PDU phase CA real power in watts. Do not add to the total a second time.

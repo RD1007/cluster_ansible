@@ -6,6 +6,31 @@ route:
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
+{% if nuc_monitoring_discord_enabled %}
+  routes:
+    # A deliberate delivery test may use a test environment label.
+    - receiver: discord
+      matchers: ['alertname="DiscordDeliveryTest"']
+      group_wait: 5s
+      group_interval: 10s
+    - receiver: dashboard-only
+      matchers: ['environment="test"']
+    - receiver: discord
+      matchers: ['category="power"', 'severity="critical"']
+      group_wait: 0s
+      group_interval: 15s
+      repeat_interval: 5m
+    - receiver: discord
+      matchers: ['category="power"', 'severity="warning"']
+      group_wait: 0s
+      group_interval: 15s
+      repeat_interval: 15m
+    - receiver: discord
+      matchers: ['alertname="CPUTemperatureCritical"']
+      group_wait: 0s
+      group_interval: 30s
+      repeat_interval: 15m
+{% endif %}
 receivers:
   - name: dashboard-only
 {% if nuc_monitoring_discord_enabled %}
@@ -18,3 +43,9 @@ inhibit_rules:
   - source_matchers: ['alertname="TargetDown"']
     target_matchers: ['alertname!="TargetDown"']
     equal: [cluster, node]
+  - source_matchers: ['alertname="RackPowerSevere"']
+    target_matchers: ['alertname="RackPowerWarning"']
+    equal: [cluster, node, instance]
+  - source_matchers: ['alertname="CPUTemperatureCritical"']
+    target_matchers: ['alertname="CPUTemperatureWarning"']
+    equal: [cluster, node, instance, chip, sensor]

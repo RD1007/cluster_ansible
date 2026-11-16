@@ -70,6 +70,23 @@
     validate: /usr/bin/promtool check rules %s
   notify: Restart NUC Prometheus
 
+- name: Prepare the PDU collector when booth hardware monitoring is enabled
+  ansible.builtin.include_role:
+    name: pdu_monitoring
+    public: true
+  when: nuc_monitoring_booth_enabled | bool
+
+- name: Install booth power rules before validating the scrape configuration
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-pdu-alerts.yml"
+    dest: /etc/prometheus/phoenix-pdu-alerts.yml
+    owner: root
+    group: prometheus
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  when: nuc_monitoring_booth_enabled | bool
+  notify: Restart NUC Prometheus
+
 - name: Configure Prometheus scrape targets
   ansible.builtin.template:
     src: prometheus.yml.j2
@@ -95,36 +112,8 @@
     mode: "0644"
   notify: Restart NUC Prometheus
 
-- name: Validate the private Discord webhook on the controller
-  ansible.builtin.assert:
-    that: >-
-      lookup('ansible.builtin.file', nuc_monitoring_discord_webhook_file) | trim
-      is match('^https://discord.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$')
-  delegate_to: localhost
-  become: false
-  when: nuc_monitoring_discord_enabled | bool
-  no_log: true
-
-- name: Install the private webhook readable only by the Alertmanager account
-  ansible.builtin.copy:
-    src: "{{ nuc_monitoring_discord_webhook_file }}"
-    dest: /etc/prometheus/discord-webhook
-    owner: root
-    group: prometheus
-    mode: "0640"
-  when: nuc_monitoring_discord_enabled | bool
-  no_log: true
-  notify: Restart NUC Alertmanager
-
-- name: Configure dashboard-only alert routing
-  ansible.builtin.template:
-    src: alertmanager.yml.j2
-    dest: /etc/prometheus/alertmanager.yml
-    owner: root
-    group: prometheus
-    mode: "0640"
-    validate: /usr/bin/amtool check-config %s
-  notify: Restart NUC Alertmanager
+- name: Configure notification routing independently of scrape targets
+  ansible.builtin.include_tasks: notifications.yml
 
 - name: Keep Alertmanager local with no gossip listener
   ansible.builtin.copy:
@@ -146,9 +135,10 @@
     # YAML folding creates one assignment containing all literal arguments.
     content: >
       ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
-      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server).service
+      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server{{ '|slurmctld|slurmdbd|munge|mariadb'
+         if nuc_monitoring_slurm_source_enabled else '' }}).service
       {{ '--collector.textfile.directory=' ~ (bmc_power_textfile_dir | default('/var/lib/prometheus/node-exporter'))
-         if bmc_power_enabled | default(false) else '' }}"
+         if (bmc_power_enabled | default(false) or nuc_monitoring_slurm_source_enabled) else '' }}"
     mode: "0644"
   notify: Restart NUC Node Exporter
 
@@ -295,3 +285,7 @@
     cmd: validate_nuc.py
     executable: /usr/bin/python3
   changed_when: false
+
+- name: Apply and verify the authenticated booth home dashboard
+  ansible.builtin.include_tasks: booth.yml
+  when: nuc_monitoring_booth_enabled | bool

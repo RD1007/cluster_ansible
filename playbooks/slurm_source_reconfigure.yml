@@ -1,0 +1,42 @@
+---
+- name: Keep reviewed source public configuration consistent
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require a completed source deployment marker
+      ansible.builtin.stat:
+        path: /etc/slurm/source-migration-ready
+      register: slurm_source_ready_marker
+
+    - name: Refuse reconfiguration of an unstaged host
+      ansible.builtin.assert:
+        that: slurm_source_ready_marker.stat.exists
+
+    - name: Keep local public source configuration current
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
+        dest: "/etc/slurm/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+
+    - name: Keep shared public client configuration current
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
+        dest: "{{ slurm_source_config_dir }}/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+      when: inventory_hostname == 'cxl09'
+
+    - name: Apply the configuration through the sole NUC controller
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", reconfigure]
+      when: inventory_hostname == 'brainard-6'
+      changed_when: true

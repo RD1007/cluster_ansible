@@ -1,0 +1,1298 @@
+{
+  "uid": "phoenix-booth",
+  "title": "Phoenix \u00b7 Booth Live",
+  "tags": [
+    "phoenix",
+    "booth",
+    "competition"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 9,
+  "editable": false,
+  "refresh": "15s",
+  "time": {
+    "from": "now-30m",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": [
+      "15s",
+      "30s",
+      "1m"
+    ]
+  },
+  "templating": {
+    "list": []
+  },
+  "annotations": {
+    "list": []
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "TEAM POWER \u00b7 PDU",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Authoritative team PDU total. Warning at 9,000 W; severe at 9,500 W. Competition limit 10,000 W.",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 19,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_rack_power_watts{cluster=\"cxl\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "suffix: W",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 9000
+              },
+              {
+                "color": "red",
+                "value": 9500
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 104,
+          "titleSize": 28
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "POWER STATUS",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 19,
+        "y": 0,
+        "w": 5,
+        "h": 6
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "(phoenix_rack_power_watts{cluster=\"cxl\"} >= bool 9000) + (phoenix_rack_power_watts{cluster=\"cxl\"} >= bool 9500)",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 2
+              }
+            ]
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "NORMAL",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "WARNING",
+                  "color": "orange"
+                },
+                "2": {
+                  "text": "SEVERE",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "background_solid",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 40,
+          "titleSize": 18
+        }
+      }
+    },
+    {
+      "id": 5,
+      "title": "RACK POWER \u00b7 WARNING 9,000 W \u00b7 SEVERE 9,500 W",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 6,
+        "w": 14,
+        "h": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_rack_power_watts{cluster=\"cxl\"}",
+          "legendFormat": "PDU total",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 9000
+              },
+              {
+                "color": "red",
+                "value": 9500
+              },
+              {
+                "color": "dark-red",
+                "value": 10000
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "min": 0,
+          "max": 11000
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "CPU TEMPERATURE \u00b7 HOTTEST PACKAGE PER NODE \u00b7 \u00b0C",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Hottest of the two CPU Tctl sensors per node in Celsius. Provisional warning 85 C for 3 minutes; severe 90 C for 30 seconds when no hardware critical value is exported. These are operational alerts, not AMD damage limits.",
+      "gridPos": {
+        "x": 14,
+        "y": 6,
+        "w": 10,
+        "h": 13
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(node) (phoenix_cpu_temperature_celsius{cluster=\"cxl\"})",
+          "legendFormat": "{{node}}",
+          "instant": false,
+          "range": true
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 85.0
+              },
+              {
+                "color": "red",
+                "value": 90.0
+              }
+            ]
+          },
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "linear",
+            "lineWidth": 2,
+            "fillOpacity": 10,
+            "spanNulls": false,
+            "showPoints": "never",
+            "thresholdsStyle": {
+              "mode": "line"
+            }
+          },
+          "min": 20.0,
+          "max": 100.0
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "calcs": []
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      }
+    },
+    {
+      "id": 19,
+      "title": "NODE POWER \u00b7 BMC SYS_POWER",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Per-node BMC SYS_POWER sensor readings in watts. Coarse hardware telemetry; coverage and calibration have not been validated against separate wall meters. Do not sum with GPU power or use instead of the authoritative PDU total. Missing, failed or stale readings are omitted.",
+      "gridPos": {
+        "x": 0,
+        "y": 19,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (node) (node_bmc_sys_power_watts{cluster=\"cxl\"} and on(instance,job) (node_bmc_sys_power_collection_success{cluster=\"cxl\"} == 1) and on(instance,job) (time() - node_bmc_sys_power_timestamp_seconds{cluster=\"cxl\"} < 90))",
+          "legendFormat": "{{node}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "min": 0,
+          "max": 5000
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 38,
+          "titleSize": 24
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 17,
+      "title": "CPU UTILIZATION \u00b7 PER NODE",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "CPU busy percentage averaged across all logical CPUs on each node, over the last two minutes. Includes time spent waiting for I/O. Missing metrics remain NO DATA.",
+      "gridPos": {
+        "x": 8,
+        "y": 19,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "clamp(100 * (1 - avg by (node) (rate(node_cpu_seconds_total{cluster=\"cxl\",job=~\"cxl-hosts-cpu|cxl-hosts-and-slurm\",mode=\"idle\"}[2m]))), 0, 100)",
+          "legendFormat": "{{node}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 50
+              }
+            ]
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 38,
+          "titleSize": 24
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 18,
+      "title": "CPU TEMPERATURE \u00b7 PER NODE \u00b7 \u00b0C",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Hottest of the two CPU Tctl sensors per node in Celsius. Provisional warning 85 C for 3 minutes; severe 90 C for 30 seconds when no hardware critical value is exported. These are operational alerts, not AMD damage limits.",
+      "gridPos": {
+        "x": 16,
+        "y": 19,
+        "w": 8,
+        "h": 12
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by(node) (phoenix_cpu_temperature_celsius{cluster=\"cxl\"})",
+          "legendFormat": "{{node}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 85.0
+              },
+              {
+                "color": "red",
+                "value": 90.0
+              }
+            ]
+          },
+          "min": 20.0,
+          "max": 100.0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 38,
+          "titleSize": 24
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 7,
+      "title": "CXL05 \u00b7 GPU UTILIZATION",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Four physical GPUs, individually labeled. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
+      "gridPos": {
+        "x": 0,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl05\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl05\"})",
+          "legendFormat": "GPU {{index}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 50
+              }
+            ]
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 28,
+          "titleSize": 18
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 9,
+      "title": "CXL07 \u00b7 GPU UTILIZATION",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Four physical GPUs, individually labeled. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
+      "gridPos": {
+        "x": 8,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl07\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl07\"})",
+          "legendFormat": "GPU {{index}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 50
+              }
+            ]
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 28,
+          "titleSize": 18
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 11,
+      "title": "CXL09 \u00b7 GPU UTILIZATION",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Four physical GPUs, individually labeled. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
+      "gridPos": {
+        "x": 16,
+        "y": 31,
+        "w": 8,
+        "h": 7
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\"})",
+          "legendFormat": "GPU {{index}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 50
+              }
+            ]
+          },
+          "min": 0,
+          "max": 100
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 28,
+          "titleSize": 18
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 8,
+      "title": "CXL05 \u00b7 GPU TEMPERATURE \u00b7 \u00b0C",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Four physical GPUs, individually labeled. Temperatures are in Celsius. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
+      "gridPos": {
+        "x": 0,
+        "y": 38,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl05\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl05\"}",
+          "legendFormat": "GPU {{index}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75.0
+              },
+              {
+                "color": "orange",
+                "value": 80.0
+              },
+              {
+                "color": "red",
+                "value": 90.0
+              }
+            ]
+          },
+          "min": 0.0,
+          "max": 100.0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 34,
+          "titleSize": 22
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 10,
+      "title": "CXL07 \u00b7 GPU TEMPERATURE \u00b7 \u00b0C",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Four physical GPUs, individually labeled. Temperatures are in Celsius. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
+      "gridPos": {
+        "x": 8,
+        "y": 38,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl07\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl07\"}",
+          "legendFormat": "GPU {{index}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75.0
+              },
+              {
+                "color": "orange",
+                "value": 80.0
+              },
+              {
+                "color": "red",
+                "value": 90.0
+              }
+            ]
+          },
+          "min": 0.0,
+          "max": 100.0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 34,
+          "titleSize": 22
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 12,
+      "title": "CXL09 \u00b7 GPU TEMPERATURE \u00b7 \u00b0C",
+      "type": "bargauge",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Four physical GPUs, individually labeled. Temperatures are in Celsius. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
+      "gridPos": {
+        "x": 16,
+        "y": 38,
+        "w": 8,
+        "h": 10
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\"}",
+          "legendFormat": "GPU {{index}}",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "yellow",
+                "value": 75.0
+              },
+              {
+                "color": "orange",
+                "value": 80.0
+              },
+              {
+                "color": "red",
+                "value": 90.0
+              }
+            ]
+          },
+          "min": 0.0,
+          "max": 100.0
+        },
+        "overrides": []
+      },
+      "options": {
+        "orientation": "vertical",
+        "displayMode": "gradient",
+        "showUnfilled": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "text": {
+          "valueSize": 34,
+          "titleSize": 22
+        },
+        "sizing": "auto",
+        "minVizHeight": 10,
+        "minVizWidth": 0
+      }
+    },
+    {
+      "id": 13,
+      "title": "GPUs REPORTING \u00b7 EXPECT 12",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(nvidia_smi_temperature_gpu{cluster=\"cxl\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 12
+              },
+              {
+                "color": "orange",
+                "value": 13
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 56,
+          "titleSize": 18
+        }
+      }
+    },
+    {
+      "id": 14,
+      "title": "CPU SENSORS \u00b7 EXPECT 6",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 5,
+        "y": 48,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(phoenix_cpu_temperature_celsius{cluster=\"cxl\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 6
+              },
+              {
+                "color": "orange",
+                "value": 7
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 56,
+          "titleSize": 18
+        }
+      }
+    },
+    {
+      "id": 15,
+      "title": "HOSTS REACHABLE \u00b7 EXPECT 3",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 10,
+        "y": 48,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(up{cluster=\"cxl\",job=~\"cxl-hosts-cpu|cxl-hosts-and-slurm\"})",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 3
+              },
+              {
+                "color": "orange",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 56,
+          "titleSize": 18
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "PDU LINK \u00b7 1 = ONLINE",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "Exporter availability. A missing power reading is UNKNOWN, never zero watts.",
+      "gridPos": {
+        "x": 15,
+        "y": 48,
+        "w": 5,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{cluster=\"cxl\",job=\"team-pdu\"}",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 1
+              }
+            ]
+          },
+          "min": 0,
+          "max": 1
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 56,
+          "titleSize": 18
+        }
+      }
+    },
+    {
+      "id": 20,
+      "title": "NODE POWER SENSORS \u00b7 EXPECT 3",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "description": "",
+      "gridPos": {
+        "x": 20,
+        "y": 48,
+        "w": 4,
+        "h": 3
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "count(max by (node) (node_bmc_sys_power_watts{cluster=\"cxl\"} and on(instance,job) (node_bmc_sys_power_collection_success{cluster=\"cxl\"} == 1) and on(instance,job) (time() - node_bmc_sys_power_timestamp_seconds{cluster=\"cxl\"} < 90)))",
+          "legendFormat": "",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA",
+          "decimals": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "red",
+                "value": null
+              },
+              {
+                "color": "green",
+                "value": 3
+              },
+              {
+                "color": "orange",
+                "value": 4
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "orientation": "horizontal",
+        "textMode": "value",
+        "colorMode": "value",
+        "graphMode": "none",
+        "text": {
+          "valueSize": 56,
+          "titleSize": 18
+        }
+      }
+    }
+  ],
+  "links": [],
+  "graphTooltip": 1
+}

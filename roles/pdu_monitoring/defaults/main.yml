@@ -1,0 +1,9 @@
+---
+pdu_monitoring_enabled: false
+pdu_monitoring_package: prometheus-snmp-exporter=0.30.1-1
+pdu_monitoring_credentials_file: "{{ playbook_dir }}/../local/nuc-secrets/pdu-snmp.yml"
+pdu_monitoring_private: "{{ lookup('ansible.builtin.file', pdu_monitoring_credentials_file) | from_yaml }}"
+pdu_monitoring_host: "{{ pdu_monitoring_private.address }}"
+pdu_monitoring_warning_watts: 9000
+pdu_monitoring_severe_watts: 9500
+pdu_monitoring_limit_watts: 10000

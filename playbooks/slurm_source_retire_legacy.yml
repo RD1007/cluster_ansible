@@ -1,0 +1,110 @@
+---
+- name: Retire the old accounting server after the NUC acceptance checks
+  hosts: storage
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require the reviewed storage host
+      ansible.builtin.assert:
+        that: inventory_hostname == 'cxl09'
+
+    - name: Require the new controller to be responding first
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", ping]
+      environment:
+        SLURM_CONF: /etc/slurm/slurm.conf
+      delegate_to: brainard-6
+      register: slurm_source_retire_ping
+      changed_when: false
+      failed_when: slurm_source_retire_ping.rc != 0 or 'UP' not in slurm_source_retire_ping.stdout
+
+    - name: Require new accounting service health before retiring the old database
+      ansible.builtin.command:
+        argv: [systemctl, is-active, slurmdbd]
+      delegate_to: brainard-6
+      changed_when: false
+
+    - name: Require old controller and accounting services to remain inactive
+      ansible.builtin.command:
+        argv: [systemctl, show, "{{ item }}", -p, ActiveState, --value]
+      loop: [slurmctld, slurmdbd]
+      register: slurm_source_retire_daemons
+      changed_when: false
+      failed_when: slurm_source_retire_daemons.stdout | trim not in ['inactive', 'failed']
+
+    - name: Read the old database state
+      ansible.builtin.command:
+        argv: [systemctl, show, mariadb, -p, ActiveState, --value]
+      register: slurm_source_retire_database
+      changed_when: false
+
+    - name: Verify the old database has no unrelated schemas or active consumers
+      ansible.builtin.command:
+        argv:
+          - mariadb
+          - --batch
+          - --skip-column-names
+          - --execute
+          - >-
+            SELECT COUNT(*) FROM information_schema.SCHEMATA WHERE SCHEMA_NAME NOT IN
+            ('information_schema','mysql','performance_schema','sys','slurm_acct_db');
+            SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE ID != CONNECTION_ID();
+      register: slurm_source_retire_database_consumers
+      changed_when: false
+      failed_when: slurm_source_retire_database_consumers.stdout.splitlines() != ['0', '0']
+      when: slurm_source_retire_database.stdout | trim == 'active'
+
+    - name: Stop and disable the old database while preserving all recovery data
+      ansible.builtin.systemd_service:
+        name: mariadb
+        state: stopped
+        enabled: false
+
+    - name: Remove the intentionally retired database from local service health checks
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json,pathlib
+            path=pathlib.Path('/etc/cxl-exporters/health.json')
+            data=json.loads(path.read_text())
+            if 'mariadb.service' in data['services']:
+                data['services'].remove('mariadb.service')
+                path.write_text(json.dumps(data,indent=2)+'\n');print('changed')
+      register: slurm_source_retire_health
+      changed_when: slurm_source_retire_health.stdout == 'changed'
+
+    - name: Refresh storage node health without restarting NFS
+      ansible.builtin.systemd_service:
+        name: cxl-health-metrics.service
+        state: started
+
+- name: Replace the obsolete NUC staging note with the active deployment record
+  hosts: nuc
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Check for the historical staging note
+      ansible.builtin.stat:
+        path: /etc/slurm/NUC-STAGED
+      register: slurm_source_retire_staged_note
+
+    - name: Archive the old staging note for reference
+      ansible.builtin.command:
+        argv: [mv, /etc/slurm/NUC-STAGED, /etc/slurm/NUC-STAGED.pre-source-26.05.6]
+        creates: /etc/slurm/NUC-STAGED.pre-source-26.05.6
+      when: slurm_source_retire_staged_note.stat.exists
+
+    - name: Record the active source controller without credentials
+      ansible.builtin.copy:
+        dest: /etc/slurm/SOURCE-ACTIVE
+        content: |
+          Slurm 26.05.6 source migration completed and tested on 2026-11-16.
+          brainard-6 is the sole controller, accounting daemon and active database host.
+          Compute nodes: cxl05, cxl07, cxl09. Shared prefix: /utilities/slurm/26.05.6.
+          Read docs/27-slurm-source-migration.md before maintenance or recovery.
+          Do not rerun the legacy packaged-Slurm installation or migration playbooks.
+        mode: "0644"

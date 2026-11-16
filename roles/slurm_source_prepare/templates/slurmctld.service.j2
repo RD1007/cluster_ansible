@@ -1,0 +1,26 @@
+[Unit]
+Description=Phoenix Slurm {{ slurm_source_version }} controller
+Wants=network-online.target slurmdbd.service
+After=network-online.target munge.service slurmdbd.service
+Requires=munge.service
+RequiresMountsFor={{ slurm_source_prefix }}
+ConditionPathExists=/etc/slurm/source-migration-ready
+ConditionPathExists={{ slurm_source_head_config_dir }}/slurm.conf
+
+[Service]
+Type=notify
+User=slurm
+Group=slurm
+Environment="PATH={{ slurm_source_prefix }}/bin:{{ slurm_source_prefix }}/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment="SLURM_CONF={{ slurm_source_head_config_dir }}/slurm.conf"
+ExecStart={{ slurm_source_prefix }}/sbin/slurmctld --systemd -f {{ slurm_source_head_config_dir }}/slurm.conf
+StateDirectory=slurmctld
+StateDirectoryMode=0750
+LogsDirectory=slurm
+RuntimeDirectory=slurmctld
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=131072
+
+[Install]
+WantedBy=multi-user.target

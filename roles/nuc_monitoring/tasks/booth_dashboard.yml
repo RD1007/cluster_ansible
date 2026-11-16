@@ -1,0 +1,31 @@
+---
+- name: Require the reviewed NUC dashboard target
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - nuc_monitoring_booth_enabled | bool
+
+- name: Install the TV dashboard without replacing existing dashboards
+  ansible.builtin.copy:
+    src: dashboards/booth.json
+    dest: /var/lib/grafana/phoenix-dashboards/booth.json
+    owner: root
+    group: grafana
+    mode: "0644"
+    backup: true
+
+- name: Wait for Grafana to load the current dashboard definition
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/dashboards/uid/phoenix-booth
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+  register: nuc_monitoring_booth_loaded
+  vars:
+    expected: "{{ lookup('ansible.builtin.file', role_path ~ '/files/dashboards/booth.json') | from_json }}"
+  until: >-
+    nuc_monitoring_booth_loaded.status == 200 and
+    nuc_monitoring_booth_loaded.json.dashboard.panels == expected.panels
+  retries: 20
+  delay: 3
+  no_log: true

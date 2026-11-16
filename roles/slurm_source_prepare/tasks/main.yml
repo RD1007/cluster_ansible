@@ -1,0 +1,67 @@
+---
+- name: Require a laptop-only review bundle and the confirmed deployment layout
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'localhost'
+      - slurm_source_version == '26.05.6'
+      - slurm_source_prefix == '/utilities/slurm/26.05.6'
+      - slurm_source_controller == 'brainard-6'
+      - slurm_source_controller_address == '10.0.0.1'
+      - slurm_source_nodes | map(attribute='name') | sort | list == ['cxl05', 'cxl07', 'cxl09']
+      - slurm_source_nodes | map(attribute='gpus') | sum == slurm_source_expected_gpus
+      - slurm_source_nodes | map(attribute='cpus') | sum == 448
+      - not slurm_source_cutover_ready | bool
+      - >-
+        slurm_source_prepare_bundle_dir | realpath
+        | regex_search('^' ~ ((playbook_dir ~ '/../local') | realpath | regex_escape) ~ '/') is not none
+
+- name: Require internally consistent candidate topology
+  ansible.builtin.assert:
+    that: item.cpus == item.sockets * item.cores_per_socket * item.threads_per_core
+  loop: "{{ slurm_source_nodes }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create private review directories under the ignored local tree
+  ansible.builtin.file:
+    path: "{{ slurm_source_prepare_bundle_dir }}/{{ item }}"
+    state: directory
+    mode: "0700"
+  loop: ['', config, systemd, scripts]
+
+- name: Render configuration candidates and uninstalled service definitions
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ slurm_source_prepare_bundle_dir }}/{{ item.dest }}"
+    mode: "0600"
+  loop:
+    - {src: slurm.conf.j2, dest: config/slurm.conf.candidate}
+    - {src: slurmdbd.conf.j2, dest: config/slurmdbd.conf.example}
+    - {src: cgroup.conf.j2, dest: config/cgroup.conf.candidate}
+    - {src: gres.conf.j2, dest: config/gres.conf.candidate}
+    - {src: job_container.conf.j2, dest: config/job_container.conf.candidate}
+    - {src: pam-adopt.fragment.j2, dest: config/pam-adopt.fragment}
+    - {src: pmix-mca.fragment.j2, dest: config/pmix-mca.fragment}
+    - {src: slurmctld.service.j2, dest: systemd/slurmctld.service}
+    - {src: slurmdbd.service.j2, dest: systemd/slurmdbd.service}
+    - {src: slurmd.service.j2, dest: systemd/slurmd.service}
+    - {src: stage-build.sh.j2, dest: scripts/stage-build.sh}
+    - {src: REVIEW.md.j2, dest: REVIEW.md}
+  loop_control:
+    label: "{{ item.dest }}"
+
+- name: Record unresolved activation gates without credentials
+  ansible.builtin.copy:
+    dest: "{{ slurm_source_prepare_bundle_dir }}/gates.json"
+    content: >-
+      {{ {'version': slurm_source_version, 'controller': slurm_source_controller,
+          'prefix': slurm_source_prefix, 'cutover_ready': false,
+          'topology_validated': slurm_source_topology_validated,
+          'pmix_validated': slurm_source_pmix_validated,
+          'accounting_migrated': slurm_source_accounting_migrated,
+          'live_changes_applied': false} | to_nice_json }}
+    mode: "0600"
+
+- name: Report the private review bundle
+  ansible.builtin.debug:
+    msg: "Prepared {{ slurm_source_prepare_bundle_dir }}. Nothing was deployed and no remote hosts were contacted."

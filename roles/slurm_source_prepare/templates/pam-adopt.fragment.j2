@@ -1,0 +1,10 @@
+# COMPUTE ONLY; merge after testing the new module and gatech's admin bypass.
+# Create {{ slurm_source_admin_group }} with gatech as a member before enabling.
+# Keep the NUC login account stack unchanged.
+account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
+account required {{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
+@include cxl-slurm-session
+# cxl-slurm-session must preserve normal session modules except pam_systemd.
+# /etc/security/cxl-slurm-admins.conf must contain:
+# +:({{ slurm_source_admin_group }}):ALL
+# -:ALL:ALL

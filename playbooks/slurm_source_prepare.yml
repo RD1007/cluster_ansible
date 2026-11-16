@@ -1,0 +1,12 @@
+---
+- name: Render a private Slurm migration review bundle on the laptop only
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files:
+    - ../vars/slurm-source.yml
+  vars:
+    ansible_python_interpreter: "{{ ansible_playbook_python }}"
+  roles:
+    - slurm_source_prepare

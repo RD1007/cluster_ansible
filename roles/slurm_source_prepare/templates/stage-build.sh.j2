@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Reviewable staging build. Does not install into /utilities or manage services.
+set -euo pipefail
+umask 077
+
+mode=${1:---plan}
+source_dir=${2:-/home/gatech/slurm-{{ slurm_source_version }}}
+if [[ "$mode" != --plan && "$mode" != --stage ]]; then
+    echo "Usage: bash $0 [--plan|--stage] [Slurm source directory]" >&2
+    exit 2
+fi
+if [[ "$mode" == --plan ]]; then
+    cat <<'PLAN'
+Build Slurm {{ slurm_source_version }} on cxl09 after its storage is available.
+Configure prefix {{ slurm_source_prefix }} and sysconfdir {{ slurm_source_config_dir }}.
+Explicit PMIx: {{ slurm_source_pmix_prefix }}
+Existing CUDA/NVML: {{ slurm_source_cuda_prefix }}
+Local PAM module directory: {{ slurm_source_pam_directory }}
+Build in a fresh private /var/tmp directory and install using DESTDIR only.
+Build PMI-2 and pam_slurm_adopt; require PMIx, NVML and cgroup v2 artifacts.
+This plan does not compile, install packages, alter live files or start services.
+PLAN
+    exit 0
+fi
+
+[[ $(hostname -s) == cxl09 ]] || { echo 'Stage this build on cxl09 only.' >&2; exit 1; }
+[[ $EUID -ne 0 ]] || { echo 'Run the staging build as gatech, without sudo.' >&2; exit 1; }
+[[ -f "$source_dir/META" && -x "$source_dir/configure" ]] || { echo 'Source tree unavailable.' >&2; exit 1; }
+source_version=$(awk '$1 == "Version:" {print $2}' "$source_dir/META")
+[[ "$source_version" == '{{ slurm_source_version }}' ]] || { echo 'Unexpected source version.' >&2; exit 1; }
+[[ -f '{{ slurm_source_pmix_prefix }}/include/pmix.h' ]] || { echo 'PMIx headers unavailable.' >&2; exit 1; }
+[[ -f '{{ slurm_source_cuda_prefix }}/include/nvml.h' ]] || { echo 'Existing CUDA NVML header unavailable.' >&2; exit 1; }
+
+work_dir=$(mktemp -d /var/tmp/phoenix-slurm-{{ slurm_source_version }}-XXXXXX)
+mkdir "$work_dir/build" "$work_dir/destdir"
+# Copy source locally so an earlier in-tree configuration cannot contaminate it.
+mkdir "$work_dir/source"
+tar -C "$source_dir" --exclude=./build --exclude=./.git -cf - . | tar -C "$work_dir/source" -xf -
+cd "$work_dir/build"
+"$work_dir/source/configure" \
+    --prefix='{{ slurm_source_prefix }}' \
+    --sysconfdir='{{ slurm_source_config_dir }}' \
+    --with-pmix='{{ slurm_source_pmix_prefix }}' \
+    --with-nvml='{{ slurm_source_cuda_prefix }}' \
+    --with-pam_dir='{{ slurm_source_pam_directory }}' > "$work_dir/configure.log" 2>&1
+make -j"${SLURM_BUILD_JOBS:-8}" > "$work_dir/build.log" 2>&1
+make -C contribs/pmi2 -j"${SLURM_BUILD_JOBS:-8}" >> "$work_dir/build.log" 2>&1
+make -C contribs/pam_slurm_adopt -j"${SLURM_BUILD_JOBS:-8}" >> "$work_dir/build.log" 2>&1
+
+# Every install is redirected; there is deliberately no live-install mode.
+make DESTDIR="$work_dir/destdir" install > "$work_dir/install.log" 2>&1
+make -C contribs/pmi2 DESTDIR="$work_dir/destdir" install >> "$work_dir/install.log" 2>&1
+make -C contribs/pam_slurm_adopt DESTDIR="$work_dir/destdir" install >> "$work_dir/install.log" 2>&1
+
+stage_prefix="$work_dir/destdir{{ slurm_source_prefix }}"
+for plugin in gpu_nvml cgroup_v2 task_cgroup proctrack_cgroup auth_munge accounting_storage_mysql namespace_tmpfs; do
+    [[ -s "$stage_prefix/lib/slurm/$plugin.so" ]] || { echo "Missing staged plugin: $plugin" >&2; exit 1; }
+done
+pmix_found=false
+for plugin in "$stage_prefix"/lib/slurm/mpi_pmix*.so; do
+    if [[ -s "$plugin" ]]; then pmix_found=true; fi
+done
+"$pmix_found" || { echo 'PMIx plugin was not built.' >&2; exit 1; }
+[[ -s "$stage_prefix/lib/libpmi2.so" ]] || { echo 'PMI-2 library was not built.' >&2; exit 1; }
+[[ -s "$work_dir/destdir{{ slurm_source_pam_directory }}/pam_slurm_adopt.so" ]] || { echo 'PAM module was not staged.' >&2; exit 1; }
+echo "Staged artifacts: $work_dir/destdir"
+echo 'Not activated. Runtime library/plugin checks and topology validation are still required.'

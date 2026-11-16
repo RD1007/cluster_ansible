@@ -1,0 +1,72 @@
+---
+- name: Authorize the reviewed team keys for the existing NUC gatech login
+  hosts: nuc
+  become: true
+  vars:
+    nuc_team_key_catalog: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../inventories/cxl/group_vars/all/users.yml') | from_yaml).users_ssh_users }}"
+    # Explicit allowlist: adding a guest to the account catalog must not grant gatech access.
+    nuc_team_key_members: [rdillon9, ddiaz66, otasci3, sshi77, mdong72, alambert48]
+    nuc_team_key_selected: "{{ nuc_team_key_catalog | selectattr('name', 'in', nuc_team_key_members) | list }}"
+  tasks:
+    - name: Require the reviewed NUC and complete public-key catalog
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'brainard-6'
+          - ansible_user == 'gatech'
+          - nuc_team_key_selected | map(attribute='name') | sort | list == nuc_team_key_members | sort | list
+          - nuc_team_key_selected | map(attribute='pubkey') | unique | list | length == nuc_team_key_members | length
+
+    - name: Check the existing gatech key file
+      ansible.builtin.stat:
+        path: /home/gatech/.ssh/authorized_keys
+      register: nuc_team_key_file
+
+    - name: Preserve the existing authorized keys before enrollment
+      ansible.builtin.copy:
+        src: /home/gatech/.ssh/authorized_keys
+        remote_src: true
+        dest: "/var/backups/nuc-gatech-authorized-keys-{{ ansible_facts.date_time.iso8601_basic_short }}"
+        owner: root
+        group: root
+        mode: "0600"
+      when: nuc_team_key_file.stat.exists
+
+    - name: Add the reviewed team public keys while preserving all existing keys
+      ansible.posix.authorized_key:
+        user: gatech
+        key: "{{ item.pubkey }}"
+        state: present
+        exclusive: false
+        manage_dir: true
+      loop: "{{ nuc_team_key_selected }}"
+      loop_control:
+        label: "{{ item.name }}"
+
+    - name: Verify all expected fingerprints and safe directory permissions
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import base64, hashlib, json, pathlib, pwd, re, subprocess, sys
+            expected = json.loads(sys.argv[1])
+            home = pathlib.Path('/home/gatech')
+            authorized = home / '.ssh/authorized_keys'
+            uid = pwd.getpwnam('gatech').pw_uid
+            for path, mode in [(home / '.ssh', 0o700), (authorized, 0o600)]:
+                assert path.stat().st_uid == uid, 'Incorrect key ownership'
+                assert path.stat().st_mode & 0o777 == mode, 'Incorrect key permissions'
+            assert home.stat().st_mode & 0o022 == 0, 'Home is writable by others'
+            output = subprocess.check_output(['ssh-keygen', '-lf', str(authorized)], text=True)
+            actual = set(re.findall(r'SHA256:[A-Za-z0-9+/]+', output))
+            for item in expected:
+                blob = base64.b64decode(item['pubkey'].split()[1], validate=True)
+                fingerprint = 'SHA256:' + base64.b64encode(hashlib.sha256(blob).digest()).decode().rstrip('=')
+                assert fingerprint in actual, 'Missing public key for ' + item['name']
+            print('Authorized keys verified for: ' + ', '.join(item['name'] for item in expected))
+          - "{{ nuc_team_key_selected | to_json }}"
+      changed_when: false
+
+    - name: Verify the NUC SSH configuration remains valid
+      ansible.builtin.command: /usr/sbin/sshd -t
+      changed_when: false

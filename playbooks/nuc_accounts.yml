@@ -1,0 +1,6 @@
+---
+- name: Enroll personal NUC logins using existing CXL homes without managing Slurm
+  hosts: nuc
+  become: true
+  roles:
+    - nuc_accounts

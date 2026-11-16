@@ -1,0 +1,38 @@
+# Managed source configuration. Deploy only after the topology/plugin gates pass.
+ClusterName={{ slurm_source_cluster }}
+SlurmctldHost={{ slurm_source_controller }}({{ slurm_source_controller_address }})
+SlurmctldPort={{ slurm_source_controller_port }}
+SlurmdPort={{ slurm_source_compute_port }}
+SlurmUser=slurm
+StateSaveLocation={{ slurm_source_state_dir }}
+SlurmdSpoolDir=/var/spool/slurmd
+SlurmctldLogFile=/var/log/slurm/slurmctld.log
+SlurmdLogFile=/var/log/slurm/slurmd.log
+SlurmctldParameters=enable_configless
+PluginDir={{ slurm_source_prefix }}/lib/slurm
+AuthType=auth/munge
+CommunicationParameters=disable_http
+AccountingStorageType=accounting_storage/slurmdbd
+AccountingStorageHost={{ slurm_source_controller_address }}
+AccountingStoragePort={{ slurm_source_accounting_port }}
+AccountingStorageTRES=gres/gpu
+AccountingStorageEnforce=limits,qos
+JobAcctGatherType=jobacct_gather/cgroup
+GresTypes=gpu
+SelectType=select/cons_tres
+SelectTypeParameters=CR_Core_Memory
+PropagateResourceLimitsExcept=MEMLOCK
+TaskPlugin=task/cgroup,task/affinity
+ProctrackType=proctrack/cgroup
+PrologFlags=Contain
+NamespaceType=namespace/tmpfs
+MpiDefault=pmix
+PriorityType=priority/multifactor
+HealthCheckProgram=/usr/sbin/nhc
+HealthCheckInterval=300
+{% for node in slurm_source_nodes %}
+NodeName={{ node.name }} NodeAddr={{ node.address }} CPUs={{ node.cpus }} Boards=1 SocketsPerBoard={{ node.sockets }} CoresPerSocket={{ node.cores_per_socket }} ThreadsPerCore={{ node.threads_per_core }} RealMemory={{ node.real_memory_mb }} Parameters={{ node.parameters }} Gres=gpu:{{ node.gpus }} State=UNKNOWN
+{% endfor %}
+PartitionName={{ slurm_source_partition }} Nodes=ALL Default=YES MaxTime=INFINITE State=UP
+Prolog=/usr/local/sbin/scc26-slurm-power-prolog.sh
+Epilog=/usr/local/sbin/scc26-slurm-power-epilog.sh

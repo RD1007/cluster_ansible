@@ -1,0 +1,10 @@
+---
+- name: Update only the provisioned booth dashboard on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install and verify the booth dashboard
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: booth_dashboard

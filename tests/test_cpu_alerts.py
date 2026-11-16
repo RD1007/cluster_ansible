@@ -19,7 +19,7 @@ def series(temp,label='Tctl',critical=None,labels=base):
 with tempfile.TemporaryDirectory() as temporary:
     directory=Path(temporary)
     (directory/'rules.yml').write_text((ROOT/'monitoring/prometheus/phoenix-cpu-alerts.yml').read_text())
-    tests={'rule_files':['rules.yml'],'evaluation_interval':'1m','tests':[
+    tests={'rule_files':['rules.yml'],'evaluation_interval':'15s','tests':[
         {'interval':'1m','input_series':series(90),'alert_rule_test':[
             {'eval_time':'2m','alertname':'CPUTemperatureWarning','exp_alerts':[]},
             {'eval_time':'4m','alertname':'CPUTemperatureWarning','exp_alerts':[
@@ -31,7 +31,8 @@ with tempfile.TemporaryDirectory() as temporary:
         {'interval':'1m','input_series':series(106,'Package id 0',105),
          'alert_rule_test':[{'eval_time':'2m','alertname':'CPUTemperatureCritical','exp_alerts':[
              {'exp_labels':dict(base,label='Package id 0',severity='critical'),
-              'exp_annotations':{'summary':'CPU reached its reported hardware critical threshold on cxl05'}}]}]},
+              'exp_annotations':{'summary':'Severe CPU temperature on cxl05',
+                                 'description':'At or above reported hardware critical; otherwise provisional 90 C on compute nodes. Inspect cooling and load. EPYC readings are Tctl.'}}]}]},
         {'interval':'1m','input_series':series(100,'Composite'),
          'promql_expr_test':[{'expr':'phoenix_cpu_temperature_celsius','eval_time':'4m','exp_samples':[]}]},
         {'interval':'1m','input_series':[{'series':'up{job="cxl-hosts-cpu",cluster="cxl",node="cxl05",instance="10.0.0.5:9100"}',
@@ -39,5 +40,20 @@ with tempfile.TemporaryDirectory() as temporary:
          'alert_rule_test':[{'eval_time':'4m','alertname':'CPUTemperatureSensorsMissing','exp_alerts':[
              {'exp_labels':{k:v for k,v in dict(base,severity='warning').items() if k not in ('chip','sensor')},
               'exp_annotations':{'summary':'Expected two CPU package/control sensors on cxl05'}}]}]}]}
+    # Critical fallback must work without temp_crit, respect the hold time,
+    # recover after cooling, and preserve real hardware thresholds.
+    def count_critical(at, expected):
+        return {'expr':'count(ALERTS{alertname="CPUTemperatureCritical",alertstate="firing"}) or vector(0)',
+                'eval_time':at,'exp_samples':[{'labels':'{}','value':expected}]}
+    for name, temp, hw, expected in [('below fallback',89.9,None,0),
+                                     ('at fallback',90,None,1),
+                                     ('hardware lower than fallback',81,80,1),
+                                     ('hardware above fallback',90,105,0)]:
+        tests['tests'].append({'name':name,'interval':'15s','input_series':series(temp,critical=hw),
+                               'promql_expr_test':[count_critical('15s',0),count_critical('1m',expected)]})
+    cooled=series(90)
+    cooled[0]['values']='90 90 90 80 80 80 80 80 80'
+    tests['tests'].append({'name':'critical recovery','interval':'15s','input_series':cooled,
+                           'promql_expr_test':[count_critical('30s',1),count_critical('1m',0)]})
     fixture=directory/'test.yml';fixture.write_text(yaml.safe_dump(tests))
     subprocess.run([str(Path(shutil.which(sys.argv[1]) or sys.argv[1]).resolve()),'test','rules',str(fixture)],cwd=directory,check=True)

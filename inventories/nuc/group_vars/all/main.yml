@@ -14,6 +14,14 @@ nuc_monitoring_competition_nodes:
 # Slurm is now owned by the teammate's source build, not Ubuntu packaging.
 slurm_installation_owner: partner-source
 slurm_source_release: "26.05"
-slurm_source_version: null  # Fill the exact 26.05.x patch after confirmation.
+slurm_source_version: "26.05.6"
 # Enable standard host/CPU metrics while Slurm/GPU integration remains separate.
 nuc_monitoring_cpu_nodes: "{{ nuc_monitoring_competition_nodes }}"
+
+# Native Alertmanager notifications; webhook stays in ignored local/nuc-secrets.
+nuc_monitoring_discord_enabled: true
+
+# Approved booth monitoring; scheduler integration remains partner-owned.
+nuc_monitoring_booth_enabled: true
+pdu_monitoring_enabled: true
+nuc_monitoring_slurm_source_enabled: true

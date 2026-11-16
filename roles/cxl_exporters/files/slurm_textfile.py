@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read Slurm 25 JSON into bounded, explicit Prometheus resource/queue gauges."""
+"""Read Slurm 25/26 JSON into bounded, explicit Prometheus resource/queue gauges."""
 import argparse
 from collections import Counter
 import json
@@ -95,11 +95,13 @@ def query(argv):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--output', required=True)
+    parser.add_argument('--slurm-bin-dir', default='/usr/bin')
     args = parser.parse_args()
     success, content = 1, ''
     try:
-        content = collect(query(['/usr/bin/scontrol', 'show', 'nodes', '--json']),
-                          query(['/usr/bin/squeue', '--json']))
+        directory = Path(args.slurm_bin_dir)
+        content = collect(query([str(directory / 'scontrol'), 'show', 'nodes', '--json']),
+                          query([str(directory / 'squeue'), '--json']))
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError) as exc:
         success = 0
         print('Slurm collection failed: ' + str(exc), file=__import__('sys').stderr)

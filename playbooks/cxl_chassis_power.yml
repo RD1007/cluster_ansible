@@ -1,0 +1,77 @@
+---
+- name: Export local read-only chassis power without BMC credentials or power controls
+  hosts: compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Require the reviewed compute nodes
+      ansible.builtin.assert:
+        that: inventory_hostname in ['cxl05', 'cxl07', 'cxl09']
+
+    - name: Require the existing IPMI utility and device
+      ansible.builtin.command:
+        argv: [test, -e, "{{ item }}"]
+      loop: [/usr/bin/ipmitool, /dev/ipmi0, /var/lib/prometheus/node-exporter]
+      changed_when: false
+
+    - name: Install the fixed read-only local sensor collector
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../roles/cxl_exporters/files/chassis_power_textfile.py"
+        dest: /usr/local/libexec/cxl-exporters/chassis_power_textfile.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Install a bounded local IPMI collection service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/cxl-chassis-power.service
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Read local BMC SYS_POWER for the booth display
+          ConditionPathExists=/dev/ipmi0
+          [Service]
+          Type=oneshot
+          ExecStart=/usr/bin/python3 /usr/local/libexec/cxl-exporters/chassis_power_textfile.py \
+            --output=/var/lib/prometheus/node-exporter/chassis-power.prom
+          NoNewPrivileges=true
+          ProtectSystem=strict
+          ProtectHome=true
+          PrivateTmp=true
+          DevicePolicy=closed
+          DeviceAllow=/dev/ipmi0 rw
+          ReadWritePaths=/var/lib/prometheus/node-exporter
+          TimeoutStartSec=20
+          MemoryMax=96M
+
+    - name: Install the persistent sensor collection timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/cxl-chassis-power.timer
+        mode: "0644"
+        content: |
+          [Unit]
+          Description=Refresh local chassis power every 30 seconds
+          [Timer]
+          OnBootSec=30s
+          OnUnitActiveSec=30s
+          Unit=cxl-chassis-power.service
+          [Install]
+          WantedBy=timers.target
+
+    - name: Collect the first sample
+      ansible.builtin.systemd_service:
+        name: cxl-chassis-power.service
+        state: started
+        daemon_reload: true
+
+    - name: Require a healthy sensor before enabling periodic collection
+      ansible.builtin.command:
+        argv: [grep, -Fx, 'node_bmc_sys_power_collection_success 1', /var/lib/prometheus/node-exporter/chassis-power.prom]
+      changed_when: false
+
+    - name: Enable power collection at boot
+      ansible.builtin.systemd_service:
+        name: cxl-chassis-power.timer
+        state: started
+        enabled: true

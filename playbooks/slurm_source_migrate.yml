@@ -1,0 +1,219 @@
+---
+- name: Validate the reviewed source migration inputs
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require explicit migration execution and completed staging checks
+      ansible.builtin.assert:
+        that:
+          - slurm_source_migration_apply | default(false) | bool
+          - slurm_source_topology_validated | bool
+          - slurm_source_pmix_validated | bool
+          - slurm_source_version == '26.05.6'
+
+    - name: Require successful receipts from all four hosts
+      vars:
+        receipt: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../local/slurm-install-audit/' ~ item ~ '-source-validation.json') | from_json }}"
+      ansible.builtin.assert:
+        that:
+          - receipt.artifact_sha256 == slurm_source_artifact_sha256
+          - "'pmix_v5' in receipt.mpi_output"
+          - item == 'brainard-6' or receipt.gres | regex_findall('Gres Name=gpu ') | length == 4
+      loop: [brainard-6, cxl05, cxl07, cxl09]
+
+    - name: Create private credential and state transfer directory
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../local/slurm-cutover-secrets"
+        state: directory
+        mode: "0700"
+
+- name: Quiesce the old scheduler and capture the final recovery checkpoint
+  strategy: linear
+  hosts: nuc:compute
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require reviewed operating systems and hosts
+      ansible.builtin.assert:
+        that:
+          - slurm_source_migration_apply | default(false) | bool
+          - ansible_play_hosts_all | sort == ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - inventory_hostname in ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '26.04'
+
+    - name: Detect a previously activated source deployment before any mutation
+      ansible.builtin.stat:
+        path: /etc/slurm/source-migration-ready
+      register: slurm_source_existing_activation
+
+    - name: Refuse to repeat the one-time migration on an activated cluster
+      ansible.builtin.assert:
+        that: not slurm_source_existing_activation.stat.exists
+        fail_msg: Use the source reconfigure and acceptance playbooks for the running cluster; do not repeat migration.
+
+    - name: Recheck that the old controller has no queued or running jobs
+      ansible.builtin.command:
+        argv: [/usr/bin/squeue, -h]
+      register: slurm_source_old_jobs
+      changed_when: false
+      failed_when: slurm_source_old_jobs.rc != 0 or slurm_source_old_jobs.stdout | trim | length > 0
+      when: inventory_hostname == 'cxl09'
+
+    - name: Verify gatech administrative bypass before scheduler changes
+      ansible.builtin.command:
+        argv: [id, -nG, gatech]
+      register: slurm_source_gatech_groups
+      changed_when: false
+      failed_when: "'sudo' not in slurm_source_gatech_groups.stdout.split()"
+
+    - name: Discover exactly the installed distribution Slurm packages
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json,subprocess
+            text=subprocess.check_output(['dpkg-query','-W','-f=${db:Status-Abbrev}\t${binary:Package}\t${source:Package}\n'],text=True)
+            print(json.dumps([line.split('\t')[1] for line in text.splitlines()
+                              if line.split('\t')[0].strip()=='ii' and
+                              (line.split('\t')[2]=='slurm-wlm' or line.split('\t')[2].startswith('slurm-wlm-'))]))
+      register: slurm_source_distribution_packages
+      changed_when: false
+
+    - name: Preview removal without upgrades or unrelated package changes
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', '--simulate', 'remove'] + (slurm_source_distribution_packages.stdout | from_json) }}"
+      register: slurm_source_removal_plan
+      when: slurm_source_distribution_packages.stdout | from_json | length > 0
+      changed_when: false
+
+    - name: Refuse removals outside the Slurm source package family
+      ansible.builtin.assert:
+        that:
+          - >-
+            slurm_source_removal_plan.stdout | regex_findall('(?m)^Remv (\S+)')
+            | difference(slurm_source_distribution_packages.stdout | from_json) | length == 0
+          - slurm_source_removal_plan.stdout is not search('(?m)^Inst ')
+      when: slurm_source_distribution_packages.stdout | from_json | length > 0
+
+    - name: Gather existing service definitions
+      ansible.builtin.service_facts:
+
+    - name: Verify the destination database and user are empty before stopping anything
+      ansible.builtin.command:
+        argv:
+          - mariadb
+          - --batch
+          - --skip-column-names
+          - --execute
+          - >-
+            SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='slurm_acct_db';
+            SELECT COUNT(*) FROM mysql.user WHERE User='slurm' AND Host='localhost';
+      register: slurm_source_initial_database
+      changed_when: false
+      failed_when: slurm_source_initial_database.stdout.splitlines() != ['0', '0']
+      when: inventory_hostname == 'brainard-6'
+
+    - name: Stop existing Slurm daemons only
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: [slurmd, slurmctld, slurmdbd]
+      when: (item ~ '.service') in ansible_facts.services
+
+    - name: Disable and mask the old cxl09 control plane
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+        enabled: false
+        masked: true
+      loop: [slurmctld, slurmdbd]
+      when: inventory_hostname == 'cxl09'
+
+    - name: Create and verify encrypted stopped-state backups on the laptop
+      ansible.builtin.command:
+        argv: ["{{ ansible_playbook_python }}", "{{ playbook_dir }}/../scripts/slurm-prebuild-backup.py", --require-stopped]
+      delegate_to: localhost
+      become: false
+      when: inventory_hostname == 'brainard-6'
+      register: slurm_source_final_backup
+      changed_when: true
+
+    - name: Fetch the existing competition key privately
+      ansible.builtin.fetch:
+        src: /etc/munge/munge.key
+        dest: "{{ playbook_dir }}/../local/slurm-cutover-secrets/munge.key"
+        flat: true
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Fetch the protected accounting configuration privately
+      ansible.builtin.fetch:
+        src: /etc/slurm/slurmdbd.conf
+        dest: "{{ playbook_dir }}/../local/slurm-cutover-secrets/old-slurmdbd.conf"
+        flat: true
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Capture the existing accounting database without writing a plaintext dump
+      ansible.builtin.command:
+        argv: [mariadb-dump, --single-transaction, --quick, --skip-lock-tables, --databases, slurm_acct_db]
+      register: slurm_source_sql_dump
+      changed_when: false
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Read the existing local database user definition privately
+      ansible.builtin.command:
+        argv: [mariadb, --batch, --raw, --skip-column-names, --execute, "SHOW CREATE USER 'slurm'@'localhost'"]
+      register: slurm_source_database_user_ddl
+      changed_when: false
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Archive the stopped controller state locally on cxl09
+      ansible.builtin.command:
+        argv: [tar, -C, /var/spool/slurmctld, -czf, /var/tmp/phoenix-slurm-final-controller-state.tar.gz, .]
+      changed_when: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Restrict the private controller-state archive
+      ansible.builtin.file:
+        path: /var/tmp/phoenix-slurm-final-controller-state.tar.gz
+        mode: "0600"
+      when: inventory_hostname == 'cxl09'
+
+    - name: Fetch the final controller state privately
+      ansible.builtin.fetch:
+        src: /var/tmp/phoenix-slurm-final-controller-state.tar.gz
+        dest: "{{ playbook_dir }}/../local/slurm-cutover-secrets/controller-state.tar.gz"
+        flat: true
+      no_log: true
+      when: inventory_hostname == 'cxl09'
+
+    - name: Restrict all local credential transfer files
+      ansible.builtin.file:
+        path: "{{ playbook_dir }}/../local/slurm-cutover-secrets/{{ item }}"
+        mode: "0600"
+      loop: [munge.key, old-slurmdbd.conf, controller-state.tar.gz]
+      delegate_to: localhost
+      become: false
+      when: inventory_hostname == 'brainard-6'
+
+- name: Install the validated source deployment without starting it
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  roles:
+    - slurm_source_install
+
+- name: Complete the accounting authentication and source service activation
+  ansible.builtin.import_playbook: slurm_source_activate.yml

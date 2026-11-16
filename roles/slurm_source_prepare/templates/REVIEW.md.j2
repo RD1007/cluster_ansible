@@ -1,0 +1,35 @@
+# Slurm {{ slurm_source_version }} migration review bundle
+
+This directory is private, ignored by Git, and has not been installed on any host.
+Generating this bundle does not deploy it. The reviewed migration has separate,
+explicit activation playbooks; see `docs/27-slurm-source-migration.md` for the
+completed cutover and the safe maintenance commands. Do not repeat the migration
+against a live controller.
+
+- Controller/accounting: {{ slurm_source_controller }} at {{ slurm_source_controller_address }}.
+- Compute/NFS: cxl05, cxl07 and cxl09; cxl09 provides shared software.
+- Shared prefix: {{ slurm_source_prefix }}; public shared configuration: {{ slurm_source_config_dir }}.
+- The head also needs matching local copies of public configuration under
+  {{ slurm_source_head_config_dir }}; its private slurmdbd.conf stays local there.
+- Cluster/accounting identity remains {{ slurm_source_cluster }} / {{ slurm_source_database }}.
+- Topology uses eight CPU-bearing NUMA domains per compute node, validated with
+  `slurmd -C --parameters=numa_node_as_socket` and GPU-affinity probes.
+- Conservative RealMemory declarations are below the measured capacities.
+- The validated source artifact includes PMIx v5. Preserve the partner's
+  `gds = hash` MCA setting.
+- Team scheduling policy is preserved in the migrated database; this bundle adds
+  no per-user limits or new associations. Additional-user policy remains separate.
+
+The service definitions use explicit executables, mount dependencies and a local
+`/etc/slurm/source-migration-ready` condition. They are uninstalled definitions,
+not a request to create that readiness marker. The NUC remains a login node;
+the PAM fragment is compute-only and requires a tested gatech admin bypass.
+
+Review `scripts/stage-build.sh` with `bash scripts/stage-build.sh --plan`.
+The explicit `--stage` mode is for later use on cxl09 and installs only beneath
+a private DESTDIR, including the matching PAM module. It has no live install mode.
+
+`config/slurmdbd.conf.example` intentionally contains no password. At cutover,
+reuse the protected database credentials or supply a new private credential,
+create the matching grant, and render mode 0600 as the Slurm service identity.
+Never put a real password or MUNGE key into this review bundle or Git.

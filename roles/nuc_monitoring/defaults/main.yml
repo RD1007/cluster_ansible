@@ -17,3 +17,7 @@ nuc_monitoring_discord_enabled: false
 nuc_monitoring_discord_webhook_file: "{{ playbook_dir }}/../local/nuc-secrets/discord-webhook"
 # Standalone host scraping is superseded automatically when full competition scraping is enabled.
 nuc_monitoring_cpu_nodes: []
+
+# Booth hardware monitoring remains separate from Slurm accounting integration.
+nuc_monitoring_booth_enabled: false
+nuc_monitoring_slurm_source_enabled: false

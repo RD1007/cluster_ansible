@@ -1,0 +1,189 @@
+---
+- name: Publish scheduler metrics from the new source controller
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Create the local textfile collector directory
+      ansible.builtin.file:
+        path: /var/lib/prometheus/node-exporter
+        state: directory
+        owner: prometheus
+        group: prometheus
+        mode: "0755"
+
+    - name: Create the local collector program directory
+      ansible.builtin.file:
+        path: /usr/local/libexec/cxl-exporters
+        state: directory
+        mode: "0755"
+
+    - name: Install the version-compatible JSON collector
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../roles/cxl_exporters/files/slurm_textfile.py"
+        dest: /usr/local/libexec/cxl-exporters/slurm_textfile.py
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Keep the exporter local and enable its textfile collector
+      ansible.builtin.copy:
+        dest: /etc/default/prometheus-node-exporter
+        content: >
+          ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
+          --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server|slurmctld|slurmdbd|munge|mariadb).service
+          --collector.textfile.directory=/var/lib/prometheus/node-exporter"
+        mode: "0644"
+      notify: Restart source monitoring node exporter
+
+    - name: Install the read-only source scheduler collector service
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/phoenix-slurm-metrics.service
+        content: |
+          [Unit]
+          Description=Read Phoenix source Slurm metrics for Prometheus
+          After=slurmctld.service munge.service
+          RequiresMountsFor={{ slurm_source_prefix }}
+          [Service]
+          Type=oneshot
+          User=prometheus
+          Group=prometheus
+          Environment=SLURM_CONF=/etc/slurm/slurm.conf
+          ExecStart=/usr/bin/python3 /usr/local/libexec/cxl-exporters/slurm_textfile.py \
+            --slurm-bin-dir={{ slurm_source_prefix }}/bin --output=/var/lib/prometheus/node-exporter/cxl_slurm.prom
+          NoNewPrivileges=true
+          ProtectHome=true
+          ProtectSystem=strict
+          PrivateTmp=true
+          ReadWritePaths=/var/lib/prometheus/node-exporter
+          TimeoutStartSec=40
+          MemoryMax=128M
+        mode: "0644"
+
+    - name: Install the persistent metrics collection timer
+      ansible.builtin.copy:
+        dest: /etc/systemd/system/phoenix-slurm-metrics.timer
+        content: |
+          [Unit]
+          Description=Refresh Phoenix source scheduler metrics
+          [Timer]
+          OnBootSec=30s
+          OnUnitActiveSec=30s
+          Unit=phoenix-slurm-metrics.service
+          [Install]
+          WantedBy=timers.target
+        mode: "0644"
+
+    - name: Start source metrics collection
+      ansible.builtin.systemd_service:
+        name: phoenix-slurm-metrics.service
+        state: started
+        daemon_reload: true
+
+    - name: Enable collection after reboot
+      ansible.builtin.systemd_service:
+        name: phoenix-slurm-metrics.timer
+        enabled: true
+        state: started
+
+    - name: Require successful live collection
+      ansible.builtin.command:
+        argv: [grep, -Fx, 'cxl_slurm_collection_success 1', /var/lib/prometheus/node-exporter/cxl_slurm.prom]
+      changed_when: false
+
+    - name: Read existing Prometheus configuration
+      ansible.builtin.slurp:
+        src: /etc/prometheus/prometheus.yml
+      register: slurm_source_prometheus_config
+      no_log: true
+
+    - name: Install controller-aware health alert rules
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-alerts.yml"
+        dest: /etc/prometheus/phoenix-alerts.yml
+        owner: root
+        group: prometheus
+        mode: "0640"
+        validate: /usr/bin/promtool check rules %s
+      notify: Reload source metrics Prometheus
+
+    - name: Add only the source controller scrape job
+      vars:
+        existing: "{{ slurm_source_prometheus_config.content | b64decode | from_yaml }}"
+        job:
+          job_name: cxl-slurm-controller
+          scrape_interval: 30s
+          static_configs:
+            - targets: ['127.0.0.1:9100']
+              labels: {cluster: cxl, node: brainard-6, environment: competition}
+          metric_relabel_configs:
+            - source_labels: [__name__]
+              regex: cxl_slurm_.*
+              action: keep
+      ansible.builtin.copy:
+        dest: /etc/prometheus/prometheus.yml
+        content: >-
+          {{ existing | combine({'scrape_configs':
+               (existing.scrape_configs | rejectattr('job_name', 'equalto', 'cxl-slurm-controller') | list) + [job]}) | to_nice_yaml }}
+        owner: root
+        group: prometheus
+        mode: "0640"
+        validate: /usr/bin/promtool check config %s
+        backup: true
+      no_log: true
+      notify: Reload source metrics Prometheus
+
+    - name: Apply only monitoring service changes
+      ansible.builtin.meta: flush_handlers
+
+  handlers:
+    - name: Restart source monitoring node exporter
+      ansible.builtin.systemd_service:
+        name: prometheus-node-exporter
+        state: restarted
+    - name: Reload source metrics Prometheus
+      ansible.builtin.systemd_service:
+        name: prometheus
+        state: reloaded
+
+- name: Retire old controller collection while preserving node health
+  hosts: compute
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Align health checks with intentional service placement
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json,pathlib,os
+            path=pathlib.Path('/etc/cxl-exporters/health.json')
+            data=json.loads(path.read_text())
+            retired={'firewalld.service','slurmctld.service','slurmdbd.service'}
+            filtered=[service for service in data['services'] if service not in retired]
+            if filtered!=data['services']:
+                data['services']=filtered;path.write_text(json.dumps(data,indent=2)+'\n');print('changed')
+      register: slurm_source_health_config
+      changed_when: slurm_source_health_config.stdout == 'changed'
+
+    - name: Remove only the old controller JSON collection command
+      ansible.builtin.lineinfile:
+        path: /etc/systemd/system/cxl-health-metrics.service
+        regexp: '^ExecStart=.*slurm_textfile.py.*$'
+        state: absent
+      when: inventory_hostname == 'cxl09'
+
+    - name: Remove only the obsolete controller metrics file
+      ansible.builtin.file:
+        path: /var/lib/prometheus/node-exporter/cxl_slurm.prom
+        state: absent
+      when: inventory_hostname == 'cxl09'
+
+    - name: Refresh the remaining mount and local-service health metrics
+      ansible.builtin.systemd_service:
+        name: cxl-health-metrics.service
+        state: started
+        daemon_reload: true

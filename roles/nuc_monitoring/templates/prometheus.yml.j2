@@ -4,6 +4,9 @@ global:
   scrape_timeout: 15s
 rule_files:
   - /etc/prometheus/phoenix-cpu-alerts.yml
+{% if nuc_monitoring_booth_enabled %}
+  - /etc/prometheus/phoenix-pdu-alerts.yml
+{% endif %}
 {% if bmc_power_enabled | default(false) %}
   - /etc/prometheus/phoenix-bmc-alerts.yml
 {% endif %}
@@ -13,6 +16,17 @@ alerting:
     - static_configs:
         - targets: ['127.0.0.1:9093']
 scrape_configs:
+{% if nuc_monitoring_slurm_source_enabled %}
+  - job_name: cxl-slurm-controller
+    scrape_interval: 30s
+    static_configs:
+      - targets: ['127.0.0.1:9100']
+        labels: {cluster: cxl, node: brainard-6, environment: competition}
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'cxl_slurm_.*'
+        action: keep
+{% endif %}
   - job_name: nuc-prometheus
     static_configs:
       - targets: ['127.0.0.1:9090']
@@ -25,8 +39,10 @@ scrape_configs:
     static_configs:
       - targets: ['127.0.0.1:9093']
         labels: {cluster: nuc, node: brainard-6}
+{% if not nuc_monitoring_booth_enabled %}
   - job_name: temporary-host
     static_configs: {{ nuc_monitoring_test_targets | to_json }}
+{% endif %}
 {% if nuc_monitoring_competition_enabled %}
   - job_name: cxl-hosts-and-slurm
     static_configs:
@@ -34,7 +50,10 @@ scrape_configs:
       - targets: ['{{ node.address }}:9100']
         labels: {cluster: cxl, node: '{{ node.name }}', environment: competition}
 {% endfor %}
+{% endif %}
+{% if nuc_monitoring_competition_enabled or nuc_monitoring_booth_enabled %}
   - job_name: cxl-gpus
+    scrape_interval: 15s
     static_configs:
 {% for node in nuc_monitoring_competition_nodes %}
       - targets: ['{{ node.address }}:9835']
@@ -43,6 +62,7 @@ scrape_configs:
 {% endif %}
 {% if nuc_monitoring_cpu_nodes | length > 0 and not nuc_monitoring_competition_enabled %}
   - job_name: cxl-hosts-cpu
+    scrape_interval: 15s
     static_configs:
 {% for node in nuc_monitoring_cpu_nodes %}
       - targets: ['{{ node.address }}:9100']
@@ -52,4 +72,23 @@ scrape_configs:
       - source_labels: [__name__]
         regex: 'node_.*'
         action: keep
+{% endif %}
+{% if nuc_monitoring_booth_enabled %}
+  - job_name: team-pdu
+    scrape_interval: 15s
+    scrape_timeout: 10s
+    metrics_path: /snmp
+    params:
+      module: [phoenix_pdu]
+      auth: [phoenix_pdu]
+    static_configs:
+      - targets: ['{{ pdu_monitoring_host }}']
+        labels: {cluster: cxl, node: rack-power, environment: competition}
+    relabel_configs:
+      - source_labels: [__address__]
+        target_label: __param_target
+      - source_labels: [__param_target]
+        target_label: instance
+      - target_label: __address__
+        replacement: '127.0.0.1:9116'
 {% endif %}

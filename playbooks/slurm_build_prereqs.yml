@@ -1,0 +1,129 @@
+---
+- name: Prepare build dependencies without managing the partner's Slurm installation
+  hosts: nuc:compute
+  become: true
+  any_errors_fatal: true
+  vars:
+    slurm_build_prereqs_apply: false
+    # Common build superset while the team decides how to distribute Slurm.
+    # Existing NVIDIA/CUDA headers remain compute-owned; no GPU stack is installed here.
+    slurm_build_prereqs_packages:
+      - build-essential
+      - pkg-config
+      - libmunge-dev
+      - libpmix-dev
+      - libhwloc-dev
+      - libevent-dev
+      - libdbus-1-dev
+      - libpam0g-dev
+      - libjson-c-dev
+      - libyaml-dev
+      - libreadline-dev
+      - libnuma-dev
+      - libmariadb-dev
+    slurm_build_prereqs_snapshot_code: |
+      import hashlib, json, pathlib, subprocess
+      files = {}
+      roots = ['/etc/slurm', '/etc/munge', '/etc/pam.d', '/etc/security',
+               '/etc/systemd/system/slurmd.service.d', '/etc/systemd/system/slurmctld.service.d',
+               '/etc/systemd/system/slurmdbd.service.d']
+      for root in roots:
+          path = pathlib.Path(root)
+          if path.is_dir():
+              for item in path.rglob('*'):
+                  if item.is_file():
+                      files[str(item)] = hashlib.sha256(item.read_bytes()).hexdigest()
+      result = subprocess.run(['dpkg-query', '-W', '-f=${binary:Package}\t${Version}\t${db:Status-Status}\n'],
+                              check=True, capture_output=True, text=True)
+      packages = {}
+      for line in result.stdout.splitlines():
+          name, version, status = line.split('\t')
+          if status == 'installed':
+              packages[name] = version
+      services = {}
+      for name in ['slurmd', 'slurmctld', 'slurmdbd', 'munge', 'mariadb']:
+          result = subprocess.run(['systemctl', 'show', name, '-p',
+                                   'ActiveState,SubState,MainPID,FragmentPath,DropInPaths,UnitFileState'],
+                                  check=True, capture_output=True, text=True)
+          services[name] = result.stdout
+      print(json.dumps({'files': files, 'packages': packages, 'services': services}))
+  tasks:
+    - name: Require the reviewed Ubuntu hosts
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - ansible_facts.distribution == 'Ubuntu'
+          - ansible_facts.distribution_version == '26.04'
+          - ansible_facts.architecture == 'x86_64'
+
+    - name: Simulate build-dependency installation without refreshing package indexes
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', '--simulate', '--no-install-recommends', 'install'] + slurm_build_prereqs_packages }}"
+      register: slurm_build_prereqs_plan
+      changed_when: false
+
+    - name: Refuse package removals or upgrades of installed software
+      ansible.builtin.assert:
+        that:
+          - slurm_build_prereqs_plan.stdout is not search('(?m)^Remv ')
+          - slurm_build_prereqs_plan.stdout is not search('(?m)^Inst \\S+ \\[')
+        fail_msg: The proposed transaction changes installed packages. Stop and review it with the Slurm build owner.
+
+    - name: Pin every new package to its simulated version
+      ansible.builtin.set_fact:
+        slurm_build_prereqs_specs: >-
+          {{ slurm_build_prereqs_plan.stdout
+             | regex_findall('(?m)^Inst (\S+) \((\S+) ')
+             | map('join', '=') | list }}
+
+    - name: Refuse any Slurm package in the proposed installation
+      ansible.builtin.assert:
+        that: slurm_build_prereqs_specs | select('search', '(?i)slurm') | list | length == 0
+
+    - name: Report the dependency-only plan
+      ansible.builtin.debug:
+        msg:
+          apply_requested: "{{ slurm_build_prereqs_apply | bool }}"
+          new_packages: "{{ slurm_build_prereqs_specs }}"
+          scope: Development dependencies only; no Slurm installation, removal, configuration, authentication or service management.
+
+    - name: Capture protected configuration and installed package versions
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ slurm_build_prereqs_snapshot_code }}"]
+      register: slurm_build_prereqs_before
+      changed_when: false
+      no_log: true
+      when: slurm_build_prereqs_apply | bool
+
+    - name: Install only the version-pinned new development packages
+      ansible.builtin.apt:
+        name: "{{ slurm_build_prereqs_specs }}"
+        state: present
+        update_cache: false
+        install_recommends: false
+        policy_rc_d: 101
+        fail_on_autoremove: true
+      when:
+        - slurm_build_prereqs_apply | bool
+        - slurm_build_prereqs_specs | length > 0
+
+    - name: Read protected configuration and service state after dependency installation
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ slurm_build_prereqs_snapshot_code }}"]
+      register: slurm_build_prereqs_after
+      changed_when: false
+      no_log: true
+      when: slurm_build_prereqs_apply | bool
+
+    - name: Require existing configuration and daemon state to be unchanged
+      ansible.builtin.assert:
+        that:
+          - (slurm_build_prereqs_before.stdout | from_json).files == (slurm_build_prereqs_after.stdout | from_json).files
+          - (slurm_build_prereqs_before.stdout | from_json).services == (slurm_build_prereqs_after.stdout | from_json).services
+          - >-
+            (slurm_build_prereqs_before.stdout | from_json).packages.items() | list
+            | difference((slurm_build_prereqs_after.stdout | from_json).packages.items() | list)
+            | length == 0
+        fail_msg: Protected state changed during dependency installation; stop and review before continuing.
+      no_log: true
+      when: slurm_build_prereqs_apply | bool

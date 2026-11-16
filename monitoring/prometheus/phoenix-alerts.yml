@@ -46,10 +46,20 @@ groups:
         labels: {severity: critical}
         annotations: {summary: 'Host responds but health collector metrics are absent on {{ $labels.node }}'}
       - alert: SlurmMetricsMissing
-        expr: up{job="cxl-hosts-and-slurm",node="cxl09",cluster="cxl"} == 1 unless on(cluster,node) cxl_slurm_collection_timestamp_seconds{cluster="cxl"}
+        expr: up{job="cxl-slurm-controller",cluster="cxl"} == 1 unless on(cluster,node) cxl_slurm_collection_timestamp_seconds{cluster="cxl"}
         for: 3m
         labels: {severity: critical}
-        annotations: {summary: 'Slurm collector metrics absent on cxl09'}
+        annotations: {summary: 'Slurm collector metrics absent on {{ $labels.node }}'}
+      - alert: SlurmNodeUnavailable
+        expr: cxl_slurm_nodes{cluster="cxl",state=~"DOWN|DRAIN|INVALID_REG|NOT_RESPONDING"} > 0
+        for: 3m
+        labels: {severity: critical}
+        annotations: {summary: 'Slurm reports unavailable compute nodes ({{ $labels.state }})'}
+      - alert: SlurmControlServiceInactive
+        expr: node_systemd_unit_state{cluster="nuc",state="active",name=~"slurmctld.service|slurmdbd.service|munge.service|mariadb.service"} == 0
+        for: 2m
+        labels: {severity: critical}
+        annotations: {summary: 'Slurm control service {{ $labels.name }} is inactive on the NUC'}
       - alert: ClusterResourcesUnexpected
         expr: cxl_slurm_nodes_total{cluster="cxl"} != 3 or cxl_slurm_cpus_total{cluster="cxl"} != 448 or cxl_slurm_gpus_total{cluster="cxl"} != 12
         for: 3m

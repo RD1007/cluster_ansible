@@ -1,0 +1,2 @@
+---
+slurm_source_prepare_bundle_dir: "{{ playbook_dir }}/../local/slurm-source-prepared/{{ slurm_source_version }}"

@@ -1,0 +1,216 @@
+---
+- name: Restore accounting and the competition identity on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require explicit cutover activation
+      ansible.builtin.assert:
+        that: slurm_source_migration_apply | default(false) | bool
+
+    - name: Refuse to restore over an active source controller
+      ansible.builtin.command:
+        argv: [systemctl, show, slurmctld.service, -p, ActiveState, --value]
+      register: slurm_source_existing_controller_state
+      changed_when: false
+      failed_when: slurm_source_existing_controller_state.stdout | trim not in ['inactive', 'failed']
+
+    - name: Check whether this host has already completed source activation
+      ansible.builtin.stat:
+        path: /etc/slurm/source-migration-ready
+      register: slurm_source_already_activated
+
+    - name: Check for a completed accounting-import receipt
+      ansible.builtin.stat:
+        path: /etc/slurm/source-accounting-imported.json
+      register: slurm_source_import_receipt
+
+    - name: Require an empty destination accounting database
+      ansible.builtin.command:
+        argv: [mariadb, --batch, --skip-column-names, --execute, "SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA='slurm_acct_db'"]
+      register: slurm_source_destination_tables
+      changed_when: false
+      failed_when: slurm_source_destination_tables.stdout | trim != '0'
+      when: not slurm_source_import_receipt.stat.exists
+
+    - name: Restore the stopped accounting snapshot through SSH standard input
+      ansible.builtin.command:
+        argv: [mariadb, --batch]
+        stdin: "{{ hostvars['cxl09'].slurm_source_sql_dump.stdout }}"
+      no_log: true
+      changed_when: true
+      when: not slurm_source_import_receipt.stat.exists
+
+    - name: Record the completed private accounting import
+      ansible.builtin.copy:
+        dest: /etc/slurm/source-accounting-imported.json
+        content: >-
+          {{ {'version': slurm_source_version, 'source': 'cxl09',
+              'sql_sha256': hostvars['cxl09'].slurm_source_sql_dump.stdout | hash('sha256')} | to_nice_json }}
+        owner: root
+        group: root
+        mode: "0600"
+      no_log: true
+      when: not slurm_source_import_receipt.stat.exists
+
+    - name: Read the destination database user state
+      ansible.builtin.command:
+        argv: [mariadb, --batch, --skip-column-names, --execute, "SELECT COUNT(*) FROM mysql.user WHERE User='slurm' AND Host='localhost'"]
+      register: slurm_source_database_user_exists
+      changed_when: false
+
+    - name: Preserve the existing database authentication and grant
+      ansible.builtin.command:
+        argv: [mariadb, --batch]
+        stdin: >-
+          {{ hostvars['cxl09'].slurm_source_database_user_ddl.stdout | regex_search('CREATE USER[^\r\n]+') }};
+      no_log: true
+      changed_when: true
+      when: slurm_source_database_user_exists.stdout | trim == '0'
+
+    - name: Grant the preserved account access to its restored schema
+      ansible.builtin.command:
+        argv: [mariadb, --batch]
+        stdin: "GRANT ALL PRIVILEGES ON slurm_acct_db.* TO 'slurm'@'localhost';"
+      changed_when: true
+
+    - name: Install the existing competition MUNGE key on the NUC
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../local/slurm-cutover-secrets/munge.key"
+        dest: /etc/munge/munge.key
+        owner: munge
+        group: munge
+        mode: "0400"
+        backup: true
+      no_log: true
+
+    - name: Render the private accounting configuration using the preserved password line
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../roles/slurm_source_install/templates/slurmdbd.conf.j2"
+        dest: /etc/slurm/slurmdbd.conf
+        owner: slurm
+        group: slurm
+        mode: "0600"
+      no_log: true
+
+    - name: Create local controller state directory
+      ansible.builtin.file:
+        path: "{{ slurm_source_state_dir }}"
+        state: directory
+        owner: slurm
+        group: slurm
+        mode: "0750"
+
+    - name: Restore the final checkpoint into local NUC storage
+      ansible.builtin.unarchive:
+        src: "{{ playbook_dir }}/../local/slurm-cutover-secrets/controller-state.tar.gz"
+        dest: "{{ slurm_source_state_dir }}"
+        owner: slurm
+        group: slurm
+      no_log: true
+      when: not slurm_source_already_activated.stat.exists
+
+    - name: Enable the NUC authentication service
+      ansible.builtin.systemd_service:
+        name: munge
+        masked: false
+        enabled: true
+        state: started
+
+    - name: Verify head units after the authentication dependency is available
+      ansible.builtin.command:
+        argv: [systemd-analyze, verify, slurmctld.service, slurmdbd.service]
+      changed_when: false
+
+- name: Validate the competition credential across the cluster before activation
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Encode a credential as the consistent Slurm identity
+      ansible.builtin.command:
+        argv: [runuser, -u, slurm, --, munge, -n]
+      register: slurm_source_test_credential
+      changed_when: false
+      no_log: true
+
+    - name: Decode every host credential on the new controller
+      ansible.builtin.command:
+        argv: [unmunge]
+        stdin: "{{ slurm_source_test_credential.stdout }}"
+      delegate_to: brainard-6
+      register: slurm_source_credential_check
+      changed_when: false
+      failed_when: slurm_source_credential_check.rc != 0 or 'Success' not in slurm_source_credential_check.stdout
+      no_log: true
+
+- name: Start only the new source control plane
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Allow activation after software configuration and recovery preparation
+      ansible.builtin.copy:
+        dest: /etc/slurm/source-migration-ready
+        content: "Slurm {{ slurm_source_version }} source migration; stopped-state backup completed.\n"
+        owner: root
+        group: root
+        mode: "0644"
+
+    - name: Start source accounting before the controller
+      ansible.builtin.systemd_service:
+        name: slurmdbd
+        masked: false
+        enabled: true
+        state: started
+        daemon_reload: true
+
+    - name: Wait for accounting readiness
+      ansible.builtin.wait_for:
+        host: "{{ slurm_source_controller_address }}"
+        port: "{{ slurm_source_accounting_port }}"
+        timeout: 120
+
+    - name: Start the sole source controller
+      ansible.builtin.systemd_service:
+        name: slurmctld
+        masked: false
+        enabled: true
+        state: started
+
+    - name: Verify the new controller responds
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", ping]
+      environment:
+        SLURM_CONF: /etc/slurm/slurm.conf
+      register: slurm_source_ping
+      changed_when: false
+      retries: 12
+      delay: 5
+      until: slurm_source_ping.rc == 0 and 'UP' in slurm_source_ping.stdout
+
+- name: Start source compute daemons against the NUC
+  hosts: compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Allow the validated source compute service to start
+      ansible.builtin.copy:
+        dest: /etc/slurm/source-migration-ready
+        content: "Slurm {{ slurm_source_version }} source compute; topology and NVML validated.\n"
+        mode: "0644"
+
+    - name: Enable the source compute daemon
+      ansible.builtin.systemd_service:
+        name: slurmd
+        masked: false
+        enabled: true
+        state: started
+        daemon_reload: true

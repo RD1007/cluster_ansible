@@ -1,22 +1,30 @@
 groups:
   - name: phoenix-cpu-temperature
+    interval: 15s
     rules:
       - record: phoenix_cpu_temperature_celsius
         expr: >-
           node_hwmon_temp_celsius
           * on(instance,job,chip,sensor) group_left(label)
           node_hwmon_sensor_label{label=~"Tctl|Tdie|Package id [0-9]+"}
-      - record: phoenix_cpu_temperature_critical_celsius
+      - record: phoenix_cpu_temperature_hardware_critical_celsius
         expr: >-
           node_hwmon_temp_crit_celsius
           * on(instance,job,chip,sensor) group_left(label)
           node_hwmon_sensor_label{label=~"Tctl|Tdie|Package id [0-9]+"}
+      # These EPYC Tctl sensors do not export temp_crit. Use a conservative
+      # operational escalation threshold, not a claimed AMD damage/Tjmax limit.
+      - record: phoenix_cpu_temperature_critical_celsius
+        expr: >-
+          phoenix_cpu_temperature_hardware_critical_celsius
+          or on(instance,job,chip,sensor)
+          (phoenix_cpu_temperature_celsius{cluster="cxl"} * 0 + 90)
       - record: phoenix_cpu_temperature_warning_celsius
         expr: >-
-          (phoenix_cpu_temperature_critical_celsius - 10)
+          (phoenix_cpu_temperature_hardware_critical_celsius - 10)
           or on(instance,job,chip,sensor) (phoenix_cpu_temperature_celsius * 0 + 85)
       - alert: CPUTemperatureWarning
-        expr: phoenix_cpu_temperature_celsius > phoenix_cpu_temperature_warning_celsius
+        expr: phoenix_cpu_temperature_celsius >= phoenix_cpu_temperature_warning_celsius
         for: 3m
         labels: {severity: warning}
         annotations:
@@ -24,9 +32,11 @@ groups:
           description: 'Hardware critical minus 10 C where available; otherwise provisional 85 C. EPYC readings are Tctl.'
       - alert: CPUTemperatureCritical
         expr: phoenix_cpu_temperature_celsius >= phoenix_cpu_temperature_critical_celsius
-        for: 1m
+        for: 30s
         labels: {severity: critical}
-        annotations: {summary: 'CPU reached its reported hardware critical threshold on {{ $labels.node }}'}
+        annotations:
+          summary: 'Severe CPU temperature on {{ $labels.node }}'
+          description: 'At or above reported hardware critical; otherwise provisional 90 C on compute nodes. Inspect cooling and load. EPYC readings are Tctl.'
       - alert: CPUTemperatureSensorsMissing
         expr: >-
           up{job=~"cxl-hosts-cpu|cxl-hosts-and-slurm",cluster="cxl"} == 1

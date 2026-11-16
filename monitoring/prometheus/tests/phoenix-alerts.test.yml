@@ -4,6 +4,19 @@ evaluation_interval: 1m
 tests:
   - interval: 1m
     input_series:
+      - series: 'node_systemd_unit_state{cluster="nuc",node="brainard-6",name="slurmdbd.service",state="active"}'
+        values: '0+0x10'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: SlurmControlServiceInactive
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: SlurmControlServiceInactive
+        exp_alerts:
+          - exp_labels: {cluster: nuc, node: brainard-6, name: slurmdbd.service, state: active, severity: critical}
+            exp_annotations: {summary: Slurm control service slurmdbd.service is inactive on the NUC}
+  - interval: 1m
+    input_series:
       - series: 'up{job="temporary-host",cluster="phoenix-test",node="mgt-pho-storage1"}'
         values: '0+0x10'
     alert_rule_test:
@@ -33,14 +46,27 @@ tests:
             exp_annotations: {summary: Expected four GPU temperature series on cxl05}
   - interval: 1m
     input_series:
-      - series: 'up{job="cxl-hosts-and-slurm",cluster="cxl",node="cxl09"}'
+      - series: 'up{job="cxl-slurm-controller",cluster="cxl",node="brainard-6"}'
         values: '1+0x10'
     alert_rule_test:
       - eval_time: 4m
         alertname: SlurmMetricsMissing
         exp_alerts:
-          - exp_labels: {job: cxl-hosts-and-slurm, cluster: cxl, node: cxl09, severity: critical}
-            exp_annotations: {summary: Slurm collector metrics absent on cxl09}
+          - exp_labels: {job: cxl-slurm-controller, cluster: cxl, node: brainard-6, severity: critical}
+            exp_annotations: {summary: Slurm collector metrics absent on brainard-6}
+  - interval: 1m
+    input_series:
+      - series: 'cxl_slurm_nodes{cluster="cxl",node="brainard-6",state="INVALID_REG"}'
+        values: '1+0x10'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: SlurmNodeUnavailable
+        exp_alerts: []
+      - eval_time: 4m
+        alertname: SlurmNodeUnavailable
+        exp_alerts:
+          - exp_labels: {cluster: cxl, node: brainard-6, state: INVALID_REG, severity: critical}
+            exp_annotations: {summary: 'Slurm reports unavailable compute nodes (INVALID_REG)'}
   - interval: 1m
     input_series:
       - series: 'cxl_health_collection_timestamp_seconds{cluster="cxl",node="cxl05"}'

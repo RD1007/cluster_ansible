@@ -1,0 +1,25 @@
+[Unit]
+Description=Phoenix Slurm {{ slurm_source_version }} accounting
+Wants=network-online.target
+After=network-online.target munge.service mariadb.service
+Requires=munge.service mariadb.service
+RequiresMountsFor={{ slurm_source_prefix }}
+ConditionPathExists=/etc/slurm/source-migration-ready
+ConditionPathExists=/etc/slurm/slurmdbd.conf
+ConditionPathExists={{ slurm_source_head_config_dir }}/slurm.conf
+
+[Service]
+Type=simple
+User=slurm
+Group=slurm
+Environment="PATH={{ slurm_source_prefix }}/bin:{{ slurm_source_prefix }}/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Environment="SLURM_CONF={{ slurm_source_head_config_dir }}/slurm.conf"
+ExecStart={{ slurm_source_prefix }}/sbin/slurmdbd -D
+RuntimeDirectory=slurmdbd
+LogsDirectory=slurm
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=131072
+
+[Install]
+WantedBy=multi-user.target

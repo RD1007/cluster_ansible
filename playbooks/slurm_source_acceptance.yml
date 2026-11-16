@@ -1,0 +1,143 @@
+---
+- name: Build tiny infrastructure probes with the existing compute toolchain
+  hosts: storage
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Create a public temporary source directory
+      ansible.builtin.file:
+        path: /var/tmp/phoenix-slurm-smoke
+        state: directory
+        mode: "0755"
+
+    - name: Copy the infrastructure probe sources
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../tests/slurm/{{ item }}"
+        dest: "/var/tmp/phoenix-slurm-smoke/{{ item }}"
+        mode: "0644"
+      loop: [mpi-smoke.c, cuda-smoke.c, resources-smoke.py]
+
+    - name: Compile into the real user's private shared home
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - bash
+          - -lc
+          - |
+            set -e
+            mkdir -p /shared/home/rdillon9/.slurm-source-acceptance
+            cd /shared/home/rdillon9/.slurm-source-acceptance
+            cp /var/tmp/phoenix-slurm-smoke/mpi-smoke.c .
+            cp /var/tmp/phoenix-slurm-smoke/cuda-smoke.c .
+            cp /var/tmp/phoenix-slurm-smoke/resources-smoke.py .
+            module load openmpi/5.0.8
+            mpicc -O2 mpi-smoke.c -o mpi-smoke
+            /usr/bin/gcc -O2 -I/usr/local/cuda-13.3/include cuda-smoke.c \
+              -L/usr/local/cuda-13.3/lib64 -Wl,-rpath,/usr/local/cuda-13.3/lib64 -lcudart -o cuda-smoke
+        chdir: /tmp
+      changed_when: true
+
+- name: Run short scheduling isolation and MPI probes as a normal team account
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Verify CPU memory memlock and temporary-directory isolation on every node
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - "{{ slurm_source_prefix }}/bin/srun"
+          - --account=phoenix
+          - --partition=compute
+          - --job-name=phoenix-migration-resources
+          - --chdir=/shared/home/rdillon9/.slurm-source-acceptance
+          - --nodes=3
+          - --ntasks-per-node=1
+          - --cpus-per-task=1
+          - --mem=256M
+          - --time=00:02:00
+          - python3
+          - resources-smoke.py
+      register: slurm_source_resources_smoke
+      changed_when: false
+
+    - name: Verify one CUDA device per node under a GPU allocation
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - "{{ slurm_source_prefix }}/bin/srun"
+          - --account=phoenix
+          - --partition=compute
+          - --job-name=phoenix-migration-gpu
+          - --chdir=/shared/home/rdillon9/.slurm-source-acceptance
+          - --nodes=3
+          - --ntasks-per-node=1
+          - --gpus-per-node=1
+          - --mem=2G
+          - --time=00:02:00
+          - ./cuda-smoke
+      register: slurm_source_gpu_smoke
+      changed_when: false
+
+    - name: Verify GPU cgroups still restrict devices without the CUDA visibility variable
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - "{{ slurm_source_prefix }}/bin/srun"
+          - --account=phoenix
+          - --partition=compute
+          - --job-name=phoenix-migration-gpu-cgroup
+          - --chdir=/shared/home/rdillon9/.slurm-source-acceptance
+          - --nodes=3
+          - --ntasks-per-node=1
+          - --gpus-per-node=1
+          - --mem=2G
+          - --time=00:02:00
+          - env
+          - -u
+          - CUDA_VISIBLE_DEVICES
+          - ./cuda-smoke
+      register: slurm_source_gpu_cgroup_smoke
+      changed_when: false
+
+    - name: Verify three-rank PMIx launch and MPI communication
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - bash
+          - -lc
+          - |
+            set -e
+            cd /shared/home/rdillon9/.slurm-source-acceptance
+            module load openmpi/5.0.8
+            /utilities/slurm/26.05.6/bin/srun --account=phoenix --partition=compute \
+              --job-name=phoenix-migration-mpi --chdir=/shared/home/rdillon9/.slurm-source-acceptance \
+              --nodes=3 --ntasks-per-node=1 --mem=2G --time=00:02:00 --mpi=pmix ./mpi-smoke
+        chdir: /tmp
+      register: slurm_source_mpi_smoke
+      changed_when: false
+
+    - name: Report completed infrastructure acceptance
+      ansible.builtin.debug:
+        msg:
+          resources: "{{ slurm_source_resources_smoke.stdout }}"
+          gpu: "{{ slurm_source_gpu_smoke.stdout }}"
+          gpu_cgroup: "{{ slurm_source_gpu_cgroup_smoke.stdout }}"
+          mpi: "{{ slurm_source_mpi_smoke.stdout }}"

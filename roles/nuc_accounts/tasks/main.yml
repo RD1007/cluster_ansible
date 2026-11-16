@@ -1,0 +1,79 @@
+---
+- name: Require the reviewed NUC and complete non-admin account catalog
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '26.04'
+      - nuc_accounts_users | map(attribute='name') | sort | list == nuc_accounts_members | sort | list
+      - nuc_accounts_users | selectattr('admin', 'equalto', true) | list | length == 0
+
+- name: Check ID conflicts and shared permissions before enrolling accounts
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_accounts.py') }}", before, "{{ nuc_accounts_users | to_json }}"]
+  changed_when: false
+
+- name: Create a private recovery directory for local account records
+  ansible.builtin.tempfile:
+    path: /var/backups
+    prefix: nuc-personal-accounts-
+    state: directory
+  register: nuc_accounts_recovery
+
+- name: Preserve local account records before enrollment
+  ansible.builtin.copy:
+    src: "/etc/{{ item }}"
+    dest: "{{ nuc_accounts_recovery.path }}/{{ item }}"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  loop: [passwd, group, shadow, gshadow]
+  no_log: true
+
+- name: Create the matching shared-project group
+  ansible.builtin.group:
+    name: "{{ nuc_accounts_project_group }}"
+    gid: "{{ nuc_accounts_project_gid }}"
+    state: present
+
+- name: Create the matching private primary groups
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid }}"
+    state: present
+  loop: "{{ nuc_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Enroll personal accounts against existing shared homes without moving data
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid }}"
+    group: "{{ item.name }}"
+    groups: "{{ nuc_accounts_project_group }}"
+    append: true
+    home: "{{ nuc_accounts_home_root }}/{{ item.name }}"
+    create_home: false
+    move_home: false
+    shell: /bin/bash
+    state: present
+  loop: "{{ nuc_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify personal identities private homes project access and absence of sudo grants
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/check_accounts.py') }}", after, "{{ nuc_accounts_users | to_json }}"]
+  register: nuc_accounts_checks
+  changed_when: false
+
+- name: Verify the existing SSH configuration without restarting it
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+
+- name: Report verified personal accounts and recovery location
+  ansible.builtin.debug:
+    msg:
+      checks: "{{ nuc_accounts_checks.stdout | from_json }}"
+      recovery: "{{ nuc_accounts_recovery.path }}"

@@ -1,0 +1,11 @@
+---
+- name: Configure booth monitoring on the NUC without changing the compute nodes or Slurm
+  hosts: nuc
+  become: true
+  roles:
+    - pdu_monitoring
+  tasks:
+    - name: Configure physical monitoring and the booth dashboard
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: booth

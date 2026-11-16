@@ -1,0 +1,31 @@
+---
+- name: Validate the private Discord webhook on the controller
+  ansible.builtin.assert:
+    that: >-
+      lookup('ansible.builtin.file', nuc_monitoring_discord_webhook_file) | trim
+      is match('^https://discord.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$')
+  delegate_to: localhost
+  become: false
+  when: nuc_monitoring_discord_enabled | bool
+  no_log: true
+
+- name: Install the private webhook readable only by the Alertmanager account
+  ansible.builtin.copy:
+    src: "{{ nuc_monitoring_discord_webhook_file }}"
+    dest: /etc/prometheus/discord-webhook
+    owner: root
+    group: prometheus
+    mode: "0640"
+  when: nuc_monitoring_discord_enabled | bool
+  no_log: true
+  notify: Restart NUC Alertmanager
+
+- name: Configure Alertmanager notification routing
+  ansible.builtin.template:
+    src: alertmanager.yml.j2
+    dest: /etc/prometheus/alertmanager.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/amtool check-config %s
+  notify: Restart NUC Alertmanager

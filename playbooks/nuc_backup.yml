@@ -19,6 +19,13 @@
       register: nuc_backup_scratch
     - name: Capture and fetch monitoring recovery files
       block:
+        - name: Identify optional PDU and dashboard recovery directories
+          ansible.builtin.stat:
+            path: "{{ item }}"
+          loop:
+            - /etc/systemd/system/prometheus-snmp-exporter.service.d
+            - /var/lib/grafana/phoenix-dashboards
+          register: nuc_backup_optional_paths
         - name: Take an online SQLite backup without copying a live database file
           ansible.builtin.command:
             argv:
@@ -32,16 +39,13 @@
           changed_when: true
         - name: Create a restricted configuration and Grafana database archive
           ansible.builtin.command:
-            argv:
-              - tar
-              - -czf
-              - "{{ nuc_backup_scratch.path }}/monitoring.tar.gz"
-              - /etc/grafana
-              - /etc/prometheus
-              - /etc/systemd/system/prometheus.service.d
-              - /etc/systemd/system/prometheus-alertmanager.service.d
-              - /etc/default/prometheus-node-exporter
-              - "{{ nuc_backup_scratch.path }}/grafana.db"
+            argv: >-
+              {{ ['tar', '-czf', nuc_backup_scratch.path ~ '/monitoring.tar.gz',
+                  '/etc/grafana', '/etc/prometheus',
+                  '/etc/systemd/system/prometheus.service.d',
+                  '/etc/systemd/system/prometheus-alertmanager.service.d',
+                  '/etc/default/prometheus-node-exporter', nuc_backup_scratch.path ~ '/grafana.db']
+                 + (nuc_backup_optional_paths.results | selectattr('stat.exists') | map(attribute='item') | list) }}
           changed_when: true
         - name: Fetch into the private ignored backup directory
           ansible.builtin.fetch:

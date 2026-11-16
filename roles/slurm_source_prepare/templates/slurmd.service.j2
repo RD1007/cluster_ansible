@@ -1,0 +1,25 @@
+[Unit]
+Description=Phoenix Slurm {{ slurm_source_version }} compute daemon
+Wants=network-online.target
+After=network-online.target munge.service
+Requires=munge.service
+RequiresMountsFor={{ slurm_source_prefix }} /shared/home /projects
+ConditionPathExists=/etc/slurm/source-migration-ready
+
+[Service]
+Type=notify
+Delegate=yes
+Environment="PATH={{ slurm_source_prefix }}/bin:{{ slurm_source_prefix }}/sbin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+ExecStart={{ slurm_source_prefix }}/sbin/slurmd --systemd --conf-server={{ slurm_source_controller_address }}:{{ slurm_source_controller_port }}
+RuntimeDirectory=slurmd
+LogsDirectory=slurm
+KillMode=process
+TasksMax=infinity
+LimitMEMLOCK=infinity
+LimitNOFILE=131072
+TimeoutStartSec=180
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,53 @@
+---
+- name: Align the NUC login environment with the existing shared toolchains
+  hosts: nuc
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Preview the narrow Lmod installation
+      ansible.builtin.command:
+        argv: [apt-get, --simulate, --no-install-recommends, install, lmod]
+      register: slurm_source_lmod_plan
+      changed_when: false
+
+    - name: Refuse upgrades removals or Slurm packages
+      ansible.builtin.assert:
+        that:
+          - slurm_source_lmod_plan.stdout is not search('(?m)^Remv ')
+          - slurm_source_lmod_plan.stdout is not search('(?m)^Inst \S+ \[')
+          - slurm_source_lmod_plan.stdout is not search('(?mi)^Inst .*slurm')
+
+    - name: Install only the reviewed Lmod candidate
+      ansible.builtin.apt:
+        name: lmod=8.7.60-1.1
+        state: present
+        update_cache: false
+        install_recommends: false
+        policy_rc_d: 101
+
+    - name: Inspect the existing apps link before replacing it
+      ansible.builtin.stat:
+        path: /apps
+        follow: false
+      register: slurm_source_apps_link
+
+    - name: Require the known legacy link or current shared link
+      ansible.builtin.assert:
+        that:
+          - slurm_source_apps_link.stat.islnk
+          - slurm_source_apps_link.stat.lnk_source in ['/export/scc26/apps', '/projects/apps']
+
+    - name: Use the same shared apps tree as the compute nodes
+      ansible.builtin.file:
+        src: /projects/apps
+        dest: /apps
+        state: link
+
+    - name: Expose existing shared modulefiles without rewriting them
+      ansible.builtin.copy:
+        dest: /etc/profile.d/z99-phoenix-shared-modules.sh
+        content: |
+          if command -v module >/dev/null 2>&1; then
+            module use /apps/modulefiles
+          fi
+        mode: "0644"

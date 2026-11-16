@@ -1,0 +1,133 @@
+---
+- name: Require the reviewed booth targets and hardware-only deployment
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - nuc_monitoring_booth_enabled | bool
+      - nuc_monitoring_competition_nodes | map(attribute='name') | sort | list == ['cxl05', 'cxl07', 'cxl09']
+
+- name: Install CPU normalization and power alert rules
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../monitoring/prometheus/{{ item }}"
+    dest: "/etc/prometheus/{{ item }}"
+    owner: root
+    group: prometheus
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  loop: [phoenix-cpu-alerts.yml, phoenix-pdu-alerts.yml]
+  notify: Reload booth Prometheus
+
+- name: Read existing scrape configuration without changing scheduler integration
+  ansible.builtin.slurp:
+    src: /etc/prometheus/prometheus.yml
+  register: nuc_monitoring_booth_existing
+  no_log: true
+
+- name: Prepare physical host and GPU targets
+  ansible.builtin.set_fact:
+    nuc_monitoring_booth_hosts:
+      job_name: cxl-hosts-cpu
+      scrape_interval: 15s
+      static_configs: []
+      metric_relabel_configs:
+        - {source_labels: [__name__], regex: 'node_.*', action: keep}
+    nuc_monitoring_booth_gpus:
+      job_name: cxl-gpus
+      scrape_interval: 15s
+      static_configs: []
+    nuc_monitoring_booth_pdu:
+      job_name: team-pdu
+      scrape_interval: 15s
+      scrape_timeout: 10s
+      metrics_path: /snmp
+      params:
+        module: [phoenix_pdu]
+        auth: [phoenix_pdu]
+      static_configs:
+        - targets: ["{{ pdu_monitoring_host | default('140.221.169.160') }}"]
+          labels: {cluster: cxl, node: rack-power, environment: competition}
+      relabel_configs:
+        - {source_labels: [__address__], target_label: __param_target}
+        - {source_labels: [__param_target], target_label: instance}
+        - {target_label: __address__, replacement: '127.0.0.1:9116'}
+
+- name: Attach node labels to existing exporters without changing those nodes
+  ansible.builtin.set_fact:
+    nuc_monitoring_booth_hosts: >-
+      {{ nuc_monitoring_booth_hosts | combine({'static_configs': nuc_monitoring_booth_hosts.static_configs
+         + [{'targets': [item.address ~ ':9100'], 'labels': {'cluster': 'cxl', 'node': item.name, 'environment': 'competition'}}]}) }}
+    nuc_monitoring_booth_gpus: >-
+      {{ nuc_monitoring_booth_gpus | combine({'static_configs': nuc_monitoring_booth_gpus.static_configs
+         + [{'targets': [item.address ~ ':9835'], 'labels': {'cluster': 'cxl', 'node': item.name, 'environment': 'competition'}}]}) }}
+  loop: "{{ nuc_monitoring_competition_nodes }}"
+
+- name: Add booth jobs while preserving unrelated monitoring and retiring the practice target
+  vars:
+    existing: "{{ nuc_monitoring_booth_existing.content | b64decode | from_yaml }}"
+    full_cluster: "{{ existing.scrape_configs | selectattr('job_name', 'equalto', 'cxl-hosts-and-slurm') | list | length > 0 }}"
+  ansible.builtin.copy:
+    dest: /etc/prometheus/prometheus.yml
+    content: >-
+      {{ existing | combine({'rule_files': ((existing.rule_files | default([]))
+         + ['/etc/prometheus/phoenix-cpu-alerts.yml', '/etc/prometheus/phoenix-pdu-alerts.yml']) | unique | list,
+         'scrape_configs': (existing.scrape_configs
+         | rejectattr('job_name', 'in', ['temporary-host', 'cxl-hosts-cpu', 'cxl-gpus', 'team-pdu']) | list)
+         + ([nuc_monitoring_booth_hosts] if not full_cluster else [])
+         + [nuc_monitoring_booth_gpus, nuc_monitoring_booth_pdu]}) | to_nice_yaml }}
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/promtool check config %s
+    backup: true
+  no_log: true
+  notify: Reload booth Prometheus
+
+- name: Configure Discord routing for power warning severe and recovery notifications
+  ansible.builtin.include_tasks: notifications.yml
+
+- name: Install and verify the TV dashboard
+  ansible.builtin.include_tasks: booth_dashboard.yml
+
+- name: Apply monitoring-only configuration changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify the TV dashboard is provisioned
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/dashboards/uid/phoenix-booth
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+  register: nuc_monitoring_booth_dashboard
+  until: nuc_monitoring_booth_dashboard.status == 200
+  retries: 15
+  delay: 3
+  no_log: true
+
+- name: Set the authenticated booth dashboard as the organization home
+  ansible.builtin.uri:
+    url: http://127.0.0.1:3000/api/org/preferences
+    method: PUT
+    user: admin
+    password: "{{ nuc_monitoring_grafana_admin_password }}"
+    force_basic_auth: true
+    body_format: json
+    body:
+      homeDashboardUID: phoenix-booth
+      theme: dark
+      timezone: browser
+    status_code: 200
+  no_log: true
+  changed_when: false
+
+- name: Validate live PDU CPU GPU and local-listener acceptance
+  ansible.builtin.command:
+    argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/booth/validate.py') }}"]
+  register: nuc_monitoring_booth_acceptance
+  changed_when: false
+  retries: 15
+  delay: 5
+  until: nuc_monitoring_booth_acceptance.rc == 0
+
+- name: Report live hardware monitoring acceptance
+  ansible.builtin.debug:
+    msg: "{{ nuc_monitoring_booth_acceptance.stdout | from_json }}"

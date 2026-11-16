@@ -1,0 +1,4 @@
+# Validate NVML detection and core/socket affinity with the rebuilt Slurm first.
+{% for node in slurm_source_nodes %}
+NodeName={{ node.name }} AutoDetect=nvml
+{% endfor %}

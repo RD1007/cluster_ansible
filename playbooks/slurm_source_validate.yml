@@ -1,0 +1,114 @@
+---
+- name: Validate the staged source build without replacing running daemons
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files:
+    - ../vars/slurm-source.yml
+  vars:
+    slurm_source_artifact: "{{ playbook_dir }}/../local/slurm-install-audit/slurm-26.05.6-staged.tar.gz"
+    slurm_source_artifact_sha256: 1d8b01fc1153530d143741de54233b3010f120d08852ed979c0ec183224861b5
+    slurm_source_validation_dir: /var/tmp/phoenix-slurm-validation-1d8b01fc1153
+    slurm_source_validation_prefix: "{{ slurm_source_validation_dir }}{{ slurm_source_prefix }}"
+  tasks:
+    - name: Check the reviewed artifact checksum on the laptop
+      ansible.builtin.stat:
+        path: "{{ slurm_source_artifact }}"
+        checksum_algorithm: sha256
+      delegate_to: localhost
+      become: false
+      register: slurm_source_artifact_stat
+
+    - name: Require the expected immutable staged artifact
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname in ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - slurm_source_artifact_stat.stat.checksum == slurm_source_artifact_sha256
+
+    - name: Create a private local validation directory
+      ansible.builtin.file:
+        path: "{{ slurm_source_validation_dir }}"
+        state: directory
+        owner: root
+        group: root
+        mode: "0700"
+
+    - name: Extract only into the private validation directory
+      ansible.builtin.unarchive:
+        src: "{{ slurm_source_artifact }}"
+        dest: "{{ slurm_source_validation_dir }}"
+        creates: "{{ slurm_source_validation_prefix }}/sbin/slurmd"
+
+    - name: Create private validation configuration directory
+      ansible.builtin.file:
+        path: "{{ slurm_source_validation_dir }}/config"
+        state: directory
+        mode: "0700"
+
+    - name: Render configuration using only staged plugins
+      vars:
+        slurm_source_prefix: "{{ slurm_source_validation_dir }}/utilities/slurm/26.05.6"
+      ansible.builtin.template:
+        src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
+        dest: "{{ slurm_source_validation_dir }}/config/{{ item }}"
+        mode: "0600"
+      loop: [slurm.conf, gres.conf, cgroup.conf, job_container.conf]
+
+    - name: Check source executables and plugin libraries with staged search paths
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import glob,json,os,subprocess,sys
+            prefix=sys.argv[1]
+            env=dict(os.environ,LD_LIBRARY_PATH=prefix+'/lib/slurm:'+prefix+'/lib')
+            paths=[prefix+'/'+p for p in ['bin/srun','sbin/slurmctld','sbin/slurmdbd','sbin/slurmd']]
+            paths += glob.glob(prefix+'/lib/slurm/mpi_pmix*.so')
+            paths += [prefix+'/lib/slurm/'+p+'.so' for p in ['gpu_nvml','cgroup_v2','namespace_tmpfs','auth_munge','accounting_storage_mysql']]
+            for path in paths:
+                result=subprocess.run(['ldd',path],env=env,capture_output=True,text=True,timeout=10)
+                assert result.returncode==0 and 'not found' not in result.stdout,(path,result.stdout,result.stderr)
+            print(json.dumps({'checked_libraries':len(paths),'all_resolved':True}))
+          - "{{ slurm_source_validation_prefix }}"
+      changed_when: false
+
+    - name: Verify MPI plugins without submitting a job
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_validation_prefix }}/bin/srun", --mpi=list]
+      environment:
+        LD_LIBRARY_PATH: "{{ slurm_source_validation_prefix }}/lib/slurm:{{ slurm_source_validation_prefix }}/lib"
+        SLURM_CONF: "{{ slurm_source_validation_dir }}/config/slurm.conf"
+      register: slurm_source_mpi_list
+      changed_when: false
+      failed_when: slurm_source_mpi_list.rc != 0 or 'pmix_v5' not in (slurm_source_mpi_list.stdout ~ slurm_source_mpi_list.stderr)
+
+    - name: Validate GPU topology without starting a daemon
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_validation_prefix }}/sbin/slurmd", -G, -f, "{{ slurm_source_validation_dir }}/config/slurm.conf"]
+      environment:
+        LD_LIBRARY_PATH: "{{ slurm_source_validation_prefix }}/lib/slurm:{{ slurm_source_validation_prefix }}/lib"
+        SLURM_CONF: "{{ slurm_source_validation_dir }}/config/slurm.conf"
+      when: inventory_hostname != 'brainard-6'
+      register: slurm_source_gres_check
+      changed_when: false
+      failed_when: >-
+        slurm_source_gres_check.rc != 0 or
+        (slurm_source_gres_check.stdout ~ slurm_source_gres_check.stderr)
+          | regex_findall('Gres Name=gpu ') | length != 4 or
+        (slurm_source_gres_check.stdout ~ slurm_source_gres_check.stderr)
+          is search("error:|doesn't match socket boundaries")
+
+    - name: Save the validation receipt on the laptop
+      ansible.builtin.copy:
+        dest: "{{ playbook_dir }}/../local/slurm-install-audit/{{ inventory_hostname }}-source-validation.json"
+        content: >-
+          {{ {'host': inventory_hostname, 'artifact_sha256': slurm_source_artifact_sha256,
+              'validation_prefix': slurm_source_validation_prefix,
+              'mpi_output': slurm_source_mpi_list.stdout ~ slurm_source_mpi_list.stderr,
+              'gres': (slurm_source_gres_check.stdout | default('')) ~ (slurm_source_gres_check.stderr | default('')),
+              'live_services_changed': false} | to_nice_json }}
+        mode: "0600"
+      delegate_to: localhost
+      become: false

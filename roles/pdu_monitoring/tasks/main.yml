@@ -1,0 +1,93 @@
+---
+- name: Require the reviewed NUC PDU and explicit collection enablement
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - pdu_monitoring_enabled | bool
+      - pdu_monitoring_host == '140.221.169.160'
+      - pdu_monitoring_private.community | length > 0
+      - pdu_monitoring_private.read_only | bool
+      - pdu_monitoring_private.authoritative | bool
+      - pdu_monitoring_warning_watts | int == 9000
+      - pdu_monitoring_severe_watts | int == 9500
+      - pdu_monitoring_limit_watts | int == 10000
+  no_log: true
+
+- name: Simulate the new exporter package without changing package metadata
+  ansible.builtin.command:
+    argv: [apt-get, --simulate, --no-install-recommends, install, "{{ pdu_monitoring_package }}"]
+  register: pdu_monitoring_package_plan
+  changed_when: false
+
+- name: Reject package removals or upgrades to installed software
+  ansible.builtin.assert:
+    that:
+      - pdu_monitoring_package_plan.stdout is not search('(?m)^Remv ')
+      - pdu_monitoring_package_plan.stdout is not search('(?m)^Inst \\S+ \\[')
+      - pdu_monitoring_package_plan.stdout is not search('(?mi)^Inst .*slurm')
+
+- name: Install the pinned exporter without starting its default listener
+  ansible.builtin.apt:
+    name: "{{ pdu_monitoring_package }}"
+    state: present
+    update_cache: false
+    policy_rc_d: 101
+    install_recommends: false
+    fail_on_autoremove: true
+
+- name: Install the private read-only PDU module
+  ansible.builtin.template:
+    src: snmp.yml.j2
+    dest: /etc/prometheus/snmp-phoenix.yml
+    owner: root
+    group: prometheus
+    mode: "0640"
+    validate: /usr/bin/prometheus-snmp-exporter --config.file=%s --dry-run
+  no_log: true
+  notify: Restart the local PDU SNMP exporter
+
+- name: Create the exporter override directory
+  ansible.builtin.file:
+    path: /etc/systemd/system/prometheus-snmp-exporter.service.d
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Bind the SNMP exporter to the NUC loopback interface
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/prometheus-snmp-exporter.service.d/90-phoenix.conf
+    content: |
+      [Service]
+      User=prometheus
+      Group=prometheus
+      ExecStart=
+      ExecStart=/usr/bin/prometheus-snmp-exporter --config.file=/etc/prometheus/snmp-phoenix.yml --web.listen-address=127.0.0.1:9116
+      Restart=on-failure
+      NoNewPrivileges=yes
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart the local PDU SNMP exporter
+
+- name: Apply only the PDU exporter configuration
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable PDU monitoring at boot
+  ansible.builtin.systemd_service:
+    name: prometheus-snmp-exporter
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Verify the real PDU total is available from the local exporter
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:9116/snmp?target={{ pdu_monitoring_host }}&module=phoenix_pdu&auth=phoenix_pdu"
+    return_content: true
+  register: pdu_monitoring_probe
+  until: pdu_monitoring_probe.status == 200
+  retries: 8
+  delay: 2
+  failed_when: >-
+    pdu_monitoring_probe.status != 200 or
+    pdu_monitoring_probe.content is not search('(?m)^phoenix_pdu_power_watts [0-9]')

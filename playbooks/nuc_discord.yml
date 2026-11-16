@@ -1,0 +1,56 @@
+---
+- name: Configure Discord notifications on the NUC without changing cluster services
+  hosts: nuc
+  become: true
+  tasks:
+    - name: Require the reviewed NUC
+      ansible.builtin.assert:
+        that:
+          - inventory_hostname == 'brainard-6'
+          - ansible_facts.distribution == 'Ubuntu'
+          - nuc_monitoring_discord_enabled | default(false) | bool
+
+    - name: Configure only Alertmanager receivers and routing
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: notifications
+
+    - name: Apply the validated notification configuration
+      ansible.builtin.meta: flush_handlers
+
+    - name: Verify local Alertmanager readiness
+      ansible.builtin.uri:
+        url: http://127.0.0.1:9093/-/ready
+        status_code: 200
+      register: nuc_discord_ready
+      retries: 10
+      delay: 2
+      until: nuc_discord_ready.status == 200
+
+    - name: Verify production alerts select Discord
+      ansible.builtin.command:
+        argv:
+          - amtool
+          - config
+          - routes
+          - test
+          - --config.file=/etc/prometheus/alertmanager.yml
+          - --verify.receivers=discord
+          - alertname=TargetDown
+          - cluster=cxl
+          - node=cxl05
+          - environment=competition
+      changed_when: false
+
+    - name: Verify temporary test targets stay dashboard-only
+      ansible.builtin.command:
+        argv:
+          - amtool
+          - config
+          - routes
+          - test
+          - --config.file=/etc/prometheus/alertmanager.yml
+          - --verify.receivers=dashboard-only
+          - alertname=TargetDown
+          - environment=test
+      changed_when: false
