@@ -49,12 +49,17 @@
     cn5000_host_ports.rc != 0 or cn5000_host_ports.stdout_lines | length == 0 or
     cn5000_host_ports.stdout_lines | reject('search', 'ACTIVE') | list | length > 0
 
+- name: Read service states for the Fabric Manager check
+  ansible.builtin.service_facts:
+
 - name: Verify the Fabric Manager runs only on its designated host
-  ansible.builtin.command: systemctl is-active opafm
-  register: cn5000_host_fm_state
-  changed_when: false
-  failed_when: >-
-    (inventory_hostname == cn5000_host_fabric_manager_host) != (cn5000_host_fm_state.stdout | trim == 'active')
+  ansible.builtin.assert:
+    that: >-
+      (inventory_hostname == cn5000_host_fabric_manager_host) ==
+      (ansible_facts.services.get('opafm.service', {}).get('state', 'stopped') == 'running')
+    fail_msg: >-
+      opafm must run on {{ cn5000_host_fabric_manager_host }} and nowhere else;
+      here it is {{ ansible_facts.services.get('opafm.service', {}).get('state', 'not installed') }}.
 
 - name: Read NVIDIA GPU support from the running hfi1 driver
   ansible.builtin.command: dmesg

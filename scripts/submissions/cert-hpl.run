@@ -1,7 +1,7 @@
 #!/bin/bash
 # HPL certification run: AMD Zen HPL (CPU) on cxl05 + cxl07 over Cornelis OPX.
 #
-#   cd /projects/submissions/run-1            # shared dir: every node must see it
+#   mkdir -p ~/submissions/run-1 && cd ~/submissions/run-1   # /shared/home: every node sees it
 #   bash /path/to/cert-hpl.run 1              # -> cert-1-hpl.{input,rslts,tstamps,run}
 #
 # Writes, in the current directory:
@@ -51,7 +51,7 @@ for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_)'); do FWD+=(-x "$v"); done
 
 # every rank starts in this directory, so it must exist on every node
 for h in ${HOSTS//,/ }; do
-    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: run from a dir under /projects"
+    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: run from a shared dir (~ = /shared/home, or /projects)"
 done
 
 # --- HPL.dat: tuned parameters (docs/17) -------------------------------------------

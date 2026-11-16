@@ -1,4 +1,7 @@
 ---
+# /apps is shared: run this on one node (cn5000_host_plugin_build_host). Everything
+# that writes /apps runs as cn5000_host_install_user, because the NUC exports it
+# with root_squash (see inventories/cn5000/group_vars/compute.yml).
 - name: Require explicit deployment and the prepared MPI toolchain
   ansible.builtin.assert:
     that: cn5000_host_apply | bool
@@ -7,10 +10,13 @@
   ansible.builtin.stat:
     path: "{{ cn5000_host_mpi_prefix }}/bin/mpicc"
   register: cn5000_host_mpicc
+  become: true
+  become_user: "{{ cn5000_host_install_user }}"
 
 - name: Require the observed MPI installation without rebuilding it
   ansible.builtin.assert:
-    that: cn5000_host_mpicc.stat.exists
+    # in check mode Open MPI may only be about to be built (cn5000_software.yml)
+    that: cn5000_host_mpicc.stat.exists or ansible_check_mode
 
 - name: Install OFI plugin build tools
   ansible.builtin.apt:
@@ -19,89 +25,96 @@
 
 - name: Create a private plugin source directory
   ansible.builtin.file:
-    path: /usr/local/src/cn5000-nccl
+    path: "{{ cn5000_host_plugin_src_dir }}"
     state: directory
-    owner: root
-    group: root
+    owner: "{{ cn5000_host_install_user }}"
     mode: "0755"
 
-- name: Download the checksum-pinned AWS OFI NCCL release
-  ansible.builtin.get_url:
-    url: "https://github.com/aws/aws-ofi-nccl/releases/download/v{{ cn5000_host_plugin_version }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
-    dest: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
-    checksum: "sha256:{{ cn5000_host_plugin_sha256 }}"
-    mode: "0644"
+- name: Build and install the plugin and its module as the user that can write /apps
+  become: true
+  become_user: "{{ cn5000_host_install_user }}"
+  block:
+    - name: Download the checksum-pinned AWS OFI NCCL release
+      ansible.builtin.get_url:
+        url: "https://github.com/aws/aws-ofi-nccl/releases/download/v{{ cn5000_host_plugin_version }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
+        dest: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
+        checksum: "sha256:{{ cn5000_host_plugin_sha256 }}"
+        mode: "0644"
 
-- name: Extract the OFI plugin source
-  ansible.builtin.unarchive:
-    src: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
-    dest: /usr/local/src/cn5000-nccl
-    remote_src: true
-    creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/configure"
+    - name: Extract the OFI plugin source
+      when: not ansible_check_mode   # the download is only simulated
+      ansible.builtin.unarchive:
+        src: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
+        dest: "{{ cn5000_host_plugin_src_dir }}"
+        remote_src: true
+        creates: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/configure"
 
-# The driver ships only libnvidia-ml.so.1; the linkable libnvidia-ml.so comes from
-# NVIDIA's cuda-nvml-dev package, whose pkg-config file points -L at its stubs
-# directory. At runtime the plugin loads the driver's libnvidia-ml.so.1 (the stub's
-# soname), so the stub is only used for linking.
-- name: Read the NVML link flags from NVIDIA's cuda-nvml-dev package
-  ansible.builtin.command:
-    argv: [pkg-config, --libs-only-L, "nvidia-ml-{{ cn5000_host_cuda_prefix | basename | regex_replace('^cuda-', '') }}"]
-  register: cn5000_host_nvml_ldflags
-  changed_when: false
+    # The driver ships only libnvidia-ml.so.1; the linkable libnvidia-ml.so comes from
+    # NVIDIA's cuda-nvml-dev package, whose pkg-config file points -L at its stubs
+    # directory. At runtime the plugin loads the driver's libnvidia-ml.so.1 (the stub's
+    # soname), so the stub is only used for linking.
+    - name: Read the NVML link flags from NVIDIA's cuda-nvml-dev package
+      ansible.builtin.command:
+        argv: [pkg-config, --libs-only-L, "nvidia-ml-{{ cn5000_host_cuda_prefix | basename | regex_replace('^cuda-', '') }}"]
+      register: cn5000_host_nvml_ldflags
+      changed_when: false
 
-- name: Configure OFI against the GPU libfabric and the existing MPI installation
-  ansible.builtin.command:
-    argv:
-      - ./configure
-      - "--prefix={{ cn5000_host_plugin_prefix }}"
-      # The GPU libfabric is in /usr already; --with-libfabric=/usr adds
-      # -isystem /usr/include, which breaks GCC 15's #include_next <stdlib.h>.
-      - "--with-cuda={{ cn5000_host_cuda_prefix }}"
-      - "--with-mpi={{ cn5000_host_mpi_prefix }}"
-      - --disable-platform-aws
-      - --disable-tests
-    chdir: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
-    creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/Makefile"
-  environment:
-    PATH: "{{ cn5000_host_mpi_prefix }}/bin:{{ ansible_env.PATH }}"
-    LD_LIBRARY_PATH: "{{ cn5000_host_mpi_prefix }}/lib:{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
-    LDFLAGS: "{{ cn5000_host_nvml_ldflags.stdout | trim }}"
+    - name: Configure OFI against the GPU libfabric and the existing MPI installation
+      when: not ansible_check_mode   # the download is only simulated
+      ansible.builtin.command:
+        argv:
+          - ./configure
+          - "--prefix={{ cn5000_host_plugin_prefix }}"
+          # The GPU libfabric is in /usr already; --with-libfabric=/usr adds
+          # -isystem /usr/include, which breaks GCC 15's #include_next <stdlib.h>.
+          - "--with-cuda={{ cn5000_host_cuda_prefix }}"
+          - "--with-mpi={{ cn5000_host_mpi_prefix }}"
+          - --disable-platform-aws
+          - --disable-tests
+        chdir: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
+        creates: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/Makefile"
+      environment:
+        PATH: "{{ cn5000_host_mpi_prefix }}/bin:{{ ansible_env.PATH }}"
+        LD_LIBRARY_PATH: "{{ cn5000_host_mpi_prefix }}/lib:{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
+        LDFLAGS: "{{ cn5000_host_nvml_ldflags.stdout | trim }}"
 
-- name: Build the OPX NCCL plugin
-  ansible.builtin.command:
-    cmd: "make -j{{ cn5000_host_build_jobs }}"
-    chdir: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
-    creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/src/.libs/libnccl-net-ofi.so"
+    - name: Build the OPX NCCL plugin
+      when: not ansible_check_mode   # the download is only simulated
+      ansible.builtin.command:
+        cmd: "make -j{{ cn5000_host_build_jobs }}"
+        chdir: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
+        creates: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/src/.libs/libnccl-net-ofi.so"
 
-- name: Install the shared OPX NCCL plugin
-  ansible.builtin.command:
-    cmd: make install
-    chdir: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
-    creates: "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so"
+    - name: Install the shared OPX NCCL plugin
+      when: not ansible_check_mode   # the download is only simulated
+      ansible.builtin.command:
+        cmd: make install
+        chdir: "{{ cn5000_host_plugin_src_dir }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
+        creates: "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so"
 
-- name: Create the explicit NCCL module directory
-  ansible.builtin.file:
-    path: /apps/modulefiles/nccl-opx
-    state: directory
-    owner: root
-    group: phoenix
-    mode: "0755"
+    - name: Create the explicit NCCL module directory
+      ansible.builtin.file:
+        path: /apps/modulefiles/nccl-opx
+        state: directory
+        group: phoenix
+        mode: "0755"
 
-- name: Publish opt-in NCCL OPX settings after runtime GDRCopy verification
-  ansible.builtin.copy:
-    dest: "/apps/modulefiles/nccl-opx/{{ cn5000_host_plugin_version }}.lua"
-    content: |
-      help([[CN5000 guide section 4 NCCL over OPX. Load after your team's MPI and CUDA modules.]])
-      prepend_path("LD_LIBRARY_PATH", "{{ cn5000_host_plugin_prefix }}/lib")
-      setenv("NCCL_NET_PLUGIN", "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so")
-      setenv("FI_PROVIDER", "opx")
-      setenv("FI_HMEM_CUDA_USE_GDRCOPY", "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/opa-runtime.json') | from_json).nccl_gdrcopy | int }}")
-      -- Performance Tuning Guide 5.1, section 10: BTS (hfi1 use_bulksvc=Y) and dma-buf for GPUs
-      setenv("FI_OPX_HFISVC", "1")
-      setenv("FI_HMEM_CUDA_USE_DMABUF", "1")
-      -- Same guide, section 10.5.2: avoids hangs with the plugin on GPUs without NVLink
-      setenv("NCCL_CUMEM_ENABLE", "0")
-    owner: root
-    group: phoenix
-    mode: "0644"
-  when: cn5000_host_allow_reboot | bool
+    - name: Publish opt-in NCCL OPX settings after runtime GDRCopy verification
+      ansible.builtin.copy:
+        dest: "/apps/modulefiles/nccl-opx/{{ cn5000_host_plugin_version }}.lua"
+        content: |
+          help([[CN5000 guide section 4 NCCL over OPX. Load after your team's MPI and CUDA modules.]])
+          prepend_path("LD_LIBRARY_PATH", "{{ cn5000_host_plugin_prefix }}/lib")
+          setenv("NCCL_NET_PLUGIN", "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so")
+          setenv("FI_PROVIDER", "opx")
+          setenv("FI_HMEM_CUDA_USE_GDRCOPY", "{{ cn5000_host_nccl_gdrcopy }}")
+          -- Performance Tuning Guide 5.1, section 10: BTS (hfi1 use_bulksvc=Y) and dma-buf for GPUs
+          setenv("FI_OPX_HFISVC", "1")
+          setenv("FI_HMEM_CUDA_USE_DMABUF", "1")
+          -- Same guide, section 10.5.2: avoids hangs with the plugin on GPUs without NVLink
+          setenv("NCCL_CUMEM_ENABLE", "0")
+        group: phoenix
+        mode: "0644"
+      when: cn5000_host_nccl_publish_module | bool
+      vars:
+        cn5000_host_nccl_gdrcopy: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/opa-runtime.json') | from_json).nccl_gdrcopy | int }}"

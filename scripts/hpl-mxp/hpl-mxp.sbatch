@@ -40,7 +40,7 @@ GPU_DRIVER=${GPU_DRIVER-610.57.04}
 # NVIDIA's sample FP16 run (hpl-mxp-linux-x86_64/sample-slurm), minus its UCX devices,
 # with the panel broadcast back on NVIDIA's documented defaults: only the first 1% of
 # steps over MPI, the rest over NCCL (nccl-opx carries NCCL over the CN5000 fabric)
-MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast 1 --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1}
+MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast 1 --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
 SLOPPY=2                                   # FP16; FP8 (1) isn't allowed by the rules
 DRY_RUN=${DRY_RUN:-0}
 

@@ -2,19 +2,21 @@
 # HPL-MxP certification run: NVIDIA HPC-Benchmarks 26.02.04 bare-metal hpl-mxp.sh,
 # one MPI rank per GPU, FP16 (--sloppy-type 2; FP8 is not allowed by the rules).
 #
-#   cd /projects/submissions/run-1            # shared dir: every node must see it
+#   mkdir -p ~/submissions/run-1 && cd ~/submissions/run-1   # /shared/home: every node sees it
 #   bash /path/to/cluster_ansible/scripts/submissions/cert-hplmxp.run 1
 #   -> cert-1-hplmxp.{input,rslts,tstamps,run}
 #
 # Default = the validated single-node best (CLAUDE.md "HPL-MxP"):
-#   cxl07, N=284672 NB=2048 2x2, 4 GPUs at 450 W -> 542 TFLOPS
-# Multi-node (HOSTS=cxl05,cxl07 ...) is NOT validated yet: cross-node GPU MPI with
-# >=2 ranks per node hangs with FI_HMEM_CUDA_USE_DMABUF=1 (see CLAUDE.md). Set N
-# yourself then: it is capped by the FP64 copy of A in each rank's DDR NUMA node
-# (94 GiB on cxl05, 189 GiB on cxl07/09), so the smallest node sizes the job.
+#   cxl07, N=284672 NB=2048 2x2, --fill-device 1, 4 GPUs at 450 W -> 563 TFLOPS
+#   (542 without --fill-device). The cap is now 500 W; not re-measured yet.
+# Multi-node (HOSTS=cxl05,cxl07 ...) is NOT validated yet. Set N yourself then: it is
+# capped by the FP64 copy of A in each rank's DDR NUMA node (189 GiB on cxl05/07
+# since the 2026-11-16 DIMM swap; 94 GiB on cxl09, 63 on its NUMA 0), so the
+# smallest node sizes the job. cxl09's second NIC (hfi1_1) is faulty: leave cxl09 out.
 #
 # Overrides (environment): HOSTS, N, NB, NPROW, NPCOL, GPN (GPUs per node),
-#   MXP_PREFIX, MXP_EXTRA, MXP_DMABUF (0 = override nccl-opx's FI_HMEM_CUDA_USE_DMABUF=1).
+#   MXP_PREFIX, MXP_EXTRA, MXP_DMABUF (debug only: with FI_OPX_HFISVC=1, which nccl-opx
+#   sets, DMA-buf off silently corrupts GPU transfers; keep nccl-opx's 1).
 # The run is valid only if the residual check PASSES and GMRES takes <= 50 iterations.
 set -eo pipefail
 
@@ -25,7 +27,7 @@ N=${N:-284672}
 NB=${NB:-2048}
 MXP_PREFIX=${MXP_PREFIX:-/apps/nvidia-hpc-benchmarks/26.02.04}
 # NVIDIA's sample FP16 settings as validated in scripts/hpl-mxp/hpl-mxp.sbatch
-MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast 1 --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1}
+MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast 1 --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
 RUN_DIR=$PWD
 HERE=$(cd "$(dirname "$0")" && pwd)
 HPLGEN=${HPLGEN:-$HERE/../../hpl-ansible/tools/hplgen.py}
@@ -54,7 +56,7 @@ fi
 module use /apps/modulefiles 2>/dev/null || true
 module load openmpi/5.0.8 || die "module load openmpi/5.0.8 failed"
 module load nccl-opx 2>/dev/null || echo "== no nccl-opx module: NCCL won't use the CN5000 fabric"
-# nccl-opx sets FI_HMEM_CUDA_USE_DMABUF=1; MXP_DMABUF=0 overrides it (multi-node test)
+# nccl-opx sets FI_HMEM_CUDA_USE_DMABUF=1, required with FI_OPX_HFISVC=1; override only to debug
 [[ -z ${MXP_DMABUF:-} ]] || export FI_HMEM_CUDA_USE_DMABUF=$MXP_DMABUF
 MPI_PREFIX=$(dirname "$(dirname "$(command -v mpirun)")")
 # PRRTE/external PMIx rewrites the MCA component path: without this the ranks get the
@@ -71,7 +73,7 @@ for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_|NCCL_|NVSHMEM_|UCX_)'); do FWD+
 # on that node (hplgen.py gpu-affinity, as hpl-mxp.sbatch does).
 declare -A AFF
 for h in ${HOSTS//,/ }; do
-    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: run from a dir under /projects"
+    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: run from a shared dir (~ = /shared/home, or /projects)"
     busy=$(ssh -o BatchMode=yes "$h" nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader)
     [[ -z $busy ]] || die "$h GPUs are in use: $busy"
     echo "== $h: $(ssh -o BatchMode=yes "$h" nvidia-smi --query-gpu=index,driver_version,power.limit,temperature.gpu --format=csv,noheader | tr '\n' ';')"

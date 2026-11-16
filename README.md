@@ -21,6 +21,7 @@ shared software. See [the home migration and recovery notes](docs/29-nuc-shared-
 source** under `/utilities/slurm/26.05.6`. Use the
 [current Slurm operating and recovery runbook](docs/27-slurm-source-migration.md)
 and [NUC/booth monitoring guide](docs/22-nuc-monitoring.md).
+Benchmark submission files (HPL, HPL-MxP): [docs/30](docs/30-benchmark-submissions.md).
 `inventories/cn5000` provides the reviewed SSH transport through the NUC.
 The retired bastion is not used. The earlier CXL installation, shipping and
 25.11 staging documents are historical references, not current deployment steps.

@@ -58,9 +58,9 @@ The nodes are **not identical** (checked with `dmidecode -t memory` and `numactl
 
 | Node | CPU | DIMMs | DDR (8 NUMA nodes) | CXL (nodes 8, 9) |
 |---|---|---|---|---|
-| cxl05 | EPYC 9655, 24 cores/NUMA | 24 × 32 GB 1R DDR5-5600 | 755 GiB (8 × 94) | 2.95 TiB |
+| cxl05 | EPYC 9655, 24 cores/NUMA | 24 × 64 GB 2R DDR5-6400 (swapped 2026-11-16) | 1.48 TiB (8 × 189) | 2.95 TiB |
 | cxl07 | EPYC 9655, 24 cores/NUMA | 24 × 64 GB 2R DDR5-5600 | 1.48 TiB (8 × 189) | 0.98 TiB |
-| cxl09 | EPYC 9355, 8 cores/NUMA | 24 × 64 GB 2R DDR5-6400 | 1.48 TiB (8 × 189) | 0.49 TiB |
+| cxl09 | EPYC 9355, 8 cores/NUMA | 23 × 32 GB DDR5-5600 (swapped 2026-11-16, 1 slot empty) | 1.2 TiB total; 94 GiB/NUMA (63 on node 0) | 0.49 TiB |
 
 GPUs sit on NUMA nodes 2, 3, 6, 7 on every node, but the **core numbers differ**
 (GPU0: cores 48-71 on cxl05/07, 16-23 on cxl09). Never reuse one node's CPU
@@ -151,11 +151,18 @@ GPU job failures here were silent or misleading; check these first.
   `cuobjdump --list-elf/--list-ptx <lib> | grep -o 'sm_[0-9]*' | sort -u`.
 - **Raise the open-file limit** for GPU MPI jobs: the soft limit is 1024 and OPX
   with CUDA IPC exhausts it ("Too many open files" abort). `ulimit -n "$(ulimit -Hn)"`.
-- **DMA-buf registration fails on these nodes.** With `FI_HMEM_CUDA_USE_DMABUF=1`
-  (set by `nccl-opx`), cross-node GPU MPI with ≥2 ranks per node on both sides
-  hangs; libfabric logs `cuMemGetHandleForAddressRange failed:
-  CUDA_ERROR_OPERATING_SYSTEM` / `ofi_hmem_get_dmabuf_fd returned -5`. 1+1 and
-  2+1 ranks work. Not yet resolved — next test is `FI_HMEM_CUDA_USE_DMABUF=0`.
+- **Keep DMA-buf on** (`FI_HMEM_CUDA_USE_DMABUF=1`, set by `nccl-opx`). With
+  `FI_OPX_HFISVC=1` it is required (libfabric PR #13054); with it off, GPU
+  transfers are silently corrupted. The cross-node hang with ≥2 ranks per node
+  (`cuMemGetHandleForAddressRange failed: CUDA_ERROR_OPERATING_SYSTEM`) was the
+  1024 open-file limit on remote ranks (each DMA-buf export is an fd) — fixed by
+  raising `ulimit -n` inside each rank — plus cxl09's faulty `hfi1_1` card.
+- **cxl09 `hfi1_1` (Slot10, serial 0x0276, node GUID d006:6a01:0100:0276) is
+  faulty**: firmware 12.0.3.0.40 (others 12.4.0), its SDMA engines stick in
+  `s10_HwStartUpHaltWait` at boot, and three firmware updates timed out
+  (logs in the team's `nic_crash_logs/`). Socket-1 GPU traffic through it hangs.
+  Leave cxl09 out of GPU multi-node runs (or `FI_OPX_HFI_SELECT=0` there) until
+  the card is replaced.
 - **Keep homes in sync** for multi-node runs: `hplgen.py`, launch scripts and test
   binaries must exist at the same `~/…` path on every node.
 - **Don't trust a finished run, check validity.** HPL-MxP counts only if the
@@ -178,12 +185,13 @@ nodes (`/usr/src/libfabric-2.0.0-2195`, package `libfabric-src-cuda`);
 `FI_LOG_LEVEL=warn` (or `info` with `FI_LOG_SUBSYS=core,mr`) and
 `--mca accelerator_base_verbose 100` show the memory-type decisions.
 
-### HPL-MxP (single node, 4 GPUs at 450 W)
+### HPL-MxP (single node, 4 GPUs at 450 W; the cap is 500 W since 2026-11-16)
 
 - Validated: cxl05 N=200704 NB2048 2×2 → **442 TF** (LU 979 TF), cxl07
-  N=284672 NB2048 2×2 → **542 TF** (LU 1072 TF). N is capped by the FP64 copy
-  of A in the one DDR NUMA node each rank is bound to (94 GiB on cxl05, 189 GiB
-  on cxl07/09); a two-node job is sized by its smallest node.
+  N=284672 NB2048 2×2 → **542 TF** (LU 1072 TF), **563 TF with `--fill-device 1`**
+  (now in the defaults). N is capped by the FP64 copy of A in the one DDR NUMA
+  node each rank is bound to; a two-node job is sized by its smallest node.
+  cxl05's 442 TF was with its old 94 GiB NUMA nodes.
 - Iterative refinement is a big share of the score (≈ the LU time).
   `--call-dgemv-with-multiple-threads 1` made it 4× slower — keep 0.
 - `hpl-mxp.sbatch` now applies the component path, system NCCL and `ulimit -n`
@@ -221,12 +229,10 @@ the same PR as any config change they validate.
   `gpu-run-setup-xhpl`, uncommitted); still needed in
   `roles/lmod/templates/openmpi.lua.j2` for other jobs, or fix the PMIx/PRRTE
   build in `roles/gcc_openmpi`.
-- `nccl-opx` module enables `FI_HMEM_CUDA_USE_DMABUF=1`, which breaks cross-node
-  GPU MPI with ≥2 ranks per node (see "Working with the GPUs").
 - The `openmpi` module still sets `FI_HMEM_CUDA_USE_GDRCOPY=0` (`lmod_disable_gdrcopy`)
   while `nccl-opx` sets 1; GDRCopy now passes its checks on all nodes, so flip it off.
 - Slurm: running daemons are Ubuntu's 25.11.2; a hand-built 26.05.6 exists in
   `/utilities/slurm/26.05.6` on cxl09 (not in this repo — drift). Nodes `inval`
   (gres affinity, see above).
 - cxl09 `/etc/fstab` has a stale `scc26-n1:/export/scc26` NFS entry (90 s boot timeout).
-- GPU power limit 450 W on all GPUs.
+- GPU power limit 500 W on all GPUs (was 450 W until 2026-11-16).
