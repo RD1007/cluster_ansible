@@ -5,11 +5,6 @@ GPU: NVIDIA HPC-Benchmarks), tunes it per node from a hardware profile, and runs
 it across nodes with `srun --mpi=pmix`, one container per rank. Start with
 `hpl-ansible/README.md`; how it works is in `hpl-ansible/HOW-IT-WORKS.md`.
 
-It replaces the `hpl-ansible-2026-10-28/` snapshot. The changes made to that
-snapshot here were merged in, not dropped: the CPU image's BLAS-link fix and
-AOCC binary, the `halfccd` layout, `hardware/cxl-epyc9655.yml` and `tests/cxl/`.
-It lives here now; the PACE development copy (`ssh51117/xhpl_testing`) is retired.
-
 ## Running it on the competition nodes
 
 The `scc26` inventory has the hooks: groups `hpl_nodes` (= `compute`) and
