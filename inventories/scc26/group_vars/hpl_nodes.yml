@@ -5,14 +5,19 @@
 #   salloc -N 3 --exclusive --gpus-per-node=4
 #   ansible-playbook -i ../inventories/scc26 build.yml prep.yml bringup.yml
 
-# Network between nodes. OPEN: the team's Nov 14 proposal says 2x Cornelis CN5000
-# Omni-Path per node; fabric.yml and docs/13-hardware-proposal.md say 2x ConnectX-7
-# with RoCE. hpl-ansible's default is opx (Omni-Path). On ConnectX-7 use ucx
-# (UCX over RDMA, NCCL's IB plugin). Neither sends HPL's data over TCP, and the
-# wrong one stops with an error rather than falling back.
-# hpl_multi_net: ucx
+# Work dir on each node's own disk. Home is on NFS (roles/storage_nfs), and every
+# node writes its own hw.json and runs there, so a shared ~/hpl-work would mix
+# nodes up. /var/tmp is on the local system disk and, unlike /tmp, not RAM-backed:
+# the images (~6 GB) are copied here. Point it at the second NVMe once it has a
+# mount point.
+hpl_workdir: "/var/tmp/hpl-work-{{ ansible_user_id }}"
 
-# opx only: the host libfabric per mode. CPU runs need the build without CUDA
+# Network between nodes: Cornelis CN5000 400G (chosen 2026-11-15), three
+# point-to-point links. fabric.yml above still describes a ConnectX-7 RoCE
+# triangle and needs redoing for CN5000.
+hpl_multi_net: opx
+
+# opx: the host libfabric per mode. CPU runs need the build without CUDA
 # (roles/libfabric_cpu, libfabric_cpu_prefix); GPU runs the vendor's CUDA build,
 # which must be libfabric 2.x for NCCL's OFI plugin.
 hpl_host_libfabric:
@@ -22,6 +27,14 @@ hpl_host_libfabric:
 # Slurm has GPU gres (gres.conf AutoDetect=nvml), so srun steps must ask for the GPUs
 hpl_srun_args: --mpi=pmix --gpus-per-node=4
 
+# CPU HPL across all three nodes although node 3 has EPYC 9355s: ranks sized per
+# node so each is about equally fast (estimated ~15% over nodes 1-2 alone; run
+# tune.yml's CPU stages on every node first, their results set the split). A
+# 3-node run needs each node to reach both others; on the CN5000 triangle that
+# means two NICs per rank, unproven (docs/18). Set false for nodes 1-2 only.
+hpl_multi_cpu_hetero: true
+
 # GPU power: hpl-ansible's prep.yml applies gpu_power_limit_w (300 W, the team's
-# starting cap). power.yml derives gpu_power_cap from the older 9335 numbers;
-# if a role applies that too, the last one to run wins. Pick one.
+# starting cap; the provider suggests ~400 W against overheating). power.yml
+# derives gpu_power_cap from the older 9335 numbers; if a role applies that too,
+# the last one to run wins. Pick one.

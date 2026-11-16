@@ -30,15 +30,22 @@ run_playbooks() {  # $1 = vars file, rest = playbooks
 # Multi-node tests: an inventory of every node in this job, all reached over SSH
 # (this one too), so the launcher's srun runs outside the job's environment, as it
 # does when Ansible runs from a head node. Prints the inventory path.
+# $1, $2 (optional): hw_profile for the last node and for the others, to test nodes
+# with different CPUs (the vars file then must not set hw_profile: extra vars win).
 job_inventory() {
-    local inv=$HPL_TEST_ROOT/inventory-$SLURM_JOB_ID.yml h
+    local inv=$HPL_TEST_ROOT/inventory-$SLURM_JOB_ID.yml h last
+    last=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | tail -1)
     {
         echo "all:"
         echo "  children:"
         echo "    build: {hosts: {localhost: {ansible_connection: local}}}"
         echo "    hpl_nodes:"
         echo "      hosts:"
-        for h in $(scontrol show hostnames "$SLURM_JOB_NODELIST"); do echo "        $h: {}"; done
+        for h in $(scontrol show hostnames "$SLURM_JOB_NODELIST"); do
+            if [[ -n ${1:-} && $h == "$last" ]]; then echo "        $h: {hw_profile: $1}"
+            elif [[ -n ${2:-} ]]; then echo "        $h: {hw_profile: $2}"
+            else echo "        $h: {}"; fi
+        done
     } > "$inv"
     echo "$inv"
 }

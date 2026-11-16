@@ -108,6 +108,11 @@ hpl_multi_launcher: ""                   # inventory host that runs srun; "" = f
 #        node's speed, so node 3's EPYC 9355 is left out of CPU runs)
 hpl_multi_gpu_hosts: null
 hpl_multi_cpu_hosts: null
+# CPU runs on nodes with different CPUs (e.g. node 3's EPYC 9355 with nodes 1-2's
+# 9655): use every node, sizing ranks so each is about equally fast (more ranks, or
+# fewer cores per rank, where cores are faster). Speeds come from each node's
+# single-node tune.yml result, so run tune.yml's CPU stages on every node first.
+hpl_multi_cpu_hetero: false
 hpl_multi_workdir: "{{ hpl_workdir }}/multi"
 hpl_multi_stages:
   - {mode: gpu, stage: sweep}

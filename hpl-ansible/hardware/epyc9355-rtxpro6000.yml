@@ -1,7 +1,9 @@
-# Node 3 of the 3-node cluster: 4U, 2x EPYC 9355, 4x RTX PRO 6000 Blackwell Workstation
+# Node 3 of the 3-node cluster: 4U, 2x EPYC 9355, 4x RTX PRO 6000 Blackwell Server
 # Edition, 1.5 TB DDR5 + 1.5 TB CXL. Same GPUs as nodes 1-2, so it joins multi-node GPU
-# runs; its CPUs differ, so multi-node CPU runs leave it out (multinode.yml).
+# runs; its CPUs differ, so multi-node CPU runs leave it out (multinode.yml) unless
+# hpl_multi_cpu_hetero is set.
 
+# CPU model confirmed by the team (2026-11-15): nodes 1-2 EPYC 9655, node 3 EPYC 9355.
 cpu:
   model: AMD EPYC 9355            # Zen 5 "Turin", 32C, 3.55 GHz base / 4.4 GHz boost, 280 W TDP, cTDP 240 W in BIOS
   sockets: 2
@@ -19,7 +21,7 @@ memory:
   os_reserve_gib: 32
 
 gpu:
-  model: NVIDIA RTX PRO 6000 Blackwell Workstation Edition  # flow-through fans, not passive/blower: watch clocks for thermal throttling with 4 stacked; starting at 300 W (gpu_power_limit_w), chassis airflow is specced for different cards
+  model: NVIDIA RTX PRO 6000 Blackwell Server Edition  # passive, cooled by the chassis; the provider suggests ~400 W (Max-Q) against overheating; gpu_power_limit_w starts at 300
   count: 4
   sm: 120
   usable_mem_gib: 94              # 96 GB GDDR7 less driver/ECC reserve
