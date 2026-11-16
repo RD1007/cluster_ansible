@@ -29,25 +29,8 @@
     dest: "{{ cxl_vendor_cache_dir }}/{{ cxl_vendor_archive_name }}.tgz"
     mode: "0600"
 
-- name: Extract the vendor's outer distribution wrapper
-  ansible.builtin.unarchive:
-    src: "{{ cxl_vendor_cache_dir }}/{{ cxl_vendor_archive_name }}.tgz"
-    dest: "{{ cxl_vendor_cache_dir }}"
-    remote_src: true
-    creates: "{{ cxl_vendor_cache_dir }}/{{ cxl_vendor_archive_name }}/{{ cxl_vendor_archive_name }}.tgz"
-
-- name: Verify the nested distribution payload
-  ansible.builtin.stat:
-    path: "{{ cxl_vendor_cache_dir }}/{{ cxl_vendor_archive_name }}/{{ cxl_vendor_archive_name }}.tgz"
-    checksum_algorithm: sha256
-  register: cxl_vendor_inner_archive
-
-- name: Require the recorded nested archive checksum
-  ansible.builtin.assert:
-    that: cxl_vendor_inner_archive.stat.checksum == cxl_vendor_inner_sha256
-
 - name: Extract the actual Cornelis APT repository
   ansible.builtin.unarchive:
-    src: "{{ cxl_vendor_cache_dir }}/{{ cxl_vendor_archive_name }}/{{ cxl_vendor_archive_name }}.tgz"
+    src: "{{ cxl_vendor_cache_dir }}/{{ cxl_vendor_archive_name }}.tgz"
     dest: /opt/cornelis
     remote_src: true

@@ -1,0 +1,45 @@
+---
+- name: Read the target Cornelis DKMS registration
+  ansible.builtin.command:
+    argv: [dkms, status, -m, opxs-modules-dkms-cuda, -v, "{{ cn5000_host_opxs_dkms_version }}", -k, "{{ cn5000_host_build_kernel }}"]
+  register: cn5000_host_dkms_status
+  changed_when: false
+
+- name: Read the installed hfi1 label for this kernel
+  ansible.builtin.command:
+    argv: [modinfo, -k, "{{ cn5000_host_build_kernel }}", -F, version, hfi1]
+  register: cn5000_host_installed_label
+  changed_when: false
+  failed_when: false
+
+- name: Build and install the matched hfi1 and rdmavt pair before allowing reboot
+  when: >-
+    cn5000_host_force_dkms | bool or
+    ': installed' not in cn5000_host_dkms_status.stdout or
+    cn5000_host_installed_label.stdout | trim != cn5000_host_hfi1_compatibility_label
+  ansible.builtin.command:
+    argv: [dkms, "{{ item }}", -m, opxs-modules-dkms-cuda, -v, "{{ cn5000_host_opxs_dkms_version }}",
+           -k, "{{ cn5000_host_build_kernel }}", --force]
+  loop: [build, install]
+  changed_when: true
+
+- name: Require the target driver to be installed for this kernel
+  ansible.builtin.command:
+    argv: [dkms, status, -m, opxs-modules-dkms-cuda, -v, "{{ cn5000_host_opxs_dkms_version }}", -k, "{{ cn5000_host_build_kernel }}"]
+  register: cn5000_host_dkms_verified
+  changed_when: false
+  failed_when: "': installed' not in cn5000_host_dkms_verified.stdout"
+
+- name: Require the expected compatibility label on disk
+  ansible.builtin.command:
+    argv: [modinfo, -k, "{{ cn5000_host_build_kernel }}", -F, version, hfi1]
+  register: cn5000_host_label_verified
+  changed_when: false
+  failed_when: cn5000_host_label_verified.stdout | trim != cn5000_host_hfi1_compatibility_label
+
+- name: Require the matching vendor rdmavt module rather than the inbox driver
+  ansible.builtin.command:
+    argv: [modinfo, -k, "{{ cn5000_host_build_kernel }}", -F, filename, rdmavt]
+  register: cn5000_host_rdmavt_verified
+  changed_when: false
+  failed_when: "'/updates/dkms/' not in cn5000_host_rdmavt_verified.stdout"

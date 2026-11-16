@@ -1,0 +1,50 @@
+---
+- name: Require the reviewed competition NUC transport
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - ansible_host == '10.0.0.1'
+
+- name: Read the public signing key on the Ansible controller
+  ansible.builtin.slurp:
+    src: "{{ role_path }}/files/cornelis-cn5000.gpg"
+  delegate_to: localhost
+  become: false
+  register: cxl_vendor_public_key
+
+- name: Repair only Cornelis APT authentication one compute node at a time
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=7
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - "HostKeyAlias={{ item.name }}"
+      - "gatech@{{ item.address }}"
+      - sudo.ws
+      - -n
+      - python3
+      - '-'
+      - "{{ cxl_vendor_public_key.content }}"
+      - "{{ '--check' if ansible_check_mode else '--refresh' }}"
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/repair_repository_key.py') }}"
+  check_mode: false
+  register: cxl_vendor_repository_key_repair
+  changed_when: >-
+    cxl_vendor_repository_key_repair.rc == 0 and
+    (cxl_vendor_repository_key_repair.stdout | from_json).changed
+  loop:
+    - {name: cxl05, address: 10.0.0.5}
+    - {name: cxl07, address: 10.0.0.7}
+    - {name: cxl09, address: 10.0.0.9}
+
+- name: Report repository verification and private recovery paths
+  ansible.builtin.debug:
+    msg: "{{ item.stdout | from_json }}"
+  loop: "{{ cxl_vendor_repository_key_repair.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"

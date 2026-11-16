@@ -1,0 +1,25 @@
+---
+- name: Read the public signing key on the Ansible controller
+  ansible.builtin.slurp:
+    src: "{{ role_path }}/files/cornelis-cn5000.gpg"
+  delegate_to: localhost
+  become: false
+  register: cxl_vendor_public_key
+
+- name: Verify and install only the Cornelis signing key and source reference
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/repair_repository_key.py') }}"
+      - "{{ cxl_vendor_public_key.content }}"
+      - --fallback-repo
+      - "{{ cxl_vendor_repo_dir }}"
+      - --select-repo
+      - "{{ cxl_vendor_repo_dir }}"
+      - "{{ '--check' if ansible_check_mode else '--refresh' }}"
+  check_mode: false
+  register: cxl_vendor_repository_key
+  changed_when: >-
+    cxl_vendor_repository_key.rc == 0 and
+    (cxl_vendor_repository_key.stdout | from_json).changed

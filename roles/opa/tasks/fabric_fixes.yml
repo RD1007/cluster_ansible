@@ -35,6 +35,7 @@
     patterns: "opxs-modules-dkms-cuda-*"
     file_type: directory
   register: opa_dkms_dirs
+  when: opa_patch_legacy_driver_version | bool
 
 - name: Fail clearly when the opxs DKMS source is absent
   ansible.builtin.assert:
@@ -43,12 +44,14 @@
       Expected exactly one /usr/src/opxs-modules-dkms-cuda-* directory; found
       {{ opa_dkms_dirs.files | map(attribute='path') | list }}. Review the
       installed Cornelis driver before patching.
+  when: opa_patch_legacy_driver_version | bool
 
 - name: Set the DKMS source directory fact
   ansible.builtin.set_fact:
     opa_dkms_dir: "{{ opa_dkms_dirs.files[0].path }}"
     opa_dkms_name: "{{ opa_dkms_dirs.files[0].path | basename | regex_replace('^(.*)-([^-]+-[^-]+)$', '\\1') }}"
     opa_dkms_version: "{{ opa_dkms_dirs.files[0].path | basename | regex_replace('^.*-([^-]+-[^-]+)$', '\\1') }}"
+  when: opa_patch_legacy_driver_version | bool
 
 - name: Patch the hardcoded placeholder driver version
   ansible.builtin.replace:
@@ -56,9 +59,10 @@
     regexp: 'MVERSION=0scm'
     replace: "MVERSION={{ opa_hfi1_min_version }}"
   register: opa_dkms_patch
+  when: opa_patch_legacy_driver_version | bool
 
 - name: Rebuild and reinstall the hfi1 module with the corrected version  # noqa: no-handler
-  when: opa_dkms_patch.changed
+  when: opa_patch_legacy_driver_version | bool and opa_dkms_patch.changed
   ansible.builtin.command:
     argv: [dkms, "{{ item }}", "-m", "{{ opa_dkms_name }}", "-v", "{{ opa_dkms_version }}", "-k", "{{ ansible_facts.kernel }}", "--force"]
   loop: [build, install]

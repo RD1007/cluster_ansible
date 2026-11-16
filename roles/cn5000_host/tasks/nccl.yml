@@ -1,0 +1,90 @@
+---
+- name: Require explicit deployment and the prepared MPI toolchain
+  ansible.builtin.assert:
+    that: cn5000_host_apply | bool
+
+- name: Check the team's GPU-enabled MPI wrapper
+  ansible.builtin.stat:
+    path: "{{ cn5000_host_mpi_prefix }}/bin/mpicc"
+  register: cn5000_host_mpicc
+
+- name: Require the observed MPI installation without rebuilding it
+  ansible.builtin.assert:
+    that: cn5000_host_mpicc.stat.exists
+
+- name: Install OFI plugin build tools
+  ansible.builtin.apt:
+    name: [build-essential, autoconf, automake, libtool, pkg-config, libhwloc-dev, libnuma-dev]
+    state: present
+
+- name: Create a private plugin source directory
+  ansible.builtin.file:
+    path: /usr/local/src/cn5000-nccl
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the checksum-pinned AWS OFI NCCL release
+  ansible.builtin.get_url:
+    url: "https://github.com/aws/aws-ofi-nccl/releases/download/v{{ cn5000_host_plugin_version }}/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
+    dest: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
+    checksum: "sha256:{{ cn5000_host_plugin_sha256 }}"
+    mode: "0644"
+
+- name: Extract the OFI plugin source
+  ansible.builtin.unarchive:
+    src: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}.tar.gz"
+    dest: /usr/local/src/cn5000-nccl
+    remote_src: true
+    creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/configure"
+
+- name: Configure OFI against the GPU libfabric and the existing MPI installation
+  ansible.builtin.command:
+    argv:
+      - ./configure
+      - "--prefix={{ cn5000_host_plugin_prefix }}"
+      - --with-libfabric=/usr
+      - "--with-cuda={{ cn5000_host_cuda_prefix }}"
+      - "--with-mpi={{ cn5000_host_mpi_prefix }}"
+      - --disable-platform-aws
+      - --disable-tests
+    chdir: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
+    creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/Makefile"
+  environment:
+    PATH: "{{ cn5000_host_mpi_prefix }}/bin:{{ ansible_env.PATH }}"
+    LD_LIBRARY_PATH: "{{ cn5000_host_mpi_prefix }}/lib:{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
+
+- name: Build the OPX NCCL plugin
+  ansible.builtin.command:
+    cmd: "make -j{{ cn5000_host_build_jobs }}"
+    chdir: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
+    creates: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}/src/.libs/libnccl-net-ofi.so"
+
+- name: Install the shared OPX NCCL plugin
+  ansible.builtin.command:
+    cmd: make install
+    chdir: "/usr/local/src/cn5000-nccl/aws-ofi-nccl-{{ cn5000_host_plugin_version }}"
+    creates: "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so"
+
+- name: Create the explicit NCCL module directory
+  ansible.builtin.file:
+    path: /apps/modulefiles/nccl-opx
+    state: directory
+    owner: root
+    group: phoenix
+    mode: "0755"
+
+- name: Publish opt-in NCCL OPX settings after runtime GDRCopy verification
+  ansible.builtin.copy:
+    dest: "/apps/modulefiles/nccl-opx/{{ cn5000_host_plugin_version }}.lua"
+    content: |
+      help([[CN5000 guide section 4 NCCL over OPX. Load after your team's MPI and CUDA modules.]])
+      prepend_path("LD_LIBRARY_PATH", "{{ cn5000_host_plugin_prefix }}/lib")
+      setenv("NCCL_NET_PLUGIN", "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so")
+      setenv("FI_PROVIDER", "opx")
+      setenv("FI_HMEM_CUDA_USE_GDRCOPY", "1")
+    owner: root
+    group: phoenix
+    mode: "0644"
+  when: cn5000_host_allow_reboot | bool

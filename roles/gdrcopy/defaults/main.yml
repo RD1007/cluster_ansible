@@ -3,3 +3,16 @@ gdrcopy_version: '2.6'
 gdrcopy_commit: 93c606bbcaa10457cbbab93163aa446d902b983d
 gdrcopy_source_dir: "/usr/local/src/gdrcopy-{{ gdrcopy_version }}"
 gdrcopy_prefix: "/opt/gdrcopy/{{ gdrcopy_version }}"
+gdrcopy_install_method: nvidia-packages
+gdrcopy_allow_kernel_changes: false
+gdrcopy_cuda_prefix: /usr/local/cuda-13.3
+gdrcopy_package_base: https://developer.download.nvidia.com/compute/redist/gdrcopy/CUDA%2013.3/ubuntu26_04/x64
+gdrcopy_packages:
+  - filename: gdrdrv-dkms_2.6-1_amd64.Ubuntu26_04.deb
+    sha256: 0ed4269af79057c3cf8e1dff05bf9b8f1e8dfc664452cea492cc2edd841e7b11
+  - filename: libgdrapi_2.6-1_amd64.Ubuntu26_04.deb
+    sha256: 263b9e16e2f0d14bafe06ac1846bbcb35b226b4da82d1cabe44ae6c2fb9b778d
+  - filename: gdrcopy-tests_2.6-1_amd64.Ubuntu26_04+cuda13.3.deb
+    sha256: c7ca157940d9659897f8711e060dfcf8ebf4306c7e12da1c9707ea66ddf2ef41
+  - filename: gdrcopy_2.6-1_amd64.Ubuntu26_04.deb
+    sha256: f400d4fe87a8d03a1f541337a103eb06ba57cc022b81f6e1fb784378707d683b

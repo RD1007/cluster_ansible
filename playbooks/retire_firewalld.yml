@@ -1,0 +1,71 @@
+---
+- name: Retire the legacy firewall without enabling UFW or flushing other tables
+  hosts: nuc:compute
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Require the explicit retirement operation
+      ansible.builtin.assert:
+        that: cn5000_retire_firewalld | default(false) | bool
+
+    - name: Read installed service state
+      ansible.builtin.service_facts:
+
+    - name: Preserve the live rules for recovery
+      ansible.builtin.command: nft list ruleset
+      register: retired_firewalld_rules
+      changed_when: false
+
+    - name: Create a private firewall recovery file
+      ansible.builtin.tempfile:
+        path: /var/backups
+        prefix: retired-firewalld-
+        suffix: .nft
+        state: file
+      register: retired_firewalld_backup
+
+    - name: Save the original rules privately
+      ansible.builtin.copy:
+        content: "{{ retired_firewalld_rules.stdout }}\n"
+        dest: "{{ retired_firewalld_backup.path }}"
+        owner: root
+        group: root
+        mode: "0600"
+
+    - name: Stop and mask the retired firewall to prevent boot or D-Bus activation
+      ansible.builtin.systemd_service:
+        name: firewalld
+        state: stopped
+        enabled: false
+        masked: true
+      when: "'firewalld.service' in ansible_facts.services"
+
+    # APT's simulation output lets us reject removal of any unrelated package.
+    - name: Verify purging firewalld does not remove other packages  # noqa: command-instead-of-module
+      ansible.builtin.command: apt-get --simulate purge firewalld python3-firewall
+      register: retired_firewalld_purge_plan
+      changed_when: false
+      failed_when: >-
+        retired_firewalld_purge_plan.rc != 0 or
+        (retired_firewalld_purge_plan.stdout | regex_findall('(?m)^(?:Remv|Purg)\s+(\S+)')
+        | difference(['firewalld', 'python3-firewall']) | length > 0)
+
+    - name: Purge firewalld and its Python interface without removing dependencies
+      ansible.builtin.apt:
+        name: [firewalld, python3-firewall]
+        state: absent
+        purge: true
+        autoremove: false
+
+    - name: Confirm UFW remains inactive
+      ansible.builtin.command: ufw status
+      register: retired_firewalld_ufw
+      changed_when: false
+      failed_when: "'Status: inactive' not in retired_firewalld_ufw.stdout"
+
+    - name: Verify the live cluster NAT rule was preserved on the NUC
+      ansible.builtin.command: >-
+        iptables -w 10 -t nat -C POSTROUTING
+        -s 10.0.0.0/16 -o enx6c6e072e714e -j MASQUERADE
+      changed_when: false
+      when: inventory_hostname == 'brainard-6'

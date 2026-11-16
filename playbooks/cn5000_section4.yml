@@ -1,0 +1,42 @@
+---
+- name: Verify a common Ubuntu kernel and a maintenance window
+  hosts: compute
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Require explicit section 4 deployment
+      ansible.builtin.assert:
+        that: cn5000_host_apply | default(false) | bool
+        fail_msg: Use the read-only audit first; set cn5000_host_apply=true only for the coordinated maintenance window.
+
+    - name: Require one kernel across the fabric hosts
+      ansible.builtin.assert:
+        that:
+          - groups.compute | map('extract', hostvars, ['ansible_facts', 'kernel']) | unique | length == 1
+
+    - name: Read service state before changing packages
+      ansible.builtin.service_facts:
+
+    - name: Require the legacy firewall to remain retired
+      ansible.builtin.assert:
+        that: ansible_facts.services.get('firewalld.service', {}).get('state', 'stopped') != 'running'
+        fail_msg: Retire the stale firewalld service before maintenance; the cluster now uses the NUC gateway and a separately planned UFW policy.
+
+- name: Install guide section 4 on one host at a time with the Fabric Manager last
+  hosts: compute
+  become: true
+  serial: 1
+  order: inventory
+  any_errors_fatal: true
+  roles:
+    - cn5000_host
+
+- name: Build the shared NCCL OFI plugin after all nodes have matching packages
+  hosts: storage
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Build the guide's NCCL integration
+      ansible.builtin.include_role:
+        name: cn5000_host
+        tasks_from: nccl

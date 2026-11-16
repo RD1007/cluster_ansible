@@ -1,0 +1,95 @@
+---
+- name: Provide the guide's cluster time service from the NUC
+  hosts: nuc
+  become: true
+  vars:
+    cn5000_ntp_key: "{{ lookup('ansible.builtin.password', playbook_dir ~ '/../local/nuc-secrets/chrony-cn5000.key length=64 chars=hexdigits') }}"
+  tasks:
+    - name: Install the private cluster NTP authentication key
+      ansible.builtin.lineinfile:
+        path: /etc/chrony/chrony.keys
+        regexp: '^60026\s'
+        line: "60026 SHA256 HEX:{{ cn5000_ntp_key }}"
+        owner: root
+        group: _chrony
+        mode: "0640"
+      no_log: true
+
+    - name: Load the server key without stepping its clock
+      ansible.builtin.command: chronyc rekey
+      changed_when: false
+
+    - name: Allow the cluster to query the existing synchronized Chrony server
+      ansible.builtin.copy:
+        dest: /etc/chrony/conf.d/50-cn5000-server.conf
+        content: "# CN5000 guide section 4.1.1\nallow 10.0.0.0/16\n"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+      notify: Reload NUC Chrony
+
+    - name: Apply the time-server configuration before clients use it
+      ansible.builtin.meta: flush_handlers
+
+  handlers:
+    - name: Reload NUC Chrony
+      ansible.builtin.systemd_service:
+        name: chrony
+        state: restarted
+
+- name: Prefer the NUC while retaining the existing upstream fallback pools
+  hosts: compute
+  become: true
+  vars:
+    cn5000_ntp_key: "{{ lookup('ansible.builtin.password', playbook_dir ~ '/../local/nuc-secrets/chrony-cn5000.key length=64 chars=hexdigits') }}"
+  tasks:
+    - name: Install the private client NTP authentication key
+      ansible.builtin.lineinfile:
+        path: /etc/chrony/chrony.keys
+        regexp: '^60026\s'
+        line: "60026 SHA256 HEX:{{ cn5000_ntp_key }}"
+        owner: root
+        group: _chrony
+        mode: "0640"
+      no_log: true
+
+    - name: Load the client authentication key
+      ansible.builtin.command: chronyc rekey
+      changed_when: false
+
+    - name: Add the cluster time source
+      ansible.builtin.copy:
+        dest: /etc/chrony/sources.d/cn5000.sources
+        content: "server 10.0.0.1 key 60026 iburst prefer\n"
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+
+    - name: Retain authenticated Ubuntu pools as fallback rather than competing preferred sources
+      ansible.builtin.replace:
+        path: /etc/chrony/sources.d/ubuntu-ntp-pools.sources
+        regexp: '(?m)^(pool[ \t]+[^\n]*?)[ \t]+prefer(?=[ \t]*$)'
+        replace: '\1'
+        backup: true
+
+    - name: Load source definitions without restarting client clocks
+      ansible.builtin.command: chronyc reload sources
+      changed_when: false
+
+    - name: Retry DNS for previously unresolved time sources
+      ansible.builtin.command: chronyc refresh
+      changed_when: false
+
+    - name: Request fresh measurements from the NUC time server
+      ansible.builtin.command: chronyc burst 4/4 10.0.0.1
+      changed_when: false
+
+    - name: Verify the preferred NUC source becomes selectable
+      ansible.builtin.command: chronyc -n sources
+      register: cn5000_ntp_sources
+      changed_when: false
+      until: cn5000_ntp_sources.stdout is search('(?m)^\^[*+]\s+10\.0\.0\.1\s')
+      retries: 12
+      delay: 5

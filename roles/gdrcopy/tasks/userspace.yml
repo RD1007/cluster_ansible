@@ -1,0 +1,34 @@
+---
+- name: Install userspace library build tools
+  ansible.builtin.apt:
+    name: [build-essential, git]
+    state: present
+
+- name: Obtain pinned NVIDIA GDRCopy source
+  ansible.builtin.git:
+    repo: https://github.com/NVIDIA/gdrcopy.git
+    version: "{{ gdrcopy_commit }}"
+    dest: "{{ gdrcopy_source_dir }}"
+
+- name: Build and install only the GDRCopy userspace library
+  ansible.builtin.command:
+    argv: [make, "prefix={{ gdrcopy_prefix }}", lib_install]
+    chdir: "{{ gdrcopy_source_dir }}"
+    creates: "{{ gdrcopy_prefix }}/lib/libgdrapi.so.2"
+
+- name: Register the GDRCopy library with the system loader
+  ansible.builtin.copy:
+    dest: /etc/ld.so.conf.d/cxl-gdrcopy.conf
+    content: "{{ gdrcopy_prefix }}/lib\n"
+    mode: "0644"
+  register: gdrcopy_loader_configuration
+
+- name: Refresh the dynamic loader cache
+  ansible.builtin.command: ldconfig
+  changed_when: gdrcopy_loader_configuration.changed
+
+- name: Verify Cornelis libfabric can load and expose OPX
+  ansible.builtin.command: fi_info -l
+  register: gdrcopy_fabric_info
+  changed_when: false
+  failed_when: gdrcopy_fabric_info.rc != 0 or gdrcopy_fabric_info.stdout is not search('(?m)^\s*opx:')

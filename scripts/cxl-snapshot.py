@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import secrets
+import shlex
 import subprocess
 import tarfile
 
@@ -24,8 +25,8 @@ def sha256(path):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--jump', default='gatech@209.234.162.155')
-    parser.add_argument('--user', default='rdillon9')
+    parser.add_argument('--jump', default='gatech@10.0.0.1')
+    parser.add_argument('--user', default='gatech')
     parser.add_argument('--output', type=Path)
     parser.add_argument('--key-file', type=Path,
                         default=Path.home() / '.local/share/cluster-ansible/recovery.passphrase')
@@ -95,9 +96,14 @@ def main():
     for node in ('cxl05', 'cxl07', 'cxl09'):
         path = out / (node + '.tar.gz.gpg')
         with (out / (node + '-capture.log')).open('wb') as err:
+            address = {'cxl05': '10.0.0.5', 'cxl07': '10.0.0.7', 'cxl09': '10.0.0.9'}[node]
+            inner = shlex.join(['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
+                                '-o', 'HostKeyAlias=' + node, args.user + '@' + address,
+                                'sudo.ws', '-n', 'python3', '-'])
             ssh = subprocess.Popen(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20',
                                     '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
-                                    '-J', args.jump, args.user + '@' + node, 'sudo -n python3 -'],
+                                    '-o', 'StrictHostKeyChecking=yes',
+                                    '-o', 'HostKeyAlias=brainard-6.cc.gatech.edu', args.jump, inner],
                                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
             enc = subprocess.Popen(gpg + ['--cipher-algo', 'AES256', '--output', str(path), '--symmetric'],
                                    stdin=ssh.stdout, stderr=err)
@@ -144,10 +150,24 @@ def main():
                 env = ROOT / '.env.cxl'
                 if env.exists():
                     tar.add(env, arcname='.env.cxl', recursive=False)
-                vendor = ROOT / 'local/vendor-install-evidence/CN5000_OPXSoftware-UBUNTU26.04-12.4.0.0.16.tgz'
-                if not vendor.exists() or sha256(vendor) != 'a42be74f4f5884404d100fb0caacecc633eba7c904e9f9698b0266ac35970474':
-                    raise RuntimeError('Captured vendor distribution is missing or has a different checksum')
-                tar.add(vendor, arcname=str(vendor.relative_to(ROOT)), recursive=False)
+                ntp_key = ROOT / 'local/nuc-secrets/chrony-cn5000.key'
+                if ntp_key.exists():
+                    tar.add(ntp_key, arcname=str(ntp_key.relative_to(ROOT)), recursive=False)
+                vendor_cache = ROOT / 'local/vendor-install-evidence'
+                distributions = [
+                    ('12.4.1.0.2', 'a47766503fbdfd96d41a2edf2d00c50d811d8f8d36a72bae2ec8ceb526226c83', True),
+                    ('12.4.0.0.16', 'a42be74f4f5884404d100fb0caacecc633eba7c904e9f9698b0266ac35970474', False),
+                ]
+                for release, expected, required in distributions:
+                    vendor = vendor_cache / ('CN5000_OPXSoftware-UBUNTU26.04-' + release + '.tgz')
+                    if not vendor.exists() and not required:
+                        continue
+                    if not vendor.exists() or sha256(vendor) != expected:
+                        raise RuntimeError('Vendor distribution missing or checksum mismatch: ' + release)
+                    tar.add(vendor, arcname=str(vendor.relative_to(ROOT)), recursive=False)
+                for pattern in ('*2.6-1*.deb', 'aws-ofi-nccl-1.22.0.tar.gz'):
+                    for artifact in sorted(vendor_cache.glob(pattern)):
+                        tar.add(artifact, arcname=str(artifact.relative_to(ROOT)), recursive=False)
                 exporter_cache = ROOT / 'local/exporter-artifacts'
                 for name in ('nvidia_gpu_exporter', 'GPU-LICENSE',
                              'nvidia_gpu_exporter-nvml_1.17.0_linux_x86_64.tar.gz'):

@@ -1,11 +1,14 @@
 ---
-cxl_vendor_release: '12.4.0.0.16'
+cxl_vendor_release: '12.4.1.0.2'
 cxl_vendor_archive_name: "CN5000_OPXSoftware-UBUNTU26.04-{{ cxl_vendor_release }}"
 cxl_vendor_repo_dir: "/opt/cornelis/{{ cxl_vendor_archive_name }}"
 cxl_vendor_cache_dir: /var/cache/cxl-vendor
 cxl_vendor_archive_source: "{{ playbook_dir }}/../local/vendor-install-evidence/{{ cxl_vendor_archive_name }}.tgz"
-cxl_vendor_archive_sha256: a42be74f4f5884404d100fb0caacecc633eba7c904e9f9698b0266ac35970474
-cxl_vendor_inner_sha256: 6261937ac8979ff641ab983ef384d7496dda143f4b080e72b2c33ecfb5ad21cc
+cxl_vendor_archive_sha256: a47766503fbdfd96d41a2edf2d00c50d811d8f8d36a72bae2ec8ceb526226c83
+# The current download is a flat tarball; the old release used a nested wrapper.
+cxl_vendor_manifest: cornelis-12.4.1.0.2-manifest.json
+cxl_vendor_manage_gpu_stack: false
+cxl_vendor_maintenance: false
 cxl_vendor_nvidia_repo: https://developer.download.nvidia.com/compute/cuda/repos/ubuntu2604/x86_64/
 cxl_vendor_keyring_version: 1.1-1
 cxl_vendor_keyring_sha256: f7f474b5f6a4adf987aa587920df00e713285958ef6a913dda1945a544a3099e

@@ -1,5 +1,10 @@
 # Recorded CXL NVIDIA, CUDA and Cornelis installation
 
+This document records the **original** 12.4.0.0.16 installation. The current
+target and procedure are in [CN5000 guide section 4](25-cn5000-section4.md).
+Use that workflow for maintenance; the old archive layout, package pins and
+userspace-only GDRCopy instructions below are historical evidence.
+
 This recipe was reconstructed from gatech/root shell histories and APT
 logs on cxl05, cxl07 and cxl09, then checked against installed packages,
 DKMS registrations and the actual Cornelis distribution. Raw histories are

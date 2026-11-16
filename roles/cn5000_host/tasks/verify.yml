@@ -1,0 +1,80 @@
+---
+- name: Verify the running IOMMU setting
+  ansible.builtin.command: cat /proc/cmdline
+  register: cn5000_host_cmdline
+  changed_when: false
+  failed_when: "'iommu=pt' not in cn5000_host_cmdline.stdout.split()"
+
+- name: Verify all four GPUs remain available
+  ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: cn5000_host_gpus_after
+  changed_when: false
+  failed_when: >-
+    cn5000_host_gpus_after.rc != 0 or cn5000_host_gpus_after.stdout_lines | length != 4 or
+    cn5000_host_gpus_after.stdout_lines | unique | list != cn5000_host_gpu_driver.stdout_lines | unique | list
+
+- name: Verify that GDRCopy is loaded
+  ansible.builtin.stat:
+    path: /sys/module/gdrdrv
+  register: cn5000_host_gdrdrv
+
+- name: Require the GDRCopy kernel module
+  ansible.builtin.assert:
+    that: cn5000_host_gdrdrv.stat.exists
+
+- name: Verify the running driver's required compatibility label
+  ansible.builtin.command: cat /sys/module/hfi1/version
+  register: cn5000_host_driver_label
+  changed_when: false
+  failed_when: cn5000_host_driver_label.stdout | trim != cn5000_host_hfi1_compatibility_label
+
+- name: Read NVIDIA GPU support from the running hfi1 driver
+  ansible.builtin.command: dmesg
+  register: cn5000_host_dmesg
+  changed_when: false
+  failed_when: >-
+    'hfi1 Nvidia p2p DMA support enabled' not in cn5000_host_dmesg.stdout or
+    'hfi1 Nvidia p2p TID-DMA support enabled' not in cn5000_host_dmesg.stdout or
+    'hfi1 Nvidia GDRCopy support enabled' not in cn5000_host_dmesg.stdout
+
+- name: Verify runtime GDRCopy functionality
+  ansible.builtin.command: timeout 120 gdrcopy_sanity
+  environment:
+    CUDA_VISIBLE_DEVICES: "{{ item }}"
+    LD_LIBRARY_PATH: "{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
+  register: cn5000_host_gdrcopy_sanity
+  changed_when: false
+  failed_when: cn5000_host_gdrcopy_sanity.rc != 0 or cn5000_host_gdrcopy_sanity.stdout is not search('Failed:\s*0')
+  loop: [0, 1, 2, 3]
+
+- name: Verify the OPX CUDA provider loads with GDRCopy enabled
+  ansible.builtin.command: fi_info -p opx -c FI_HMEM
+  environment:
+    FI_HMEM_CUDA_USE_GDRCOPY: '1'
+    FI_LOG_LEVEL: debug
+    LD_LIBRARY_PATH: "{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
+  changed_when: false
+
+- name: Enable GDRCopy for new OPX login sessions after successful validation
+  ansible.builtin.lineinfile:
+    path: /etc/profile.d/cxl-opa.sh
+    regexp: '^export FI_HMEM_CUDA_USE_GDRCOPY='
+    line: export FI_HMEM_CUDA_USE_GDRCOPY=1
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Refresh time source resolution after DNS recovery
+  ansible.builtin.command: chronyc refresh
+  changed_when: false
+
+- name: Verify the shared home and project mounts returned after reboot
+  ansible.builtin.command:
+    argv: [findmnt, -rn, -M, "{{ item }}"]
+  loop: [/shared/home, /projects]
+  changed_when: false
+
+- name: Remove the completed section 4 activation marker
+  ansible.builtin.file:
+    path: /var/run/cn5000-section4-reboot-required
+    state: absent

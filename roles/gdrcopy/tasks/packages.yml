@@ -1,0 +1,50 @@
+---
+- name: Require a maintenance window for GDRCopy kernel installation
+  ansible.builtin.assert:
+    that:
+      - gdrcopy_allow_kernel_changes | bool
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '26.04'
+
+- name: Install the guide's Ubuntu kernel build prerequisites
+  ansible.builtin.apt:
+    name: [build-essential, dpkg-dev, pahole, dkms, "linux-headers-{{ ansible_facts.kernel }}"]
+    state: present
+
+- name: Create the GDRCopy package cache
+  ansible.builtin.file:
+    path: /var/cache/phoenix-gdrcopy
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download the pinned NVIDIA packages for CUDA 13.3 and Ubuntu 26.04
+  ansible.builtin.get_url:
+    url: "{{ gdrcopy_package_base }}/{{ item.filename }}"
+    dest: "/var/cache/phoenix-gdrcopy/{{ item.filename }}"
+    checksum: "sha256:{{ item.sha256 }}"
+    mode: "0644"
+  loop: "{{ gdrcopy_packages }}"
+
+- name: Install GDRCopy in the guide's required order
+  ansible.builtin.apt:
+    deb: "/var/cache/phoenix-gdrcopy/{{ item.filename }}"
+    policy_rc_d: 101
+  environment:
+    CUDA: "{{ gdrcopy_cuda_prefix }}"
+    NVIDIA_SRC_DIR: "{{ gdrcopy_nvidia_source_dir }}"
+  loop: "{{ gdrcopy_packages }}"
+
+- name: Remove the old userspace-only loader override
+  ansible.builtin.file:
+    path: /etc/ld.so.conf.d/cxl-gdrcopy.conf
+    state: absent
+
+- name: Refresh the system library loader cache
+  ansible.builtin.command: ldconfig
+  changed_when: false
+
+- name: Check the installed GDRCopy kernel module without loading it
+  ansible.builtin.command: modinfo gdrdrv
+  changed_when: false

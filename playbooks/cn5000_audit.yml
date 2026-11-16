@@ -1,0 +1,18 @@
+---
+- name: Read section 4 host readiness without changing configuration
+  hosts: compute
+  become: true
+  any_errors_fatal: true
+  tasks:
+    - name: Collect the running kernel and GPU fabric state
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/cn5000_host/files/audit.py') }}"
+      register: cn5000_audit_result
+      changed_when: false
+
+    - name: Report section 4 readiness without treating installed packages as runtime proof
+      ansible.builtin.debug:
+        msg: "{{ cn5000_audit_result.stdout | from_json }}"

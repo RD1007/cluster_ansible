@@ -1,0 +1,11 @@
+---
+- name: Repair Cornelis repository signing through the competition NUC
+  hosts: nuc
+  gather_facts: false
+  become: false
+  any_errors_fatal: true
+  tasks:
+    - name: Repair only repository authentication without installing the vendor stack
+      ansible.builtin.include_role:
+        name: cxl_vendor
+        tasks_from: repository_key_via_nuc

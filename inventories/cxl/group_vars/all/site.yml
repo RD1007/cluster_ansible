@@ -70,7 +70,7 @@ opa_enabled: false
 # in place and allow the one-node-at-a-time reboot that loads the fixed driver.
 opa_fabric_fixes_enabled: true
 opa_provider: opx
-opa_allow_reboot: true
+opa_allow_reboot: false
 # GDRCopy (gdrdrv) is not usable yet, so GPU jobs over the CUDA opx provider
 # need FI_HMEM_CUDA_USE_GDRCOPY=0 (set via the opa profile and the openmpi module).
 opa_disable_gdrcopy: true

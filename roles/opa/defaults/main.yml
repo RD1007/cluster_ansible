@@ -14,6 +14,9 @@ opa_fabric_fixes_enabled: false
 # Minimum version the opx HMEM gate requires; we stamp this into the hfi1 module
 # to replace the vendor's "0scm" placeholder.
 opa_hfi1_min_version: "10.14"
+# The section 4 workflow uses a reviewed DKMS override instead of editing
+# package-owned source. Keep this historical patch opt-in for old deployments.
+opa_patch_legacy_driver_version: false
 # The CUDA opx provider aborts without a working GDRCopy (gdrdrv); set
 # FI_HMEM_CUDA_USE_GDRCOPY=0 until gdrdrv is confirmed loaded.
 opa_disable_gdrcopy: true

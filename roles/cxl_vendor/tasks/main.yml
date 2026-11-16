@@ -5,8 +5,9 @@
       - ansible_facts.distribution == 'Ubuntu'
       - ansible_facts.distribution_version == '26.04'
       - ansible_facts.architecture == 'x86_64'
-      - cxl_vendor_release == '12.4.0.0.16'
-    fail_msg: This recipe records the observed Ubuntu 26.04 amd64 CN5000 CUDA stack; other releases need their own artifact manifest.
+      - cxl_vendor_release == '12.4.1.0.2'
+      - cxl_vendor_maintenance | bool
+    fail_msg: Use the section 4 maintenance workflow; artifact manifests and a maintenance window are required for vendor installation.
 
 - name: Read installed package versions before planning vendor changes
   ansible.builtin.package_facts:
@@ -28,13 +29,14 @@
       - -c
       - "{{ lookup('ansible.builtin.file', role_path ~ '/files/verify_repository.py') }}"
       - "{{ cxl_vendor_repo_dir }}"
-      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/cornelis-repository-manifest.json') }}"
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/' ~ cxl_vendor_manifest) }}"
   changed_when: false
   check_mode: false
 
 - name: Install the NVIDIA keyring package when its recorded version is absent
   ansible.builtin.include_tasks: keyring.yml
   when: >-
+    cxl_vendor_manage_gpu_stack | bool and
     (ansible_facts.packages.get('cuda-keyring', []) | map(attribute='version') | list)
     != [cxl_vendor_keyring_version]
 
@@ -44,23 +46,10 @@
     filename: cuda-ubuntu2604-x86_64
     state: present
     update_cache: false
+  when: cxl_vendor_manage_gpu_stack | bool
 
-- name: Install the verified Cornelis public signing key
-  ansible.builtin.copy:
-    src: cornelis-cn5000.gpg
-    dest: /usr/share/keyrings/cornelis-cn5000.gpg
-    mode: "0644"
-
-- name: Replace blanket local-repository trust with the verified Cornelis signing key
-  ansible.builtin.copy:
-    dest: /etc/apt/sources.list.d/cornelis-cn5000.list
-    content: "deb [signed-by=/usr/share/keyrings/cornelis-cn5000.gpg] file:{{ cxl_vendor_repo_dir }} ./\n"
-    mode: "0644"
-
-- name: Refresh package metadata for both vendor repositories
-  ansible.builtin.apt:
-    update_cache: true
-  when: not ansible_check_mode
+- name: Configure the verified Cornelis signing key while preserving the active repository
+  ansible.builtin.import_tasks: repository_key.yml
 
 - name: Install headers for the running kernel and DKMS
   ansible.builtin.apt:
@@ -71,23 +60,39 @@
   ansible.builtin.apt:
     name: "{{ cxl_vendor_driver_pin }}"
     state: present
+  when: cxl_vendor_manage_gpu_stack | bool
 
 - name: Install the exact working NVIDIA open driver and persistence package
   ansible.builtin.apt:
     name: "{{ cxl_vendor_driver_packages }}"
     state: present
+  when: cxl_vendor_manage_gpu_stack | bool
   notify: Record vendor package reboot requirement
 
 - name: Install the versioned CUDA 13.3 toolkit
   ansible.builtin.apt:
     name: "{{ cxl_vendor_cuda_package }}"
     state: present
+  when: cxl_vendor_manage_gpu_stack | bool
+
+- name: Simulate the Cornelis install before allowing vendor package changes
+  ansible.builtin.command:
+    argv: [apt-get, --simulate, --no-install-recommends, install, "{{ cxl_vendor_cornelis_package }}"]
+  register: cxl_vendor_install_plan
+  changed_when: false
+  failed_when: >-
+    cxl_vendor_install_plan.rc != 0 or
+    (not cxl_vendor_manage_gpu_stack | bool and
+    cxl_vendor_install_plan.stdout is search('(?m)^Inst (nvidia-|cuda-|libnvidia-)'))
 
 - name: Install the working Cornelis CUDA meta package without recommendations
   ansible.builtin.apt:
     name: "{{ cxl_vendor_cornelis_package }}"
     install_recommends: false
     state: present
+    policy_rc_d: 101
+  environment:
+    NVIDIA_DRIVER_SOURCE: "{{ cxl_vendor_nvidia_source_dir | default('') }}"
   notify: Record vendor package reboot requirement
 
 - name: Persist reboot requirements before checking runtime readiness
@@ -105,7 +110,7 @@
     name: nvidia-persistenced
     enabled: true
     state: started
-  when: cxl_vendor_runtime.rc == 0
+  when: cxl_vendor_manage_gpu_stack | bool and cxl_vendor_runtime.rc == 0
 
 - name: Explain a pending driver activation
   ansible.builtin.debug:

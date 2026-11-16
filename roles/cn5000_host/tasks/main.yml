@@ -1,0 +1,205 @@
+---
+- name: Require the reviewed Ubuntu platform and explicit deployment
+  ansible.builtin.assert:
+    that:
+      - cn5000_host_apply | bool
+      - ansible_facts.distribution == 'Ubuntu'
+      - ansible_facts.distribution_version == '26.04'
+      - ansible_facts.architecture == 'x86_64'
+
+- name: Refuse to interrupt running benchmark or MPI launchers
+  ansible.builtin.command: ps -C xhpl,mpirun,prterun,all_reduce_perf,simulation -o pid=,comm=
+  register: cn5000_host_workloads
+  changed_when: false
+  failed_when: cn5000_host_workloads.rc not in [0, 1] or cn5000_host_workloads.stdout | trim | length > 0
+
+- name: Refuse to interrupt GPU compute processes
+  ansible.builtin.command: nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader
+  register: cn5000_host_gpu_workloads
+  changed_when: false
+  failed_when: cn5000_host_gpu_workloads.rc != 0 or cn5000_host_gpu_workloads.stdout | trim | length > 0
+
+- name: Read the working NVIDIA driver version
+  ansible.builtin.command: nvidia-smi --query-gpu=driver_version --format=csv,noheader
+  register: cn5000_host_gpu_driver
+  changed_when: false
+
+- name: Resolve the NVIDIA source for the installed driver
+  ansible.builtin.set_fact:
+    cn5000_host_nvidia_root: "/usr/src/nvidia-{{ cn5000_host_gpu_driver.stdout_lines[0] }}"
+    cn5000_host_nvidia_source: "/usr/src/nvidia-{{ cn5000_host_gpu_driver.stdout_lines[0] }}/nvidia"
+    cn5000_host_nvidia_symvers: >-
+      /var/lib/dkms/nvidia/{{ cn5000_host_gpu_driver.stdout_lines[0] }}/{{ ansible_facts.kernel }}/x86_64/module/Module.symvers
+
+- name: Verify existing CUDA and NVIDIA build artifacts
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  register: cn5000_host_gpu_artifacts
+  loop:
+    - "{{ cn5000_host_cuda_prefix }}/bin/nvcc"
+    - "{{ cn5000_host_nvidia_source }}/nv-p2p.h"
+    - "{{ cn5000_host_nvidia_symvers }}"
+
+- name: Require CUDA and built NVIDIA symbols before compiling fabric modules
+  ansible.builtin.assert:
+    that: cn5000_host_gpu_artifacts.results | rejectattr('stat.exists') | list | length == 0
+
+- name: Back up the installed vendor package inventory
+  ansible.builtin.command: dpkg-query -W
+  register: cn5000_host_package_inventory
+  changed_when: false
+
+- name: Create the host maintenance recovery directory
+  ansible.builtin.tempfile:
+    path: /var/backups
+    prefix: cn5000-section4-
+    state: directory
+  register: cn5000_host_backup
+
+- name: Save the pre-install package inventory privately
+  ansible.builtin.copy:
+    content: "{{ cn5000_host_package_inventory.stdout }}\n"
+    dest: "{{ cn5000_host_backup.path }}/packages-before.txt"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install host prerequisites from section 4
+  ansible.builtin.apt:
+    name: [build-essential, gcc, gfortran, dkms, dpkg-dev, pahole, rdma-core, tcl, expect, "linux-headers-{{ ansible_facts.kernel }}"]
+    state: present
+    policy_rc_d: 101
+
+- name: Prepare IOMMU passthrough for the next boot
+  ansible.builtin.copy:
+    dest: /etc/default/grub.d/90-cn5000-iommu.cfg
+    content: |
+      # CN5000 Fabric Installation Guide 5.1, section 4.1.2
+      case " ${GRUB_CMDLINE_LINUX:-} " in
+        *" iommu=pt "*) ;;
+        *) GRUB_CMDLINE_LINUX="${GRUB_CMDLINE_LINUX:-} iommu=pt" ;;
+      esac
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  register: cn5000_host_grub
+  notify: Update CN5000 GRUB
+
+- name: Blacklist Nouveau as required for the NVIDIA stack
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/90-cn5000-nouveau.conf
+    content: "blacklist nouveau\noptions nouveau modeset=0\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Install the full GDRCopy stack before the OPX CUDA driver
+  ansible.builtin.include_role:
+    name: gdrcopy
+  vars:
+    gdrcopy_install_method: nvidia-packages
+    gdrcopy_allow_kernel_changes: true
+    gdrcopy_nvidia_source_dir: "{{ cn5000_host_nvidia_source }}"
+
+- name: Configure persistent DKMS build settings for the installed NVIDIA source
+  ansible.builtin.copy:
+    dest: /etc/dkms/opxs-modules-dkms-cuda.conf
+    content: |
+      # Local compatibility override, not the Cornelis release number.
+      # The vendor's r653 source labels itself 0scm; CUDA OPX checks >=10.14.
+      MAKE[0]="'make' -j {{ cn5000_host_build_jobs }} KDIR=$kernel_source_dir \
+        CONFIG_INFINIBAND_RDMAVT=m MVERSION={{ cn5000_host_hfi1_compatibility_label }} \
+        CONFIG_HFI1_NVIDIA=y NVIDIA_DRIVER_SOURCE={{ cn5000_host_nvidia_root }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+
+- name: Install the verified target Cornelis release while preserving NVIDIA and CUDA
+  ansible.builtin.include_role:
+    name: cxl_vendor
+  vars:
+    cxl_vendor_maintenance: true
+    cxl_vendor_manage_gpu_stack: false
+    cxl_vendor_nvidia_source_dir: "{{ cn5000_host_nvidia_root }}"
+
+- name: Find installed kernels with build headers
+  ansible.builtin.command: find /lib/modules -maxdepth 2 -name build -type l
+  register: cn5000_host_kernel_headers
+  changed_when: false
+
+- name: Require a successful DKMS installation for each bootable prepared kernel
+  ansible.builtin.include_tasks: dkms.yml
+  loop: "{{ cn5000_host_kernel_headers.stdout_lines | map('dirname') | map('basename') | list }}"
+  loop_control:
+    loop_var: cn5000_host_build_kernel
+
+- name: Configure NVIDIA and GDRCopy before hfi1
+  ansible.builtin.copy:
+    dest: /etc/modprobe.d/90-cn5000-load-order.conf
+    content: "# Guide section 4.1.4.4\nsoftdep hfi1 pre: nvidia gdrdrv\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Include the required modules in the initramfs in load order
+  ansible.builtin.lineinfile:
+    path: /etc/initramfs-tools/modules
+    line: "{{ item }}"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  loop: [nvidia, gdrdrv, hfi1]
+
+- name: Refresh module dependency metadata
+  ansible.builtin.command: depmod -a
+  changed_when: false
+
+- name: Rebuild the running kernel's initramfs
+  ansible.builtin.command: "update-initramfs -u -k {{ ansible_facts.kernel }}"
+  changed_when: true
+
+- name: Enable RDMA node descriptions
+  ansible.builtin.systemd_service:
+    name: rdma-ndd
+    enabled: true
+    state: started
+
+- name: Preserve the designated Fabric Manager placement
+  ansible.builtin.systemd_service:
+    name: opafm
+    enabled: "{{ inventory_hostname == cn5000_host_fabric_manager_host }}"
+    state: "{{ 'started' if inventory_hostname == cn5000_host_fabric_manager_host else 'stopped' }}"
+
+- name: Install NCCL packages matching the installed CUDA toolkit
+  ansible.builtin.apt:
+    name: ["libnccl2={{ cn5000_host_nccl_version }}", "libnccl-dev={{ cn5000_host_nccl_version }}"]
+    state: present
+    policy_rc_d: 101
+
+- name: Record the required maintenance reboot
+  ansible.builtin.copy:
+    dest: /var/run/cn5000-section4-reboot-required
+    content: "Reboot to activate IOMMU passthrough, NVIDIA/GDRCopy load order and the new OPX kernel modules.\n"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Reboot this node only after successful installation
+  ansible.builtin.reboot:
+    reboot_timeout: "{{ cn5000_host_reboot_timeout }}"
+    post_reboot_delay: 15
+    msg: Activating CN5000 guide section 4 host software and IOMMU passthrough.
+  when: cn5000_host_allow_reboot | bool
+
+- name: Verify the activated GPU fabric stack
+  ansible.builtin.include_tasks: verify.yml
+  when: cn5000_host_allow_reboot | bool
+
+- name: Report that activation remains pending without a reboot
+  ansible.builtin.debug:
+    msg: "Staged section 4 on {{ inventory_hostname }}; runtime acceptance is pending a reboot. Recovery: {{ cn5000_host_backup.path }}"
+  when: not (cn5000_host_allow_reboot | bool)

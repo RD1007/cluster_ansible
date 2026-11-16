@@ -1,0 +1,18 @@
+---
+cn5000_host_apply: false
+cn5000_host_allow_reboot: false
+cn5000_host_cuda_prefix: /usr/local/cuda-13.3
+cn5000_host_mpi_prefix: /apps/openmpi/5.0.8
+cn5000_host_build_jobs: 16
+cn5000_host_reboot_timeout: 900
+cn5000_host_opxs_dkms_version: 7.0.0-r653
+cn5000_host_force_dkms: false
+# Compatibility label only: the signed r653 source still says MVERSION=0scm,
+# while its CUDA libfabric rejects driver labels below 10.14. Runtime GPU
+# checks are mandatory; this label does not identify a Cornelis release.
+cn5000_host_hfi1_compatibility_label: '10.14'
+cn5000_host_fabric_manager_host: cxl05
+cn5000_host_nccl_version: 2.31.2-1+cuda13.3
+cn5000_host_plugin_version: 1.22.0
+cn5000_host_plugin_sha256: c791bd33b73c089bd37e314c8e7c551a5247e3feee53f077e0835daf730db09a
+cn5000_host_plugin_prefix: /apps/aws-ofi-nccl/1.22.0-opx-12.4.1.0.2
