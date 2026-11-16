@@ -1,0 +1,11 @@
+[Unit]
+Description=Preserve the Phoenix cluster outbound masquerade rule
+After=network.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/phoenix-cluster-masquerade
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

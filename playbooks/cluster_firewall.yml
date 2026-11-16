@@ -1,0 +1,8 @@
+---
+- name: Explicitly deploy reviewed UFW policy one host at a time
+  hosts: nuc:account_hosts
+  become: true
+  serial: 1
+  any_errors_fatal: true
+  roles:
+    - cluster_ufw

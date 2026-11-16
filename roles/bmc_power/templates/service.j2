@@ -1,0 +1,13 @@
+[Unit]
+Description=Read-only BMC DCMI chassis power collection
+After=network-online.target
+Wants=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/phoenix-bmc-collect
+TimeoutStartSec=45
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths={{ bmc_power_textfile_dir }}

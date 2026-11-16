@@ -15,6 +15,9 @@ cxl_exporters_expected_nodes: 3
 cxl_exporters_gpu_fields: >-
   {{ ['uuid', 'index', 'name', 'driver_version', 'temperature.gpu', 'utilization.gpu', 'utilization.memory',
       'memory.total', 'memory.used', 'memory.free', 'power.draw', 'power.limit'] | join(',') }}
-cxl_exporters_core_services: [ssh.socket, chrony.service, munge.service, slurmd.service, firewalld.service]
+cxl_exporters_firewall_backend: "{{ security_firewall_backend | default('firewalld') }}"
+cxl_exporters_core_services: >-
+  {{ ['ssh.socket', 'chrony.service', 'munge.service', 'slurmd.service']
+     + ['ufw.service' if cxl_exporters_firewall_backend == 'ufw' else 'firewalld.service'] }}
 cxl_exporters_head_services: [slurmctld.service, slurmdbd.service, mariadb.service, nfs-server.service]
 cxl_exporters_expected_cpus: 448

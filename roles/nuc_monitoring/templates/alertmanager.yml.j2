@@ -1,13 +1,19 @@
 global:
   resolve_timeout: 5m
 route:
-  receiver: dashboard-only
+  receiver: {{ 'discord' if nuc_monitoring_discord_enabled else 'dashboard-only' }}
   group_by: [cluster, node, alertname]
   group_wait: 30s
   group_interval: 5m
   repeat_interval: 4h
 receivers:
   - name: dashboard-only
+{% if nuc_monitoring_discord_enabled %}
+  - name: discord
+    discord_configs:
+      - webhook_url_file: /etc/prometheus/discord-webhook
+        send_resolved: true
+{% endif %}
 inhibit_rules:
   - source_matchers: ['alertname="TargetDown"']
     target_matchers: ['alertname!="TargetDown"']

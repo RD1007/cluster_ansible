@@ -8,6 +8,8 @@ users_ssh_shared_homes: true
 users_ssh_require_fixed_ids: true
 users_ssh_home_root: /shared/home
 security_admin_group: sudo
+# Operator-managed transition: never recreate the retired firewalld policy.
+security_firewall_backend: ufw
 # TEMPORARY: team password logins from bigbang0. Disable after SSH key onboarding.
 security_sshd_password_exception_enabled: true
 security_sshd_password_exception_users: [gatech]
@@ -91,3 +93,7 @@ gcc_openmpi_configure_environment:
   LDFLAGS: -L/opt/gdrcopy/2.6/lib -L/usr/local/cuda-13.3/lib64/stubs
 apptainer_install_method: ubuntu-archive
 apptainer_archive_package: apptainer=1.4.5-1
+# Slurm is now owned by the teammate's source build, not Ubuntu packaging.
+slurm_installation_owner: partner-source
+slurm_source_release: "26.05"
+slurm_source_version: null  # Fill the exact 26.05.x patch after confirmation.

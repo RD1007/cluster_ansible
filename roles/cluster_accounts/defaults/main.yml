@@ -1,0 +1,11 @@
+---
+cluster_accounts_team_users: []
+cluster_accounts_registry_dir: "{{ playbook_dir }}/../accounts/competition"
+cluster_accounts_admin_user: gatech
+cluster_accounts_admin_group: cluster-admins
+cluster_accounts_home_root: /shared/home
+cluster_accounts_storage: cxl09
+cluster_accounts_software_groups: []
+cluster_accounts_selected_name: "{{ cluster_enroll_name | default('') }}"
+cluster_accounts_login_group: cluster-login
+cluster_accounts_login_gid: 20010

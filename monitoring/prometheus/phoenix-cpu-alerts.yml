@@ -1,0 +1,37 @@
+groups:
+  - name: phoenix-cpu-temperature
+    rules:
+      - record: phoenix_cpu_temperature_celsius
+        expr: >-
+          node_hwmon_temp_celsius
+          * on(instance,job,chip,sensor) group_left(label)
+          node_hwmon_sensor_label{label=~"Tctl|Tdie|Package id [0-9]+"}
+      - record: phoenix_cpu_temperature_critical_celsius
+        expr: >-
+          node_hwmon_temp_crit_celsius
+          * on(instance,job,chip,sensor) group_left(label)
+          node_hwmon_sensor_label{label=~"Tctl|Tdie|Package id [0-9]+"}
+      - record: phoenix_cpu_temperature_warning_celsius
+        expr: >-
+          (phoenix_cpu_temperature_critical_celsius - 10)
+          or on(instance,job,chip,sensor) (phoenix_cpu_temperature_celsius * 0 + 85)
+      - alert: CPUTemperatureWarning
+        expr: phoenix_cpu_temperature_celsius > phoenix_cpu_temperature_warning_celsius
+        for: 3m
+        labels: {severity: warning}
+        annotations:
+          summary: 'CPU temperature above warning threshold on {{ $labels.node }}'
+          description: 'Hardware critical minus 10 C where available; otherwise provisional 85 C. EPYC readings are Tctl.'
+      - alert: CPUTemperatureCritical
+        expr: phoenix_cpu_temperature_celsius >= phoenix_cpu_temperature_critical_celsius
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'CPU reached its reported hardware critical threshold on {{ $labels.node }}'}
+      - alert: CPUTemperatureSensorsMissing
+        expr: >-
+          up{job=~"cxl-hosts-cpu|cxl-hosts-and-slurm",cluster="cxl"} == 1
+          unless on(instance,job)
+          (count by(instance,job) (phoenix_cpu_temperature_celsius{cluster="cxl"}) == 2)
+        for: 3m
+        labels: {severity: warning}
+        annotations: {summary: 'Expected two CPU package/control sensors on {{ $labels.node }}'}

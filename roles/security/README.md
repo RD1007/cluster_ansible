@@ -1,6 +1,10 @@
 # security
 
-Ubuntu 26.04 uses firewalld, AppArmor, OpenSSH and auditd. Verify key-only
+The CXL and competition inventories select UFW. This role skips its historical
+firewalld tasks for those inventories; the reviewed UFW policy is deployed
+separately with `playbooks/cluster_firewall.yml`. It does not automatically migrate
+or enable either firewall. Legacy training inventories retain their existing
+firewalld backend. AppArmor, OpenSSH and auditd configuration is independent. Verify key-only
 SSH access before disabling password and keyboard-interactive login.
 The 00-scc26-hardening.conf snippet precedes Ubuntu/cloud-init defaults;
 OpenSSH uses the first value for most directives. The service is ssh.

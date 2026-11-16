@@ -1,0 +1,10 @@
+{
+  "expected_nodes": {{ bmc_power_expected_nodes }},
+  "textfile_dir": {{ bmc_power_textfile_dir | to_json }},
+  "targets": [
+{% for target in bmc_power_targets %}
+    {"name": {{ target.name | to_json }}, "address": {{ target.address | to_json }}, "username": {{ target.username | to_json }},
+     "password_file": "/etc/phoenix-bmc/{{ target.name }}.password"}{{ ',' if not loop.last else '' }}
+{% endfor %}
+  ]
+}

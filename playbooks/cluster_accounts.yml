@@ -1,0 +1,7 @@
+---
+- name: Enroll OS accounts and private homes only; never touch Slurm
+  hosts: account_hosts
+  become: true
+  any_errors_fatal: true
+  roles:
+    - cluster_accounts

@@ -1,0 +1,8 @@
+[Unit]
+Description=Periodic chassis power collection
+[Timer]
+OnBootSec=30
+OnUnitActiveSec={{ bmc_power_poll_seconds }}
+Unit=phoenix-bmc.service
+[Install]
+WantedBy=timers.target

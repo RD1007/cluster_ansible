@@ -1,0 +1,52 @@
+---
+- name: Load the additional-user registry on the controller
+  ansible.builtin.include_vars:
+    dir: "{{ cluster_accounts_registry_dir }}"
+    extensions: [yml]
+    name: cluster_accounts_registry
+
+- name: Combine team and additional identities
+  ansible.builtin.set_fact:
+    cluster_accounts_all_users: >-
+      {{ cluster_accounts_team_users + (cluster_accounts_registry | default({}) | dict2items | map(attribute='value') | list) }}
+
+- name: Validate unique managed names and numeric identities
+  ansible.builtin.assert:
+    that:
+      - cluster_accounts_all_users | map(attribute='name') | unique | length == cluster_accounts_all_users | length
+      - cluster_accounts_all_users | map(attribute='uid') | unique | length == cluster_accounts_all_users | length
+      - cluster_accounts_all_users | map(attribute='gid') | unique | length == cluster_accounts_all_users | length
+      - cluster_accounts_admin_user not in (cluster_accounts_all_users | map(attribute='name') | list)
+
+- name: Validate managed account schema
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^[a-z][a-z0-9_]{0,30}$')
+      - item.uid | int >= 20000
+      - item.gid | int >= 20000
+      - item.kind in ['team', 'guest']
+      - item.pubkey is match('^(ssh-ed25519|ssh-rsa|ecdsa-sha2-[^ ]+) [A-Za-z0-9+/=]+( .*)?$')
+      - not item.admin | default(false)
+      - item.software_groups | default([]) | difference(cluster_accounts_software_groups | map(attribute='name') | list) | length == 0
+  loop: "{{ cluster_accounts_all_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Select the requested user or the full managed set
+  ansible.builtin.set_fact:
+    cluster_accounts_users: >-
+      {{ cluster_accounts_all_users | selectattr('name', 'equalto', cluster_accounts_selected_name) | list
+         if cluster_accounts_selected_name else cluster_accounts_all_users }}
+
+- name: Refuse an unknown user selection
+  ansible.builtin.assert:
+    that: cluster_accounts_users | length > 0
+
+- name: Validate explicit software groups cannot become administrative grants
+  ansible.builtin.assert:
+    that:
+      - item.name is match('^software-[a-z0-9_-]+$')
+      - 24000 <= item.gid | int < 30000
+      - item.path is match('^/projects/apps/[A-Za-z0-9_./-]+$')
+      - item.path is not search('(^|/)\.\.(/|$)')
+  loop: "{{ cluster_accounts_software_groups }}"

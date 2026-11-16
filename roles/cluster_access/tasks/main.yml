@@ -1,0 +1,144 @@
+---
+- name: Require explicit access-policy opt-in and the existing administrator
+  ansible.builtin.assert:
+    that:
+      - cluster_access_apply | bool
+      - ansible_user == cluster_access_admin_user
+      - inventory_hostname not in groups['compute'] or cluster_access_controller_migrated | bool
+
+- name: Require the source-built PAM module location before any compute access changes
+  ansible.builtin.assert:
+    that:
+      - cluster_access_pam_module_path is string
+      - cluster_access_pam_module_path is match('^/.*pam_slurm_adopt\.so$')
+    fail_msg: Supply the 26.05 source-built PAM module path; the Ubuntu 25.11 PAM package must not be installed.
+  when:
+    - inventory_hostname in groups['compute']
+    - slurm_installation_owner | default('ubuntu-packages') == 'partner-source'
+
+- name: Verify admin identity before changing access
+  ansible.builtin.command:
+    argv: [id, -nG, "{{ cluster_access_admin_user }}"]
+  register: cluster_access_admin_groups
+  changed_when: false
+  failed_when: "'sudo' not in cluster_access_admin_groups.stdout.split()"
+
+- name: Create the administrator-only bypass group
+  ansible.builtin.group:
+    name: "{{ cluster_access_admin_group }}"
+    state: present
+
+- name: Read the current bypass group
+  ansible.builtin.getent:
+    database: group
+    key: "{{ cluster_access_admin_group }}"
+
+- name: Set only gatech as a supplementary member of the bypass group
+  ansible.builtin.command:
+    argv: [gpasswd, -M, "{{ cluster_access_admin_user }}", "{{ cluster_access_admin_group }}"]
+  when: ansible_facts.getent_group[cluster_access_admin_group][2] != cluster_access_admin_user
+  changed_when: true
+
+- name: Install a validated dedicated administrator sudo grant
+  ansible.builtin.copy:
+    dest: /etc/sudoers.d/90-competition-admin
+    content: "{{ cluster_access_admin_user }} ALL=(ALL:ALL) ALL\n"
+    owner: root
+    group: root
+    mode: "0440"
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Ensure the ordinary login group exists before restricting NUC SSH
+  ansible.builtin.group:
+    name: "{{ cluster_access_login_group }}"
+    gid: "{{ cluster_access_login_gid }}"
+    state: present
+  when: inventory_hostname in groups['login']
+
+- name: Allow administrators and managed ordinary users on the NUC login node
+  ansible.builtin.copy:
+    dest: /etc/ssh/sshd_config.d/10-competition-host-access.conf
+    content: "AllowGroups {{ cluster_access_admin_group }} {{ cluster_access_login_group }}\n"
+    mode: "0644"
+    validate: /usr/sbin/sshd -t -f %s
+  when: inventory_hostname in groups['nuc']
+  notify: Reload competition NUC SSH
+
+- name: Validate full sshd configuration including existing includes
+  ansible.builtin.command: /usr/sbin/sshd -t
+  changed_when: false
+  when: inventory_hostname in groups['nuc']
+
+- name: Require mounted storage before changing shared permissions
+  ansible.builtin.command: mountpoint -q /shared/home
+  changed_when: false
+  when: inventory_hostname == cluster_access_storage
+
+- name: Keep the home parent traversable but not listable by ordinary users
+  ansible.builtin.file:
+    path: /shared/home
+    state: directory
+    owner: root
+    group: root
+    mode: "0711"
+  when: inventory_hostname == cluster_access_storage
+
+- name: Create the team project group
+  ansible.builtin.group:
+    name: "{{ cluster_access_team_group }}"
+    gid: "{{ cluster_access_team_gid }}"
+    state: present
+
+- name: Restrict team projects and team software at their entry points
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: "{{ cluster_access_team_group }}"
+    mode: "2770"
+  loop: "{{ cluster_access_team_paths + [cluster_access_apps_root] }}"
+  when: inventory_hostname == cluster_access_storage
+
+- name: Read entry-point ACLs before applying the explicit access policy
+  ansible.builtin.command:
+    argv: [getfacl, -cp, "{{ item }}"]
+  loop: "{{ cluster_access_team_paths + [cluster_access_apps_root] }}"
+  register: cluster_access_entry_acls
+  changed_when: false
+  when: inventory_hostname == cluster_access_storage
+
+- name: Remove unmanaged named entry-point ACLs that could bypass the private groups
+  ansible.builtin.command:
+    argv: [setfacl, -b, "{{ item.item }}"]
+  loop: "{{ cluster_access_entry_acls.results }}"
+  when:
+    - inventory_hostname == cluster_access_storage
+    - item.stdout | default('') is search('(?m)^(user|group):[^:]+:')
+  changed_when: true
+
+- name: Allow approved software groups to traverse the apps root without listing it
+  ansible.posix.acl:
+    path: "{{ cluster_access_apps_root }}"
+    etype: group
+    entity: "{{ item.name }}"
+    permissions: x
+    state: present
+    recalculate_mask: mask
+  loop: "{{ cluster_accounts_software_groups | default([]) }}"
+  when: inventory_hostname == cluster_access_storage
+
+- name: Configure compute-node adoption only after controller migration
+  ansible.builtin.include_tasks: pam.yml
+  when: inventory_hostname in groups['compute']
+
+- name: Grant selected software trees only to their explicit application groups
+  ansible.posix.acl:
+    path: "{{ item.path }}"
+    etype: group
+    entity: "{{ item.name }}"
+    permissions: rX
+    recursive: true
+    state: present
+    recalculate_mask: mask
+  loop: "{{ cluster_accounts_software_groups | default([]) }}"
+  when: inventory_hostname == cluster_access_storage

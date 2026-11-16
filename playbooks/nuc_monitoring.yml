@@ -2,8 +2,14 @@
 - name: Prepare the temporary host monitoring target
   hosts: monitoring_test
   become: true
+  gather_facts: false
+  pre_tasks:
+    - name: Gather test-host facts only while the temporary scrape target is enabled
+      ansible.builtin.setup:
+      when: nuc_monitoring_test_targets | default([]) | length > 0
   roles:
-    - nuc_test_exporter
+    - role: nuc_test_exporter
+      when: nuc_monitoring_test_targets | default([]) | length > 0
 
 - name: Install the NUC monitoring server
   hosts: nuc

@@ -248,6 +248,43 @@
           "placement": "bottom"
         }
       }
+    },
+    {
+      "id": 7,
+      "title": "CPU package/control temperatures (EPYC Tctl)",
+      "description": "Only CPU package/Tctl sensors; excludes NVMe, Wi-Fi and other thermal sensors.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 24,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_cpu_temperature_celsius{cluster=\"nuc\"}",
+          "range": true,
+          "legendFormat": "{{node}} {{chip}} {{label}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
     }
   ]
 }

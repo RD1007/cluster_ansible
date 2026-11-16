@@ -60,6 +60,16 @@
     validate: /usr/bin/promtool check rules %s
   notify: Restart NUC Prometheus
 
+- name: Install CPU sensor normalization and temperature alerts
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-cpu-alerts.yml"
+    dest: /etc/prometheus/phoenix-cpu-alerts.yml
+    owner: root
+    group: prometheus
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  notify: Restart NUC Prometheus
+
 - name: Configure Prometheus scrape targets
   ansible.builtin.template:
     src: prometheus.yml.j2
@@ -84,6 +94,27 @@
       MemoryMax=4G
     mode: "0644"
   notify: Restart NUC Prometheus
+
+- name: Validate the private Discord webhook on the controller
+  ansible.builtin.assert:
+    that: >-
+      lookup('ansible.builtin.file', nuc_monitoring_discord_webhook_file) | trim
+      is match('^https://discord.com/api/webhooks/[0-9]+/[A-Za-z0-9_-]+$')
+  delegate_to: localhost
+  become: false
+  when: nuc_monitoring_discord_enabled | bool
+  no_log: true
+
+- name: Install the private webhook readable only by the Alertmanager account
+  ansible.builtin.copy:
+    src: "{{ nuc_monitoring_discord_webhook_file }}"
+    dest: /etc/prometheus/discord-webhook
+    owner: root
+    group: prometheus
+    mode: "0640"
+  when: nuc_monitoring_discord_enabled | bool
+  no_log: true
+  notify: Restart NUC Alertmanager
 
 - name: Configure dashboard-only alert routing
   ansible.builtin.template:
@@ -115,7 +146,9 @@
     # YAML folding creates one assignment containing all literal arguments.
     content: >
       ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
-      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server).service"
+      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server).service
+      {{ '--collector.textfile.directory=' ~ (bmc_power_textfile_dir | default('/var/lib/prometheus/node-exporter'))
+         if bmc_power_enabled | default(false) else '' }}"
     mode: "0644"
   notify: Restart NUC Node Exporter
 

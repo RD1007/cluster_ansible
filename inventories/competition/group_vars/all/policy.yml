@@ -1,0 +1,63 @@
+---
+# These feature gates are deliberately off. No existing deployment imports them.
+security_firewall_backend: ufw
+cluster_access_apply: false
+cluster_ufw_apply: false
+cluster_slurm_apply: false
+cluster_access_controller_migrated: false
+cluster_accounts_home_root: /shared/home
+cluster_accounts_storage: cxl09
+cluster_accounts_admin_user: gatech
+cluster_accounts_admin_group: cluster-admins
+cluster_accounts_registry_dir: "{{ playbook_dir }}/../accounts/competition"
+cluster_accounts_software_groups: []
+# {name: software-foo, gid: 24001, path: /projects/apps/foo}
+cluster_access_team_paths: [/projects/phoenix]
+cluster_access_apps_root: /projects/apps
+cluster_access_team_group: phoenix
+cluster_access_team_gid: 20000
+cluster_user_limits_cluster: cxl
+cluster_user_limits_guest_account: guests
+cluster_user_limits_team_account: phoenix
+# Per-user limits are required before any accounting deployment, never unlimited by omission.
+cluster_user_limits_partitions: [compute]
+# Admin/BMC, users, OPA1 and OPA2 belong to different networks. Do not invent them.
+cluster_ufw_networks: {admin: null, users: null, opa1: null, opa2: null}
+cluster_ufw_admin_sources: []
+cluster_ufw_user_sources: []
+cluster_ufw_dns_servers: []
+cluster_ufw_ntp_servers: []
+cluster_ufw_bmc_addresses: []
+cluster_ufw_external_ssh_destinations: []
+cluster_ufw_compute_addresses: []
+cluster_ufw_nuc_address: null
+# Same host provides login, monitoring and control-plane services; no VM.
+cluster_ufw_login_address: "{{ cluster_ufw_nuc_address }}"
+cluster_ufw_login_on_nuc: true
+# Per-user outbound restrictions need UID-aware rules on a shared host.
+cluster_ufw_shared_login_egress_reviewed: false
+cluster_ufw_storage_address: null
+cluster_ufw_verified_admin_access: false
+cluster_ufw_srun_ports: '60001:61000'
+# Slurm's range is not an MPI port range. Approve application/IPoIB rules separately.
+cluster_ufw_extra_rules: []
+cluster_ufw_allow_nuc_https: true
+# Live firewalld -> UFW migration is a separate operation, not an automatic fallback.
+# Reuse storage setup without reverting private-directory policy on later runs.
+cluster_storage_apply: false
+storage_nfs_server_host: cxl09
+nfs_server: "{{ cluster_ufw_storage_address }}"
+nfs_export: /srv/cxl
+storage_nfs_apps_path: /projects/apps
+storage_nfs_apps_group: phoenix
+storage_nfs_apps_mode: "2770"
+storage_nfs_share_root_mode: "0711"
+storage_nfs_require_distinct_filesystems: false
+storage_nfs_export_clients: "{{ (cluster_ufw_compute_addresses + [cluster_ufw_login_address]) | join(' ') }}"
+storage_nfs_shares:
+  - {name: home, export_path: /srv/cxl/home, mount_path: /shared/home, require_mount: false}
+  - {name: projects, export_path: /srv/cxl/projects, mount_path: /projects, require_mount: false}
+# Slurm is now owned by the teammate's source build, not Ubuntu packaging.
+slurm_installation_owner: partner-source
+slurm_source_release: "26.05"
+slurm_source_version: null  # Fill the exact 26.05.x patch after confirmation.

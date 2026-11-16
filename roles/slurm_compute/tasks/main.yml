@@ -1,4 +1,11 @@
 ---
+- name: Refuse legacy package management over the partner source build
+  ansible.builtin.assert:
+    that: slurm_installation_owner | default('ubuntu-packages') == 'ubuntu-packages'
+    fail_msg: >-
+      Slurm is partner-managed from source (26.05). This legacy package/configuration
+      role is disabled to avoid overwriting that build. Coordinate integration first.
+
 # Ubuntu separates slurmctld and slurmd; head also needs the compute package.
 - name: Install slurmd on every compute node including head
   ansible.builtin.include_tasks: install.yml

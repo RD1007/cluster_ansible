@@ -5,6 +5,14 @@
 # for slurm_compute, which is genuinely compute-group-scoped.
 - name: Gather facts and CXL detection for every node (slurm.conf's NodeName lines need both)
   hosts: all
+  gather_facts: false
+  pre_tasks:
+    - name: Refuse the legacy scheduler build when source installation is partner-owned
+      ansible.builtin.assert:
+        that: slurm_installation_owner | default('ubuntu-packages') == 'ubuntu-packages'
+        fail_msg: The partner owns Slurm 26.05; do not run the legacy package-based scheduler deployment.
+    - name: Gather facts after the ownership check
+      ansible.builtin.setup:
   tasks:
     - name: Check Ubuntu and inventory reboot markers before CXL scheduling
       ansible.builtin.stat:

@@ -1,0 +1,10 @@
+---
+bmc_power_enabled: false
+bmc_power_targets: []
+# {name: cxl05, address: BMC_IP, username: READ_ONLY_USER,
+#  password_file: /private/controller/path/cxl05-bmc-password}
+bmc_power_poll_seconds: 30
+bmc_power_expected_nodes: 3
+bmc_power_warning_watts: null
+bmc_power_critical_watts: null
+bmc_power_textfile_dir: /var/lib/prometheus/node-exporter

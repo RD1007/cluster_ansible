@@ -21,11 +21,15 @@
 
 - name: Firewalld
   ansible.builtin.include_tasks: firewalld.yml
-  when: not security_restrict_public_services
+  when:
+    - security_firewall_backend == 'firewalld'
+    - not security_restrict_public_services
 
 - name: Source-restricted cluster firewall
   ansible.builtin.include_tasks: restricted_firewall.yml
-  when: security_restrict_public_services
+  when:
+    - security_firewall_backend == 'firewalld'
+    - security_restrict_public_services
 
 - name: Resolve managed cluster node names on every node
   ansible.builtin.blockinfile:

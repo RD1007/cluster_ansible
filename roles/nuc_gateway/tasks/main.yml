@@ -1,0 +1,257 @@
+---
+- name: Require the reviewed NUC and network interfaces
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == 'brainard-6'
+      - ansible_host == '10.0.0.1'
+      - ansible_facts['enp86s0']['ipv4']['address'] == '10.0.0.1'
+      - ansible_facts['enx6c6e072e714e']['ipv4']['address'] == '140.221.169.190'
+
+- name: Require UFW to remain inactive for this deployment
+  ansible.builtin.command: /usr/sbin/ufw status
+  register: nuc_gateway_ufw_before
+  changed_when: false
+  failed_when: "'Status: inactive' not in nuc_gateway_ufw_before.stdout"
+
+- name: Read the existing service state
+  ansible.builtin.service_facts:
+
+- name: Verify ISC DHCP is already serving the cluster
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['isc-dhcp-server.service'].state == 'running'
+
+- name: Verify the existing live masquerade rule before persisting it
+  ansible.builtin.command: >-
+    /usr/sbin/iptables -w 10 -t nat -C POSTROUTING
+    -s 10.0.0.0/16 -o enx6c6e072e714e -j MASQUERADE
+  changed_when: false
+
+- name: Verify existing IPv4 forwarding
+  ansible.builtin.command: sysctl -n net.ipv4.ip_forward
+  register: nuc_gateway_forwarding
+  changed_when: false
+  failed_when: nuc_gateway_forwarding.stdout | trim != '1'
+
+- name: Create a private recovery directory
+  ansible.builtin.tempfile:
+    state: directory
+    path: /var/backups
+    prefix: phoenix-gateway-
+  register: nuc_gateway_backup
+
+- name: Read the existing IPv4 rules without changing them
+  ansible.builtin.command: /usr/sbin/iptables-save
+  register: nuc_gateway_existing_rules
+  changed_when: false
+
+- name: Save the original IPv4 rules for reference
+  ansible.builtin.copy:
+    content: "{{ nuc_gateway_existing_rules.stdout }}\n"
+    dest: "{{ nuc_gateway_backup.path }}/iptables-before.txt"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Check for an earlier managed DNS configuration
+  ansible.builtin.stat:
+    path: /etc/dnsmasq.d/phoenix-cluster.conf
+  register: nuc_gateway_previous_dns_stat
+
+- name: Read the previous managed DNS configuration for rollback
+  ansible.builtin.slurp:
+    src: /etc/dnsmasq.d/phoenix-cluster.conf
+  register: nuc_gateway_previous_dns
+  when: nuc_gateway_previous_dns_stat.stat.exists
+
+- name: Preserve any previous managed DNS configuration privately
+  ansible.builtin.copy:
+    src: /etc/dnsmasq.d/phoenix-cluster.conf
+    dest: "{{ nuc_gateway_backup.path }}/phoenix-cluster.conf"
+    remote_src: true
+    owner: root
+    group: root
+    mode: "0600"
+  when: nuc_gateway_previous_dns_stat.stat.exists
+
+- name: Install the exact-rule masquerade helper
+  ansible.builtin.copy:
+    src: ensure-masquerade.sh
+    dest: /usr/local/sbin/phoenix-cluster-masquerade
+    owner: root
+    group: root
+    mode: "0755"
+    backup: true
+    validate: /bin/sh -n %s
+
+- name: Persist IPv4 forwarding independently of UFW
+  ansible.builtin.copy:
+    content: "# Phoenix cluster gateway\nnet.ipv4.ip_forward=1\n"
+    dest: /etc/sysctl.d/90-phoenix-cluster-forwarding.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+
+- name: Install the masquerade boot service
+  ansible.builtin.copy:
+    src: phoenix-cluster-masquerade.service
+    dest: /etc/systemd/system/phoenix-cluster-masquerade.service
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+
+- name: Validate the installed boot service
+  ansible.builtin.command: systemd-analyze verify /etc/systemd/system/phoenix-cluster-masquerade.service
+  changed_when: false
+
+- name: Enable the boot service while retaining the existing live NAT rule
+  ansible.builtin.systemd_service:
+    name: phoenix-cluster-masquerade
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Configure and validate cluster DNS before updating compute clients
+  block:
+    - name: Install the DNS-only dnsmasq configuration
+      ansible.builtin.copy:
+        src: phoenix-cluster-dns.conf
+        dest: /etc/dnsmasq.d/phoenix-cluster.conf
+        owner: root
+        group: root
+        mode: "0644"
+        validate: /usr/sbin/dnsmasq --test --conf-file=%s
+      register: nuc_gateway_dns_config
+
+    - name: Validate the combined dnsmasq configuration
+      ansible.builtin.command: /usr/sbin/dnsmasq --test
+      changed_when: false
+
+    - name: Apply DNS configuration without restarting DHCP or networking
+      ansible.builtin.systemd_service:
+        name: dnsmasq
+        enabled: true
+        state: "{{ 'restarted' if nuc_gateway_dns_config.changed else 'started' }}"
+
+    - name: Verify short and qualified local names over UDP and TCP
+      ansible.builtin.command:
+        argv: "{{ ['dig', '+time=3', '+tries=1', '+short'] + item.transport + ['@10.0.0.1', item.name, 'A'] }}"
+      register: nuc_gateway_local_dns
+      changed_when: false
+      failed_when: item.address not in nuc_gateway_local_dns.stdout_lines
+      loop:
+        - {name: cxl05, address: 10.0.0.5, transport: []}
+        - {name: cxl07, address: 10.0.0.7, transport: ['+tcp']}
+        - {name: cxl09.scc.gatech.edu, address: 10.0.0.9, transport: []}
+        - {name: cxl05.scc.gatech.edu, address: 10.0.0.5, transport: ['+tcp']}
+
+    - name: Verify external DNS forwarding over UDP and TCP
+      ansible.builtin.command:
+        argv: "{{ ['dig', '+time=4', '+tries=1', '+short'] + item + ['@10.0.0.1', 'archive.ubuntu.com', 'A'] }}"
+      register: nuc_gateway_external_dns
+      changed_when: false
+      failed_when: nuc_gateway_external_dns.stdout is not search('(?m)^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$')
+      loop: [[], ['+tcp']]
+
+  rescue:
+    - name: Restore the previous managed DNS configuration
+      ansible.builtin.copy:
+        content: "{{ nuc_gateway_previous_dns.content | b64decode }}"
+        dest: /etc/dnsmasq.d/phoenix-cluster.conf
+        owner: root
+        group: root
+        mode: "0644"
+      when: nuc_gateway_previous_dns_stat.stat.exists
+
+    - name: Remove the new DNS configuration if no previous version existed
+      ansible.builtin.file:
+        path: /etc/dnsmasq.d/phoenix-cluster.conf
+        state: absent
+      when: not nuc_gateway_previous_dns_stat.stat.exists
+
+    - name: Restore the previous DNS service configuration
+      ansible.builtin.systemd_service:
+        name: dnsmasq
+        state: restarted
+
+    - name: Stop before changing compute DNS after a failed NUC DNS check
+      ansible.builtin.fail:
+        msg: "NUC DNS validation failed; restored the previous DNS configuration. Recovery files: {{ nuc_gateway_backup.path }}"
+
+- name: Clean static compute DNS overrides one node at a time through the NUC
+  become: false
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=7
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - "HostKeyAlias={{ item.name }}"
+      - "gatech@{{ item.address }}"
+      - sudo.ws
+      - -n
+      - python3
+      - '-'
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/clean_compute_dns.py') }}"
+  register: nuc_gateway_compute_dns
+  changed_when: nuc_gateway_compute_dns.rc == 0 and (nuc_gateway_compute_dns.stdout | from_json).changed
+  loop:
+    - {name: cxl05, address: 10.0.0.5}
+    - {name: cxl07, address: 10.0.0.7}
+    - {name: cxl09, address: 10.0.0.9}
+
+- name: Verify compute DNS and refresh repository metadata without installing packages
+  become: false
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=7
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - "HostKeyAlias={{ item.name }}"
+      - "gatech@{{ item.address }}"
+      - sudo.ws
+      - -n
+      - python3
+      - '-'
+    stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/verify_compute_network.py') }}"
+  register: nuc_gateway_compute_verify
+  changed_when: false
+  loop:
+    - {name: cxl05, address: 10.0.0.5}
+    - {name: cxl07, address: 10.0.0.7}
+    - {name: cxl09, address: 10.0.0.9}
+
+- name: Verify UFW remains inactive
+  ansible.builtin.command: /usr/sbin/ufw status
+  register: nuc_gateway_ufw_after
+  changed_when: false
+  failed_when: "'Status: inactive' not in nuc_gateway_ufw_after.stdout"
+
+- name: Read service state after deployment
+  ansible.builtin.service_facts:
+
+- name: Verify DHCP remains active
+  ansible.builtin.assert:
+    that:
+      - ansible_facts.services['isc-dhcp-server.service'].state == 'running'
+
+- name: Verify the live masquerade rule remains present
+  ansible.builtin.command: >-
+    /usr/sbin/iptables -w 10 -t nat -C POSTROUTING
+    -s 10.0.0.0/16 -o enx6c6e072e714e -j MASQUERADE
+  changed_when: false
+
+- name: Report the private recovery directory
+  ansible.builtin.debug:
+    msg: "NUC recovery files: {{ nuc_gateway_backup.path }}. No reboot was performed."

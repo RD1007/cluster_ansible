@@ -50,7 +50,7 @@
     state: directory
     owner: root
     group: root
-    mode: "0755"
+    mode: "{{ storage_nfs_share_root_mode }}"
   loop: "{{ storage_nfs_shares }}"
   when: inventory_hostname == storage_nfs_server_host
 
@@ -58,7 +58,7 @@
   ansible.builtin.file:
     path: "{{ item.mount_path }}"
     state: directory
-    mode: "0755"
+    mode: "{{ storage_nfs_share_root_mode }}"
   loop: "{{ storage_nfs_shares }}"
 
 - name: Bind server storage to the same paths used by clients
@@ -112,5 +112,5 @@
     state: directory
     owner: root
     group: "{{ storage_nfs_apps_group }}"
-    mode: "0775"
+    mode: "{{ storage_nfs_apps_mode }}"
   when: inventory_hostname == storage_nfs_server_host

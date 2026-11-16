@@ -56,7 +56,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=~\"nuc-host|temporary-host|cxl-hosts-and-slurm\",cluster=~\"$cluster\"}",
+          "expr": "up{job=~\"nuc-host|temporary-host|cxl-hosts-and-slurm|cxl-hosts-cpu\",cluster=~\"$cluster\"}",
           "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
         }
       ],
@@ -308,6 +308,43 @@
       "fieldConfig": {
         "defaults": {
           "unit": "Bps",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "CPU package/control temperatures (EPYC Tctl)",
+      "description": "Only CPU package/Tctl sensors; excludes NVMe, Wi-Fi and other thermal sensors.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_cpu_temperature_celsius{cluster=~\"$cluster\"}",
+          "range": true,
+          "legendFormat": "{{node}} {{chip}} {{label}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
           "noValue": "NO DATA"
         },
         "overrides": []

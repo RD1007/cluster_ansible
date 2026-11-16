@@ -1,10 +1,47 @@
 # Brainard-6 monitoring and controller preparation
 
+Update: the team is replacing packaged Slurm with a partner-owned source build
+of Slurm 26.05. The historical 25.11 staging/migration commands below are no longer
+an activation plan. Source ownership now blocks the old Slurm staging role and
+package/configuration roles. NUC controller and accounting daemons must be aligned
+with the new build before reconnecting compute nodes. Do not unmask old 25.11
+services or combine its plugins with 26.05. Monitoring deployment is independent.
+
 Brainard-6 (`gatech@brainard-6.cc.gatech.edu`) runs Ubuntu 26.04.1 Desktop.
 The initial deployment uses native systemd services. It leaves the desktop,
 networking, firewall and SSH policy unchanged. No competition nodes are contacted.
 The NUC's public lab address is currently 130.207.113.43; competition addressing
 is still to be agreed.
+
+## CPU monitoring on the competition network
+
+The NUC is reachable at 10.0.0.1; node host exporters at 10.0.0.5, .7 and .9 were
+verified from it. The NUC inventory uses the new address with its existing SSH
+host-key alias. The temporary host target is retired from the monitoring config;
+its services were not uninstalled by this change.
+
+For a narrow CPU/host-metric update, run only:
+
+```bash
+ansible-playbook -i inventories/nuc playbooks/nuc_cpu_monitoring.yml --ask-become-pass
+```
+
+This preserves existing Prometheus settings/notification routing, installs CPU
+rules and three dashboard updates, and reloads Prometheus. Grafana provisions the
+JSON automatically. No packages, firewall changes, collector installations or
+Slurm commands are involved. The CPU-only scrape job retains standard `node_*`
+metrics and excludes Slurm/other textfile metrics while that stack is being rebuilt.
+A later full competition deployment supersedes this standalone host job to avoid
+duplicate scraping.
+
+CPU package/control temperatures are selected by sensor labels Tctl/Tdie/Package
+id, so hot NVMe devices are not mistaken for CPUs. AMD readings are Tctl, not a
+promise of physical die temperature. Sustained warnings use a provisional 85 C
+when no hardware critical value is exported. The NUC reports 105 C critical,
+so its warning is 95 C. Warning holds for 3 minutes; reported-critical alerts hold
+for 1 minute. A missing package sensor alerts rather than showing a false zero.
+These alerts do not alter clocks or power limits; review operating thresholds
+against vendor guidance before treating them as an enforcement policy.
 
 ## Deploy from Ryan's laptop
 

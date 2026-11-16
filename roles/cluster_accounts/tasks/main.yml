@@ -1,0 +1,114 @@
+---
+- name: Load and validate identities without invoking Slurm
+  ansible.builtin.import_tasks: load.yml
+
+- name: Require the explicit account deployment gate
+  ansible.builtin.assert:
+    that:
+      - cluster_access_apply | default(false) | bool
+      - inventory_hostname in groups['account_hosts']
+      - ansible_user == cluster_accounts_admin_user
+
+- name: Verify the existing administrative identity and escalation
+  ansible.builtin.command:
+    argv: [id, -u, "{{ cluster_accounts_admin_user }}"]
+  register: cluster_accounts_admin_identity
+  changed_when: false
+  failed_when: cluster_accounts_admin_identity.rc != 0
+
+- name: Require mounted shared homes before creating any account
+  ansible.builtin.command:
+    argv: [mountpoint, -q, "{{ cluster_accounts_home_root }}"]
+  changed_when: false
+
+- name: Read all existing user and group identities before making changes
+  ansible.builtin.getent:
+    database: "{{ item }}"
+  loop: [passwd, group]
+
+- name: Reject local name or UID conflicts before changing any host
+  ansible.builtin.assert:
+    that:
+      - item.name not in ansible_facts.getent_passwd or ansible_facts.getent_passwd[item.name][1] | int == item.uid | int
+      - >-
+        ansible_facts.getent_passwd | dict2items | selectattr('value.1', 'equalto', item.uid | string)
+        | map(attribute='key') | difference([item.name]) | length == 0
+      - item.name not in ansible_facts.getent_group or ansible_facts.getent_group[item.name][1] | int == item.gid | int
+      - >-
+        ansible_facts.getent_group | dict2items | selectattr('value.1', 'equalto', item.gid | string)
+        | map(attribute='key') | difference([item.name]) | length == 0
+  loop: "{{ cluster_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the explicit administrative group
+  ansible.builtin.group:
+    name: "{{ cluster_accounts_admin_group }}"
+    state: present
+
+- name: Preserve the existing admin with explicit sudo and bypass membership
+  ansible.builtin.user:
+    name: "{{ cluster_accounts_admin_user }}"
+    groups: "sudo,{{ cluster_accounts_admin_group }}"
+    append: true
+
+- name: Create consistent team and approved software groups
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid }}"
+    state: present
+  loop: "{{ [{'name': 'phoenix', 'gid': 20000}] + cluster_accounts_software_groups }}"
+
+- name: Create the ordinary login group consistently
+  ansible.builtin.group:
+    name: "{{ cluster_accounts_login_group }}"
+    gid: "{{ cluster_accounts_login_gid }}"
+    state: present
+
+- name: Create private primary groups
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid }}"
+    state: present
+  loop: "{{ cluster_accounts_users }}"
+
+- name: Set exact unprivileged group membership and private home location
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    uid: "{{ item.uid }}"
+    group: "{{ item.name }}"
+    groups: "{{ ([cluster_accounts_login_group] + (['phoenix'] if item.kind == 'team' else []) + item.software_groups | default([])) | join(',') }}"
+    append: false
+    shell: /bin/bash
+    home: "{{ cluster_accounts_home_root }}/{{ item.name }}"
+    create_home: "{{ inventory_hostname == cluster_accounts_storage }}"
+  loop: "{{ cluster_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Make personal homes private on cxl09
+  ansible.builtin.file:
+    path: "{{ cluster_accounts_home_root }}/{{ item.name }}"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ cluster_accounts_users }}"
+  when: inventory_hostname == cluster_accounts_storage
+
+- name: Install public keys on the backing server only
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.pubkey }}"
+    state: present
+  loop: "{{ cluster_accounts_users }}"
+  when: inventory_hostname == cluster_accounts_storage
+
+- name: Audit effective sudo permissions after removing privileged group memberships
+  ansible.builtin.command:
+    argv: [sudo.ws, -l, -U, "{{ item.name }}"]
+  loop: "{{ cluster_accounts_users }}"
+  register: cluster_accounts_sudo_audit
+  changed_when: false
+  failed_when: cluster_accounts_sudo_audit.rc == 0
+  # Explicit grants in unrelated sudoers files require manual review, not blind deletion.

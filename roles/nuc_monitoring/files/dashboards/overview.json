@@ -56,7 +56,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "up{job=~\"nuc-host|temporary-host|cxl-hosts-and-slurm\",cluster=~\"$cluster\"}",
+          "expr": "up{job=~\"nuc-host|temporary-host|cxl-hosts-and-slurm|cxl-hosts-cpu\",cluster=~\"$cluster\"}",
           "legendFormat": "{{node}} {{uuid}} {{state}} {{service}}"
         }
       ],
@@ -308,6 +308,101 @@
       "fieldConfig": {
         "defaults": {
           "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "title": "BMC chassis watts \u2014 excludes other rack equipment",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_chassis_power_total_watts",
+          "legendFormat": "{{monitored_node}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "watt",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 10,
+      "title": "BMC power collection health",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 32,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_bmc_collection_success{monitored_cluster=\"cxl\"}",
+          "legendFormat": "{{monitored_node}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "noValue": "NO DATA"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "title": "CPU package/control temperatures (EPYC Tctl)",
+      "description": "Only CPU package/Tctl sensors; excludes NVMe, Wi-Fi and other thermal sensors.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 40,
+        "w": 24,
+        "h": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "phoenix_cpu_temperature_celsius{cluster=\"cxl\"}",
+          "range": true,
+          "legendFormat": "{{node}} {{chip}} {{label}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "celsius",
           "noValue": "NO DATA"
         },
         "overrides": []

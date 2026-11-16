@@ -1,0 +1,82 @@
+---
+- name: Require completed migration before removing the old head-node PAM exception
+  ansible.builtin.assert:
+    that: cluster_access_controller_migrated | bool
+
+- name: Require cgroup v2
+  ansible.builtin.stat:
+    path: /sys/fs/cgroup/cgroup.controllers
+  register: cluster_access_cgroup
+
+- name: Verify the running scheduler has extern-step containment
+  ansible.builtin.command: scontrol show config
+  register: cluster_access_slurm_config
+  changed_when: false
+
+- name: Require tested containment prerequisites before SSH restrictions
+  ansible.builtin.assert:
+    that:
+      - cluster_access_cgroup.stat.exists
+      - cluster_access_slurm_config.stdout is search('(?i)PrologFlags\s*=.*contain')
+      - cluster_access_slurm_config.stdout is search('ProctrackType\s*=\s*proctrack/cgroup')
+      - cluster_access_slurm_config.stdout is search('TaskPlugin\s*=.*task/cgroup')
+
+- name: Verify the partner-provided PAM module exists
+  ansible.builtin.stat:
+    path: "{{ cluster_access_pam_module_path }}"
+  register: cluster_access_source_pam
+  when: slurm_installation_owner | default('ubuntu-packages') == 'partner-source'
+
+- name: Require an installed root-owned source PAM module
+  ansible.builtin.assert:
+    that:
+      - cluster_access_source_pam.stat.isreg | default(false)
+      - cluster_access_source_pam.stat.uid | default(-1) == 0
+    fail_msg: Verify the matching source-built PAM module before enabling adoption.
+  when: slurm_installation_owner | default('ubuntu-packages') == 'partner-source'
+
+- name: Install adoption without starting any Slurm service
+  ansible.builtin.apt:
+    name: libpam-slurm-adopt
+    state: present
+    policy_rc_d: 101
+    install_recommends: false
+  when: slurm_installation_owner | default('ubuntu-packages') == 'ubuntu-packages'
+
+- name: Configure the dedicated administrator bypass
+  ansible.builtin.copy:
+    dest: /etc/security/cxl-slurm-admins.conf
+    content: |
+      +:({{ cluster_access_admin_group }}):ALL
+      -:ALL:ALL
+    mode: "0644"
+
+- name: Remove only the compute SSH common-session include
+  ansible.builtin.replace:
+    path: /etc/pam.d/sshd
+    regexp: '^@include common-session$'
+    replace: '# common-session replaced by managed Slurm session include'
+
+- name: Read distribution session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: cluster_access_common_session
+
+- name: Preserve session modules while excluding pam_systemd from compute SSH
+  ansible.builtin.copy:
+    dest: /etc/pam.d/cxl-slurm-session
+    content: >-
+      {{ cluster_access_common_session.content | b64decode
+         | regex_replace('(?m)^([^#\n]*pam_systemd\.so.*)$', '# disabled for pam_slurm_adopt: \1') }}
+    mode: "0644"
+
+- name: Manage the existing adoption block using the same marker
+  vars:
+    cluster_access_pam_path: "{{ cluster_access_pam_module_path | default('pam_slurm_adopt.so', true) }}"
+  ansible.builtin.blockinfile:
+    path: /etc/pam.d/sshd
+    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
+    block: |
+      account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
+      account required {{ cluster_access_pam_path }} action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
+      @include cxl-slurm-session

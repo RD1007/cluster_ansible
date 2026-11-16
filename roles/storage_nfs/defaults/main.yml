@@ -11,3 +11,6 @@ storage_nfs_apps_group: "{{ security_admin_group | default('sudo') }}"
 # a wildcard export is the one thing here that must not survive to game day.
 storage_nfs_export_clients: "*"
 storage_nfs_export_options: rw,sync,root_squash
+# Override for the future private-home inventory; legacy inventories retain their modes.
+storage_nfs_share_root_mode: "0755"
+storage_nfs_apps_mode: "0775"

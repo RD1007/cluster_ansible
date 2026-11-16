@@ -4,36 +4,36 @@ users_ssh_users:
   - name: rdillon9
     uid: 20001
     gid: 20001
-    admin: true
+    admin: false
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIvnX/xT04y1p9P7i2HJnRKQyZmRlAox53RBdZqgzEx1 ryan@ryan-framework-16
   - name: ddiaz66
     uid: 20002
     gid: 20002
-    admin: true
+    admin: false
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIL9bZS3ZbQbJw+QJQ75Rc51oKA1B5FondVwGB+tsZSrn david@Davids_Laptop
   - name: otasci3
     uid: 20003
     gid: 20003
-    admin: true
+    admin: false
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILfnGj4/xp6fFlTtfAhwL1FC9KbscPipq+d32IAqonSh otasci0907@gmail.com
   - name: sshi77
     uid: 20004
     gid: 20004
-    admin: true
+    admin: false
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIApHVKiJYoYNCHBiV6ZMO3dKSwtykyLs8SBRf3j71Jwm sshi51117@gmail.com
   - name: mdong72
     uid: 20005
     gid: 20005
-    admin: true
+    admin: false
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ+hE1rwDHBj15Iw9cutPb+65Ijxtz4k8UJhThfxzE+/ mdong3728@proton.me
   - name: alambert48
     uid: 20006
     gid: 20006
-    admin: true
+    admin: false
     groups: [phoenix]
     pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEpV0yZHyItq7vNi1qN815Mz4lNoxCFoGK/CtzVRo0na aiden@r4-128-61-88-165.res.gatech.edu

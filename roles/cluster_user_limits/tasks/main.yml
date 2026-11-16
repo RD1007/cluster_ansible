@@ -1,0 +1,46 @@
+---
+- name: Refuse accounting operations unless explicitly activated later
+  ansible.builtin.assert:
+    that:
+      - cluster_slurm_apply | default(false) | bool
+      - cluster_access_controller_migrated | default(false) | bool
+      - inventory_hostname in groups['controller']
+    fail_msg: Slurm accounting is deferred. This role never starts or unmasks Slurm services.
+
+- name: Load managed users without creating OS accounts
+  ansible.builtin.include_role:
+    name: cluster_accounts
+    tasks_from: load
+
+- name: Require explicit team policy or finite additional-user limits
+  ansible.builtin.assert:
+    that:
+      - item.limits is mapping
+      - not item.limits.unlimited | default(false) or item.kind == 'team'
+      - item.limits.partitions | length > 0
+      - item.limits.partitions | difference(cluster_user_limits_partitions) | length == 0
+    fail_msg: Team unlimited access must be explicit; additional users require finite per-user limits.
+  loop: "{{ cluster_accounts_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Stage validated accounting configuration privately
+  ansible.builtin.copy:
+    content: >-
+      {{ {'cluster': cluster_user_limits_cluster, 'users': cluster_accounts_users,
+          'accounts': {'guest': cluster_user_limits_guest_account, 'team': cluster_user_limits_team_account}} | to_nice_json }}
+    dest: /root/phoenix-user-limits.json
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Install the explicit accounting enrollment helper
+  ansible.builtin.copy:
+    src: apply_limits.py
+    dest: /usr/local/sbin/phoenix-user-limits
+    mode: "0755"
+
+- name: Apply associations and QOS without changing controller services
+  ansible.builtin.command: /usr/local/sbin/phoenix-user-limits /root/phoenix-user-limits.json --apply
+  register: cluster_user_limits_result
+  changed_when: "'CHANGED' in cluster_user_limits_result.stdout"

@@ -1,0 +1,22 @@
+---
+- name: Explicitly mount existing cxl09 homes and projects for the NUC login node and compute nodes
+  hosts: account_hosts
+  become: true
+  any_errors_fatal: true
+  pre_tasks:
+    - name: Require reviewed storage endpoints and explicit opt-in
+      ansible.builtin.assert:
+        that:
+          - cluster_storage_apply | default(false) | bool
+          - cluster_ufw_storage_address is string
+          - cluster_ufw_storage_address | length > 0
+          - cluster_ufw_login_address is string
+          - cluster_ufw_login_address | length > 0
+          - cluster_ufw_compute_addresses | length == 3
+    - name: Ensure the team software group exists before assigning shared apps ownership
+      ansible.builtin.group:
+        name: phoenix
+        gid: 20000
+        state: present
+  roles:
+    - storage_nfs

@@ -1,0 +1,9 @@
+---
+cluster_ufw_apply: false
+cluster_ufw_verified_admin_access: false
+cluster_ufw_role: null
+cluster_ufw_extra_rules: []
+cluster_ufw_srun_ports: '60001:61000'
+cluster_ufw_allow_nuc_https: true
+cluster_ufw_login_on_nuc: false
+cluster_ufw_shared_login_egress_reviewed: false

@@ -1,0 +1,33 @@
+groups:
+  - name: phoenix-bmc
+    rules:
+      - record: phoenix_chassis_power_total_watts
+        expr: >-
+          sum(phoenix_chassis_power_watts{monitored_cluster="cxl"})
+          and (count(phoenix_chassis_power_watts{monitored_cluster="cxl"}) == {{ bmc_power_expected_nodes }})
+          and (sum(phoenix_bmc_collection_success{monitored_cluster="cxl"}) == {{ bmc_power_expected_nodes }})
+          and (min(phoenix_bmc_sample_timestamp_seconds{monitored_cluster="cxl"}) > time() - 120)
+      - alert: ChassisPowerWarning
+        expr: phoenix_chassis_power_total_watts > {{ bmc_power_warning_watts }}
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: 'Combined chassis watts exceed reviewed warning threshold; excludes other rack equipment'}
+      - alert: ChassisPowerCritical
+        expr: phoenix_chassis_power_total_watts > {{ bmc_power_critical_watts }}
+        for: 1m
+        labels: {severity: critical}
+        annotations: {summary: 'Combined chassis watts exceed reviewed critical threshold; inspect actual rack power'}
+      - alert: BMCPowerCollectionFailed
+        expr: phoenix_bmc_collection_success{monitored_cluster="cxl"} == 0
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: 'Chassis power collection failed'}
+      - alert: BMCPowerMetricsMissing
+        expr: >-
+          absent(phoenix_bmc_expected_nodes)
+          or absent(phoenix_chassis_power_watts{monitored_cluster="cxl"})
+          or count(phoenix_chassis_power_watts{monitored_cluster="cxl"}) != {{ bmc_power_expected_nodes }}
+          or min(phoenix_bmc_sample_timestamp_seconds{monitored_cluster="cxl"}) < time() - 120
+        for: 2m
+        labels: {severity: warning}
+        annotations: {summary: 'Chassis aggregate unavailable; do not interpret as low power'}

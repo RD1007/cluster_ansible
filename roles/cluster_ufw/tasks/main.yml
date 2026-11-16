@@ -1,0 +1,116 @@
+---
+- name: Require explicit firewall deployment and a verified recovery path
+  ansible.builtin.assert:
+    that:
+      - cluster_ufw_apply | bool
+      - cluster_ufw_verified_admin_access | bool
+      - ansible_user == 'gatech'
+      - not cluster_ufw_login_on_nuc | bool or cluster_ufw_shared_login_egress_reviewed | bool
+
+- name: Compile and validate the complete policy locally before host changes
+  ansible.builtin.command:
+    argv: [python3, "{{ role_path }}/files/plan.py"]
+    stdin: >-
+      {{ {'role': cluster_ufw_role, 'networks': cluster_ufw_networks, 'admin_sources': cluster_ufw_admin_sources,
+          'login_on_nuc': cluster_ufw_login_on_nuc, 'shared_login_egress_reviewed': cluster_ufw_shared_login_egress_reviewed,
+          'operator_address': cluster_ufw_operator_address | default(''), 'user_sources': cluster_ufw_user_sources,
+          'dns_servers': cluster_ufw_dns_servers, 'ntp_servers': cluster_ufw_ntp_servers,
+          'bmc_addresses': cluster_ufw_bmc_addresses, 'external_ssh_destinations': cluster_ufw_external_ssh_destinations,
+          'compute_addresses': cluster_ufw_compute_addresses, 'nuc_address': cluster_ufw_nuc_address,
+          'login_address': cluster_ufw_login_address, 'storage_address': cluster_ufw_storage_address,
+          'srun_ports': cluster_ufw_srun_ports, 'allow_nuc_https': cluster_ufw_allow_nuc_https,
+          'extra_rules': cluster_ufw_extra_rules} | to_json }}
+  delegate_to: localhost
+  become: false
+  register: cluster_ufw_plan
+  changed_when: false
+
+- name: Inspect existing firewall services
+  ansible.builtin.service_facts:
+
+- name: Refuse to run two firewall managers
+  ansible.builtin.assert:
+    that: ansible_facts.services.get('firewalld.service', {}).get('state', 'stopped') != 'running'
+    fail_msg: Coordinate and back up the firewalld-to-UFW migration separately; this playbook will not disable firewalld.
+
+- name: Install UFW without starting it
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+    policy_rc_d: 101
+
+- name: Look for an existing owned policy
+  ansible.builtin.stat:
+    path: /etc/ufw/phoenix-rules.json
+  register: cluster_ufw_marker
+
+- name: Inspect existing UFW user rules
+  ansible.builtin.command: ufw show added
+  register: cluster_ufw_existing
+  changed_when: false
+
+- name: Refuse to merge into an unreviewed pre-existing UFW policy
+  ansible.builtin.assert:
+    that: cluster_ufw_marker.stat.exists or cluster_ufw_existing.stdout is not search('(?m)^ufw ')
+
+- name: Load the previous managed rules
+  ansible.builtin.slurp:
+    src: /etc/ufw/phoenix-rules.json
+  register: cluster_ufw_previous
+  when: cluster_ufw_marker.stat.exists
+
+- name: Back up the prior UFW configuration for console recovery
+  community.general.archive:
+    path: /etc/ufw
+    dest: /root/phoenix-ufw-before-policy.tar.gz
+    format: gz
+    mode: "0600"
+    force_archive: true
+
+- name: Prepare required allowances including administrator SSH first
+  community.general.ufw:
+    rule: allow
+    direction: "{{ item.direction }}"
+    from_ip: "{{ item.from_ip }}"
+    to_ip: "{{ item.to_ip }}"
+    port: "{{ item.port | default(omit) }}"
+    proto: "{{ item.proto | default(omit) }}"
+  loop: "{{ cluster_ufw_plan.stdout | from_json }}"
+
+- name: Remove obsolete owned allowances after preparing replacements
+  community.general.ufw:
+    rule: allow
+    delete: true
+    direction: "{{ item.direction }}"
+    from_ip: "{{ item.from_ip }}"
+    to_ip: "{{ item.to_ip }}"
+    port: "{{ item.port | default(omit) }}"
+    proto: "{{ item.proto | default(omit) }}"
+  loop: >-
+    {{ (cluster_ufw_previous.content | b64decode | from_json) | difference(cluster_ufw_plan.stdout | from_json)
+       if cluster_ufw_marker.stat.exists else [] }}
+
+- name: Deny unlisted incoming outgoing and forwarded connections
+  community.general.ufw:
+    direction: "{{ item }}"
+    policy: deny
+  loop: [incoming, outgoing, routed]
+
+- name: Enable the explicit UFW policy
+  community.general.ufw:
+    state: enabled
+
+- name: Record the owned policy
+  ansible.builtin.copy:
+    dest: /etc/ufw/phoenix-rules.json
+    content: "{{ cluster_ufw_plan.stdout }}"
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Drop the existing SSH connection to test a fresh connection
+  ansible.builtin.meta: reset_connection
+
+- name: Verify new administrative access through the applied rules
+  ansible.builtin.wait_for_connection:
+    timeout: 30

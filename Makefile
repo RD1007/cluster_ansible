@@ -29,6 +29,7 @@ check: ## Lint + syntax-check every playbook + power-math test + inventory graph
 	ansible-lint
 	./scripts/test-power-math.sh
 	python3 tests/test_exporter_health.py
+	python3 tests/test_competition_policy.py
 	ansible-playbook -i inventories/ubuntu-lab tests/ubuntu-lab.yml
 	ansible-playbook -i inventories/cxl tests/cxl-topology.yml
 	ansible-playbook -i inventories/cxl tests/cxl-monitoring.yml
@@ -175,3 +176,28 @@ nuc-slurm-stage: ## Stage matching NUC Slurm packages; leave control-plane servi
 
 nuc-test-cleanup: ## Remove temporary exporter; remove its scrape target separately
 	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_test_cleanup.yml
+
+.PHONY: enroll-user competition-accounts competition-access competition-firewall competition-bmc
+# Deliberately omit a convenience target for Slurm accounting activation.
+enroll-user: ## Interactively prepare a new private-home user; no deployment by default
+	python3 scripts/enroll-user.py
+
+competition-accounts: ## Opt-in OS account deployment; never invoke Slurm
+	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_accounts.yml
+
+competition-access: ## Opt-in administrator/PAM/storage access policy
+	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_access.yml
+
+competition-firewall: ## Opt-in reviewed UFW policy; refuses active firewalld
+	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_firewall.yml
+
+competition-bmc: ## Opt-in read-only chassis-power monitoring
+	ansible-playbook -i inventories/competition $(ANSIBLE_ARGS) playbooks/cluster_bmc_monitoring.yml
+
+PROMTOOL ?= promtool
+.PHONY: check-monitoring
+check-monitoring: ## Offline alert, power-completeness and dashboard-expression tests
+	$(PROMTOOL) test rules monitoring/prometheus/tests/phoenix-alerts.test.yml
+	python3 tests/test_nuc_dashboards.py $(PROMTOOL)
+	python3 tests/test_power_alerts.py $(PROMTOOL)
+	python3 tests/test_cpu_alerts.py $(PROMTOOL)

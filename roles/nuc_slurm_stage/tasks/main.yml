@@ -1,4 +1,11 @@
 ---
+- name: Refuse legacy package management over the partner source build
+  ansible.builtin.assert:
+    that: slurm_installation_owner | default('ubuntu-packages') == 'ubuntu-packages'
+    fail_msg: >-
+      Slurm is partner-managed from source (26.05). This legacy package/configuration
+      role is disabled to avoid overwriting that build. Coordinate integration first.
+
 - name: Require a fresh NUC staging target
   ansible.builtin.assert:
     that: inventory_hostname == 'brainard-6'

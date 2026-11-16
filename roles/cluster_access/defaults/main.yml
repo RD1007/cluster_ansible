@@ -1,0 +1,14 @@
+---
+cluster_access_apply: false
+cluster_access_controller_migrated: false
+cluster_access_admin_user: gatech
+cluster_access_admin_group: cluster-admins
+cluster_access_storage: cxl09
+cluster_access_team_paths: [/projects/phoenix]
+cluster_access_apps_root: /projects/apps
+cluster_access_team_group: phoenix
+cluster_access_team_gid: 20000
+# Required full module path for the partner's matching source-built pam_slurm_adopt.so.
+cluster_access_pam_module_path: null
+cluster_access_login_group: cluster-login
+cluster_access_login_gid: 20010

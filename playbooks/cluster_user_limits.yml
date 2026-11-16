@@ -1,0 +1,7 @@
+---
+- name: Explicitly apply per-user Slurm accounting after controller migration
+  hosts: controller
+  become: true
+  any_errors_fatal: true
+  roles:
+    - cluster_user_limits

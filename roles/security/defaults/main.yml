@@ -1,4 +1,6 @@
 ---
+# Legacy training inventories may retain firewalld; CXL/competition explicitly use UFW.
+security_firewall_backend: firewalld
 security_firewalld_zone: public
 security_ssh_extra_args: []
 security_restrict_public_services: false

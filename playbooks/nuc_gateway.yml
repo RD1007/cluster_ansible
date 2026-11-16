@@ -1,0 +1,7 @@
+---
+- name: Repair cluster DNS and persist the existing NUC masquerade rule
+  hosts: nuc
+  become: true
+  any_errors_fatal: true
+  roles:
+    - nuc_gateway

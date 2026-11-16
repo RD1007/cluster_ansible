@@ -1,0 +1,5 @@
+---
+cluster_user_limits_cluster: cxl
+cluster_user_limits_guest_account: guests
+cluster_user_limits_team_account: phoenix
+cluster_user_limits_partitions: [compute]

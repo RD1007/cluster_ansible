@@ -1,0 +1,114 @@
+---
+- name: Require explicit BMC opt-in and reviewed thresholds
+  ansible.builtin.assert:
+    that:
+      - bmc_power_enabled | bool
+      - inventory_hostname in groups['nuc']
+      - bmc_power_targets | length == bmc_power_expected_nodes
+      - bmc_power_targets | map(attribute='name') | sort == ['cxl05', 'cxl07', 'cxl09']
+      - bmc_power_warning_watts is number
+      - bmc_power_critical_watts is number
+      - 0 < bmc_power_warning_watts < bmc_power_critical_watts
+    fail_msg: Supply verified BMC endpoints and chassis aggregate thresholds; no PDU or power-limit assumption is made.
+
+- name: Validate BMC target schema before copying credentials
+  ansible.builtin.assert:
+    that:
+      - item.address is match('^[A-Za-z0-9][A-Za-z0-9.-]+$')
+      - item.username is match('^[A-Za-z0-9_.-]+$')
+      - item.password_file is defined
+  loop: "{{ bmc_power_targets }}"
+  no_log: true
+
+- name: Install IPMI polling tool without recommendations
+  ansible.builtin.apt:
+    name: ipmitool
+    state: present
+    install_recommends: false
+
+- name: Create restricted BMC configuration directory
+  ansible.builtin.file:
+    path: /etc/phoenix-bmc
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Install read-only BMC credentials privately
+  ansible.builtin.copy:
+    src: "{{ item.password_file }}"
+    dest: "/etc/phoenix-bmc/{{ item.name }}.password"
+    owner: root
+    group: root
+    mode: "0600"
+  loop: "{{ bmc_power_targets }}"
+  no_log: true
+
+- name: Render collector configuration without putting passwords in command arguments
+  ansible.builtin.template:
+    src: config.json.j2
+    dest: /etc/phoenix-bmc/config.json
+    owner: root
+    group: root
+    mode: "0600"
+
+- name: Require the existing Node Exporter textfile directory
+  ansible.builtin.stat:
+    path: "{{ bmc_power_textfile_dir }}"
+  register: bmc_power_textfile
+
+- name: Refuse an unconfigured exporter
+  ansible.builtin.assert:
+    that: bmc_power_textfile.stat.isdir | default(false)
+
+- name: Install the read-only DCMI collector
+  ansible.builtin.copy:
+    src: collect.py
+    dest: /usr/local/sbin/phoenix-bmc-collect
+    mode: "0755"
+
+- name: Enable textfiles in the NUC Node Exporter
+  ansible.builtin.copy:
+    dest: /etc/default/prometheus-node-exporter
+    content: >
+      ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
+      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server).service
+      --collector.textfile.directory={{ bmc_power_textfile_dir }}"
+    mode: "0644"
+  notify: Restart BMC textfile Node Exporter
+
+- name: Install polling service and timer
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/phoenix-bmc.{{ item }}"
+    mode: "0644"
+  loop: [service, timer]
+
+- name: Add reviewed chassis power alerts
+  ansible.builtin.template:
+    src: alerts.yml.j2
+    dest: /etc/prometheus/phoenix-bmc-alerts.yml
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  register: bmc_power_rules_file
+
+- name: Include power alerts in Prometheus
+  ansible.builtin.lineinfile:
+    path: /etc/prometheus/prometheus.yml
+    insertafter: '^rule_files:'
+    line: '  - /etc/prometheus/phoenix-bmc-alerts.yml'
+    validate: /usr/bin/promtool check config %s
+  register: bmc_power_rules_include
+
+- name: Restart Prometheus to load the reviewed alert rules
+  ansible.builtin.systemd_service:
+    name: prometheus
+    state: restarted
+  when: bmc_power_rules_file is changed or bmc_power_rules_include is changed
+
+- name: Enable the read-only power polling timer
+  ansible.builtin.systemd_service:
+    name: phoenix-bmc.timer
+    enabled: true
+    state: started
+    daemon_reload: true

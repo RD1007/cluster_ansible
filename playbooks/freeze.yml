@@ -44,12 +44,18 @@
           - ansible_facts.services['munge.service'].state == 'running'
         fail_msg: "munge is not running on {{ inventory_hostname }} — auth would fail mid-benchmark."
 
-    - name: Fail if firewalld isn't running
+    - name: Verify UFW is enforcing when selected
+      ansible.builtin.command: ufw status
+      register: freeze_ufw
+      changed_when: false
+      when: security_firewall_backend | default('firewalld') == 'ufw'
+      failed_when: >-
+        freeze_ufw.stdout is not search('(?m)^Status: active$')
+
+    - name: Verify legacy firewall service only when selected
       ansible.builtin.assert:
-        that:
-          - "'firewalld.service' in ansible_facts.services"
-          - ansible_facts.services['firewalld.service'].state == 'running'
-        fail_msg: "firewalld is not running on {{ inventory_hostname }} — see PLAN.md's security rules."
+        that: ansible_facts.services.get('firewalld.service', {}).get('state') == 'running'
+      when: security_firewall_backend | default('firewalld') == 'firewalld'
 
     - name: Fail if slurmd isn't running (compute nodes)
       ansible.builtin.assert:

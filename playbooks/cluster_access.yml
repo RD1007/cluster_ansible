@@ -1,0 +1,7 @@
+---
+- name: Explicitly deploy NUC administration and team storage restrictions
+  hosts: nuc:account_hosts
+  become: true
+  any_errors_fatal: true
+  roles:
+    - cluster_access

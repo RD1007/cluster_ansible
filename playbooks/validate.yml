@@ -108,6 +108,14 @@
       ansible.builtin.command: firewall-cmd --get-active-zones
       register: validate_firewalld
       changed_when: false
+      when: security_firewall_backend | default('firewalld') == 'firewalld'
+      tags: [security-report]
+
+    - name: Gather UFW enforcement status
+      ansible.builtin.command: ufw status
+      register: validate_ufw
+      changed_when: false
+      when: security_firewall_backend | default('firewalld') == 'ufw'
       tags: [security-report]
 
     - name: Gather sshd config validity
@@ -121,7 +129,10 @@
       ansible.builtin.debug:
         msg:
           apparmor: "{{ validate_apparmor.stdout | from_json }}"
-          firewalld_active_zones: "{{ validate_firewalld.stdout_lines }}"
+          firewall_backend: "{{ security_firewall_backend | default('firewalld') }}"
+          firewall_status: >-
+            {{ validate_ufw.stdout if security_firewall_backend | default('firewalld') == 'ufw'
+               else validate_firewalld.stdout }}
           sshd_config_valid: "{{ validate_sshd.rc == 0 }}"
           auditd: "{{ ansible_facts.services['auditd.service'].state | default('absent') }}"
       tags: [security-report]
@@ -131,12 +142,15 @@
       ansible.builtin.assert:
         that:
           - (validate_apparmor.stdout | from_json).get('profiles', {}).values() | select('equalto', 'enforce') | list | length > 0
-          - (validate_firewalld.stdout_lines | length) > 0
+          - >-
+            (validate_ufw.stdout is search('(?m)^Status: active$'))
+            if security_firewall_backend | default('firewalld') == 'ufw'
+            else (validate_firewalld.stdout_lines | length) > 0
           - validate_sshd.rc == 0
           - ansible_facts.services['auditd.service'].state | default('absent') == 'running'
         fail_msg: >-
-          {{ inventory_hostname }}: AppArmor must have enforcing profiles; firewalld zones={{ validate_firewalld.stdout_lines | length }}
-          (want >0), sshd -t rc={{ validate_sshd.rc }} (want 0),
+          {{ inventory_hostname }}: AppArmor must have enforcing profiles and the selected firewall must be active;
+          sshd -t rc={{ validate_sshd.rc }} (want 0),
           auditd={{ ansible_facts.services['auditd.service'].state | default('absent') }} (want running).
       tags: [security-report]
 

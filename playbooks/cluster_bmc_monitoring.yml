@@ -1,0 +1,6 @@
+---
+- name: Explicitly deploy BMC power monitoring without changing power limits
+  hosts: nuc
+  become: true
+  roles:
+    - bmc_power

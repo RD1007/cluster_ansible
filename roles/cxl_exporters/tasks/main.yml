@@ -221,6 +221,7 @@
 
 - name: Manage only explicitly supplied NUC scrape-source rules
   ansible.builtin.include_tasks: firewall.yml
+  when: cxl_exporters_firewall_backend == 'firewalld'
 
 - name: Validate local metric endpoints
   ansible.builtin.include_tasks: validate.yml

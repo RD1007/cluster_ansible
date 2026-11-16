@@ -4,12 +4,16 @@ ansible_python_interpreter: /usr/bin/python3
 ansible_become_exe: /usr/bin/sudo.ws
 nuc_test_scrape_source: 130.207.113.43/32
 # Temporary target; removing this entry and reapplying removes it from Prometheus.
-nuc_monitoring_test_targets:
-  - targets: ['130.207.113.186:9100']
-    labels: {cluster: phoenix-test, node: mgt-pho-storage1, environment: test}
+nuc_monitoring_test_targets: []
 # Enable only after Chicago management networking and firewall access are verified.
 nuc_monitoring_competition_enabled: false
 nuc_monitoring_competition_nodes:
-  - {name: cxl05, address: 10.22.51.5}
-  - {name: cxl07, address: 10.22.51.7}
-  - {name: cxl09, address: 10.22.51.9}
+  - {name: cxl05, address: 10.0.0.5}
+  - {name: cxl07, address: 10.0.0.7}
+  - {name: cxl09, address: 10.0.0.9}
+# Slurm is now owned by the teammate's source build, not Ubuntu packaging.
+slurm_installation_owner: partner-source
+slurm_source_release: "26.05"
+slurm_source_version: null  # Fill the exact 26.05.x patch after confirmation.
+# Enable standard host/CPU metrics while Slurm/GPU integration remains separate.
+nuc_monitoring_cpu_nodes: "{{ nuc_monitoring_competition_nodes }}"
