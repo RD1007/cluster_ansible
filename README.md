@@ -1,9 +1,11 @@
 # scc_2026 — Team Phoenix cluster automation
 
 Ansible automation for Georgia Tech Team Phoenix's **SC26 Student Cluster
-Competition** cluster (three Penguin Solutions nodes, dual AMD EPYC 9335,
-4x RTX PRO 6000 Blackwell per node, switchless ConnectX-7 triangle, 10,000 W
-PDU cap) plus the GT "Pho" training cluster used to rehearse before
+Competition** cluster (three Penguin Solutions nodes: dual AMD EPYC 9655 on
+nodes 1-2 and dual EPYC 9355 on node 3, 4x RTX PRO 6000 Blackwell Server
+Edition per node, two Cornelis CN5000 Omni-Path NICs per node on one CN5000
+switch, 10,000 W PDU cap; see [docs/00](docs/00-architecture.md)) plus the GT
+"Pho" training cluster used to rehearse before
 competition hardware arrives.
 
 See [`PLAN.md`](PLAN.md) for the full design, the rules-driven rationale

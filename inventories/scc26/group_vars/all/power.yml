@@ -3,35 +3,71 @@
 # for the full derivation and the reboot-persistence trap. This model sizes
 # the *first* cap; measured PDU data replaces it on day one (`make power`
 # re-derives and re-applies whenever a value here changes).
+#
+# Inputs are the hardware proposal's power budget (docs/13-hardware-proposal.md),
+# updated 2026-11-15 for the confirmed CPUs and the CN5000 switch.
 power_budget_watts: "{{ power_budget_watts_env | default(10000, true) | int }}"  # penalty line
 power_dq_watts: 11000                                                            # disqualification line
 power_safety_margin: "{{ power_safety_margin_env | default(0.10, true) | float }}"
-power_psu_derate: "{{ power_psu_derate_env | default(0.06, true) | float }}"
-power_platform_reserve_watts: "{{ power_platform_reserve_watts_env | default(1400, true) | int }}"  # DRAM, CXL, NICs, NVMe, fans, BMC
+power_psu_derate: "{{ power_psu_derate_env | default(0.06, true) | float }}"     # 94% PSU efficiency (80 Plus Titanium)
+# DC, cluster-wide, everything but CPUs and GPUs: per node 70 NICs + 120 CXL +
+# 144 DDR + 30 NVMe + 300 board/fans = 664 W (docs/13), x 3 nodes.
+power_platform_reserve_watts: "{{ power_platform_reserve_watts_env | default(1992, true) | int }}"
+# AC at the wall: the CN5000 switch (chosen 2026-11-15). Measured 256 W at the
+# PDU on 2026-11-15 with nothing else running on the cluster (idle fabric); it
+# may rise a little under HPL traffic, which the 10% margin covers.
+power_switch_watts: 256
 
 # Hardware inputs — no .env equivalent. Nothing hardcodes "4x RTX PRO 6000":
-# if the intended GPU is unobtainable, change these four and every derived
-# cap recomputes (see the "Plan B for hardware" rule in PLAN.md).
-cpu_tdp_watts: 210
+# if the intended GPU is unobtainable, change these and every derived cap
+# recomputes (see the "Plan B for hardware" rule in PLAN.md).
+# cpu_tdp_watts is per socket and must match the BIOS cTDP/PPT cap actually set
+# (docs/10-bios-checklist.md): 360 W on nodes 1-2 (EPYC 9655, 400 W TDP). Node 3
+# (EPYC 9355, 240 W cap) overrides it in host_vars/scc26-n3.yml. If the BIOS caps
+# aren't set, use the TDPs (400 / 280): the power-derived cap drops to 359 W.
+cpu_tdp_watts: 360
 cpus_per_node: 2
 gpus_per_node: 4
 gpu_max_watts: 600
-gpu_min_watts: 200
+# RTX PRO 6000 Server Edition: nvidia-smi's power.min_limit is 300 W (seen on
+# PACE's cards); -pl below that fails
+gpu_min_watts: 300
+# The team's GPU cap for cooling, not power (hpl-ansible/CLAUDE.md "Current team
+# plan": start at Max-Q, 300 W, raise in steps while temperatures hold).
+# gpu_power_cap never goes above it. Set it to gpu_max_watts to apply the
+# power-derived cap alone.
+gpu_thermal_cap_watts: 300
 
-# gpu_power_cap = (budget * (1-margin) * (1-derate) - cpu_total - platform_reserve) / gpu_count
-# cpu_total scales by every node in `compute` (every node draws CPU power);
+# CPU DC power, summed over every node in `compute` (every node draws CPU power,
+# GPU or not), each with its own cpu_tdp_watts: 4 x 360 + 2 x 240 = 1920 W.
+power_cpu_total_watts: >-
+  {{ (groups['compute'] | map('extract', hostvars, 'cpu_tdp_watts') | map('float') | sum)
+     * (cpus_per_node | int) }}
+
+# gpu_power_cap_budget = ((budget * (1-margin) - switch) * (1-derate) - cpu_total - platform_reserve) / gpu_count
 # platform_reserve_watts does not scale by node count, it's a cluster-wide
-# constant. Verified numerically against the worked example in PLAN.md:
-# (10000*0.90*0.94 - 1260 - 1400) / 12 = 483.33 -> 483, before clamping.
+# constant; the switch is AC, so it comes off before the PSU derate.
+#   ((10000*0.90 - 256) * 0.94 - 1920 - 1992) / 12 = 358.9 -> 359 W, before clamping
+# (docs/13's "10% wall-budget margin: 379.0 W/GPU" had no switch). gpu_power_cap is that,
+# held at or below gpu_thermal_cap_watts (300 W), unless gpu_power_cap_override_watts
+# is set: 450 W today.
 # The `if` guards a GPU-less inventory: without it this divides by zero and
 # takes down every host in the play, GPU or not — exactly the hardware
 # Plan-B case PLAN.md says the formula has to survive.
 gpu_power_cap_raw: >-
   {{ 0 if ((groups['gpu'] | default([]) | length) == 0 or (gpus_per_node | int) == 0) else (
-       (power_budget_watts | float)
-         * (1 - (power_safety_margin | float))
+       ((power_budget_watts | float) * (1 - (power_safety_margin | float))
+         - (power_switch_watts | float))
          * (1 - (power_psu_derate | float))
-       - ((cpu_tdp_watts | float) * (cpus_per_node | int) * (groups['compute'] | length))
+       - (power_cpu_total_watts | float)
        - (power_platform_reserve_watts | float)
      ) / ((gpus_per_node | int) * (groups['gpu'] | length)) }}
-gpu_power_cap: "{{ [[gpu_power_cap_raw | float, gpu_min_watts | float] | max, gpu_max_watts | float] | min | round | int }}"
+gpu_power_cap_budget: "{{ [[gpu_power_cap_raw | float, gpu_min_watts | float] | max, gpu_max_watts | float] | min | round | int }}"
+# The team's call (2026-11-16): run the GPUs at 450 W and check the PDU and the
+# temperatures experimentally, instead of the computed cap. On paper the worst
+# case is 10,162 W (nodes 9906 + switch 256), over the 10 kW line, so watch the
+# PDU on the first full-load runs. "" = back to the computed cap below.
+gpu_power_cap_override_watts: 450
+gpu_power_cap: >-
+  {{ (gpu_power_cap_override_watts | int) if (gpu_power_cap_override_watts | string | trim | length > 0)
+     else ([gpu_power_cap_budget | int, gpu_thermal_cap_watts | int] | min) }}

@@ -261,8 +261,9 @@ srun $SRUN_ARGS --nodes={nodes} --nodelist="$HOSTS" --ntasks={ranks} --ntasks-pe
 # Permission denied"): with TCP allowed it quietly fell back to TCP, with TCP
 # excluded GPU runs hung. Named files in /dev/shm work across containers.
 # HPL_NIC_MAP ("host=value,...", from bringup.yml's NIC map) sets HPL_NIC_VAR (the
-# variable that picks a NIC, e.g. FI_OPX_HFI_SELECT) per node: on a switchless
-# cluster each NIC reaches only the node it's cabled to.
+# variable that picks a NIC, e.g. FI_OPX_HFI_SELECT) per node. Unset behind a
+# switch; for a broken port, or a switchless cluster where each NIC reaches only
+# the node it's cabled to.
 FORWARD = """if [[ -n ${{HPL_NIC_MAP:-}} && -n ${{HPL_NIC_VAR:-}} ]]; then
     for e in ${{HPL_NIC_MAP//,/ }}; do
         if [[ ${{e%%=*}} == "${{SLURMD_NODENAME:-$(hostname -s)}}" ]]; then export "$HPL_NIC_VAR=${{e#*=}}"; fi
@@ -718,6 +719,12 @@ def plan_multi(hw, mode, stage, best, seed, hosts, info=None):
     return [case]
 
 
+def emulated(env):
+    """True if env asks NVIDIA HPL for FP64 emulation (Ozaki-I/II)."""
+    v = str((env or {}).get("HPL_EMULATE_DOUBLE_PRECISION", "0")).strip()
+    return v not in ("", "0")
+
+
 def cmd_plan(args):
     hw = load_json(args.hw)
     hosts = [h for h in args.hosts.split(",") if h]
@@ -742,6 +749,16 @@ def cmd_plan(args):
         cases = plan_multi(hw, args.mode, args.stage, best, seed, hosts, info)
     else:
         cases = (plan_cpu if args.mode == "cpu" else plan_gpu)(hw, args.stage, best)
+    # Top500/SCC rules: no FP64 emulation with integer arithmetic. setup.yml sets
+    # expected.fp64_emulation from hpl_allow_fp64_emulation; absent (offline) = allowed.
+    # Also catches a best.json left over from an older sweep that used emulation.
+    if hw.get("expected", {}).get("fp64_emulation", True) is False:
+        bad = [i for i, c in enumerate(cases) if emulated(c.get("env"))]
+        if bad:
+            sys.exit("%s/%s: cases %s use HPL_EMULATE_DOUBLE_PRECISION != 0 (Ozaki FP64 "
+                     "emulation), which the Top500 rules exclude; hpl_allow_fp64_emulation "
+                     "is false. If it comes from an old best.json, delete that stage's results."
+                     % (args.mode, args.stage, bad))
     rate = (cpu_rate(hw) if args.mode == "cpu" else gpu_rate(hw)) * max(1, len(hosts))
     # nodes with different CPUs: the planner's own estimate (slowest rank x ranks)
     rate = max([c.get("est_gflops", 0) for c in cases]) or rate

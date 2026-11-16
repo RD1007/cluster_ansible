@@ -140,8 +140,15 @@ multiplies out of many low-precision ones (the "Ozaki scheme"):
   small numbers, then reconstructs (Chinese Remainder Theorem). Fewer multiplies,
   so faster. NVIDIA marks it experimental.
 
-Emulated results pass HPL's correctness check but aren't native FP64, so
-report them separately.
+Emulated results pass HPL's correctness check, but **they are not valid runs
+for SCC26**, which uses the Top500 definition: it excludes "methods that emulate
+floating-point arithmetic in software using integer arithmetic" (Ozaki-II, and
+Ozaki-I as NVIDIA implements it on INT8 tensor cores), along with Strassen-type
+GEMM and lower-precision solves refined iteratively (HPL-MxP). So
+`hpl_allow_fp64_emulation` defaults to false: `tasks/setup.yml` refuses any
+nonzero `emulation_modes` or `HPL_EMULATE_DOUBLE_PRECISION`, and `hplgen.py
+plan` refuses to plan an emulated case (e.g. from an old sweep's best.json).
+The cluster profiles sweep `[0]`; only the PACE GPU tests allow emulation.
 
 ---
 
@@ -303,7 +310,7 @@ hpl-ansible/
    hugepages on, NUMA auto-balancing off, CXL demotion off, CPU governor
    `performance`, GPU persistence mode. Lost on reboot.
    Separately, and even without `apply_system_tuning`: GPU power cap
-   (`gpu_power_limit_w`, default 300 W) and optional clock lock
+   (`gpu_power_limit_w`, default 450 W) and optional clock lock
    (`gpu_clock_lock_mhz`), so the cluster stays under its 10 kW limit.
 4. **`hplgen.py detect`**: reads `lscpu`, `/sys/devices/system/node`,
    `nvidia-smi`, and compares with the profile. Prints warnings like
@@ -383,12 +390,16 @@ less results/bringup/report.txt
 | tiny HPL | one multi-node sweep case per mode, N sized for ~3 s, through the real `multinode` code path (`tasks/stage.yml`, `rank.sh`), including the "not over TCP" check. GPU only if the power cap was confirmed on every GPU | seeds in `<workdir>/bringup/seed`, sizes in `<workdir>/bringup/hw-smoke.json` |
 
 **The NIC map.** Each MPI test pins one NIC per node (`HPL_NIC_VAR`:
-`FI_OPX_HFI_SELECT` for `opx`, `UCX_NET_DEVICES` for `ucx`). From which pairs
-connect, it looks for one NIC per node that reaches every other node of a set.
-On the switchless triangle that exists for the 2 CPU nodes (the NIC cabled
-between them) but not for all 3 (each NIC reaches one neighbour), and the report
-says so. The CPU map goes to `results/bringup/nic-map.yml`; `multinode.yml -e
-@results/bringup/nic-map.yml` then sets each node's NIC in `rank.sh`.
+`FI_OPX_HFI_SELECT` for `opx`, `UCX_NET_DEVICES` for `ucx`) and tries every
+combination. Behind the cluster's CN5000 switch every combination should
+connect; one that doesn't points at a port, cable or the switch (WARN). A NIC
+map is only written if MPI fails without pinning but one NIC per node reaches
+every other node of a set: then the CPU map goes to
+`results/bringup/nic-map.yml`, and `multinode.yml -e @results/bringup/nic-map.yml`
+sets each node's NIC in `rank.sh`. Otherwise nothing is pinned (pinning puts
+all of a node's ranks on one NIC) and an old `nic-map.yml` is removed. The same
+tests would find the cabling on a switchless cluster, where each NIC reaches
+only one node: one NIC per node can link 2 nodes there, but not 3.
 
 Checks never stop the playbook; every result lands in the report with PASS,
 WARN, FAIL or SKIP, FAILs first, then what to run next. Each MPI test's full
@@ -775,7 +786,7 @@ profile sweeps those two as well, since they won on the same CPU.
 
 Change tuning without editing the profile:
 ```bash
-ansible-playbook tune.yml -e '{"hpl_tuning_overrides": {"gpu": {"emulation_modes": [0, 2]}}}'
+ansible-playbook tune.yml -e '{"hpl_tuning_overrides": {"gpu": {"nbs": [256, 512]}}}'
 ```
 
 ---
@@ -855,8 +866,8 @@ Results: `results/pace-cpu-amd/`.
 | cpu/final | **4.44 TFLOPS** (89% of Rpeak), N=137760 | only 5% of memory (`final_mem_fraction: 0.05`) to keep it short |
 
 ### Multi-node jobs on PACE, Nov 14 2026 (Slurm 26.05.4, PMIx v4/v5, InfiniBand)
-Logs and results of these runs aren't in git; they stay on PACE
-(`~/hpl-ansible/hpl-test-*-<job>.out`, `results/pace-multi-*`, and work dirs in
+Logs and results of these runs aren't in git; copies are in this folder on
+PACE (`hpl-ansible/hpl-test-*-<job>.out`, `results/pace-multi-*`; work dirs in
 `~/scratch/hpl-test/`). Shared nodes, so the numbers check the mechanics, not
 performance.
 
@@ -896,21 +907,37 @@ already see the job's `SLURM_JOB_ID`, so the job-ID pass-through wasn't needed t
     `verbs` standing in; NCCL's OFI plugin over an RDMA provider isn't tested
     anywhere (PACE has no libfabric 2.x with one).
   - Whether HPC-X's UCX finds a verbs device on the CN5000 (GPU runs' MPI).
-  - **The switchless triangle.** Each CN5000 port is cabled to one neighbour,
-    so each NIC reaches one node only (three separate 2-node fabrics, each
-    with its own fabric manager). A 2-node run (CPU: nodes 1-2) uses one link
-    and one NIC, but must use the NIC cabled to the other node. A 3-node run
-    (GPU) needs every rank to use NIC A for one neighbour and NIC B for the
-    other. Open MPI's `cm`/`ofi` opens one NIC per process, and NCCL assumes
-    every NIC reaches every peer, so this may not work at all without a
-    switch. Nothing in these playbooks picks NICs per peer. Test it first on
-    the hardware: `fi_pingpong -p opx` over each link, then a 3-node MPI and
-    NCCL test, before any HPL.
+  - **The CN5000 switch.** The team chose a switch over direct links
+    (2026-11-15), so all six NICs share one fabric and every NIC reaches
+    every node. Without it, each NIC would reach only the node it's cabled to,
+    and nothing in the stack picks a NIC per peer: Open MPI's `cm`/`ofi` and
+    NCCL use one NIC per rank or GPU, and OPX's dual-plane mode (on by default
+    for CN5000) sends on a second NIC but receives only on its first. Still to
+    check: that `bringup.yml` sees every NIC combination connect, where the
+    fabric manager runs, and the switch's wall power (it isn't in the 10 kW
+    budget in CLAUDE.md).
+  - **Both NICs per node at once.** Each rank uses one NIC (the nearest). Using
+    both for one rank's traffic (OPX `FI_OPX_MULTI_HFI_STRIPING`, NCCL across
+    two NICs) is untested; worth trying once single-NIC runs work.
 - **Hybrid CPU+GPU HPL.** CPU and GPU runs are separate; nothing uses both at once.
 - **GPU monitoring.** Clocks, temperatures and throttling aren't recorded during
   runs. That matters for four GPUs per chassis near the power cap.
 - **Failure reporting.** A failed case inside a stage doesn't fail the
   playbook; look for `failed rc=` in the stage output.
+- **Known gaps found reviewing the GPU path (2026-11-15), not fixed yet:**
+  - GPU-only runs still need the CPU images: `build.yml` builds both CPU
+    images whatever `hpl_run_cpu` says, and `prep.yml` always copies
+    `hpl-cpu-znver5.sif` (fails if it wasn't built).
+  - The `opx` GPU preset has no `HPL_NIC_VAR`, so a `gpu` entry in
+    `hpl_nic_map` does nothing, and `bringup.yml` only maps CPU NICs. Behind
+    the switch no map should be needed.
+  - `bringup.yml` checks the NVIDIA driver is `gpu_driver_version`
+    (610.57.04) and reports the CUDA version it supports, but doesn't compare
+    that with the image's CUDA: `apptainer exec --nv hpc-benchmarks.sif nvcc
+    --version` must not be newer.
+  - **FP64 emulation is off** (2026-11-16): not valid under the Top500 rules
+    (section 2, "FP64 emulation"). The PACE profiles still sweep it, behind
+    `hpl_allow_fp64_emulation: true`; Ozaki-I crashed on sm_120 there.
 
 ---
 

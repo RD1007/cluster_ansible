@@ -21,4 +21,5 @@ hpl_multi_stages:
 hpl_multi_net: ucx
 # no sudo on PACE: leave GPU power limits and clocks alone
 gpu_power_limit_w: ""
+gpu_driver_version: ""          # PACE runs its own driver
 gpu_clock_lock_mhz: ""

@@ -7,12 +7,16 @@ started like HPL: srun --mpi=pmix -> bringup-rank.sh -> apptainer exec.
 Prints one line per result, for bringup.yml to collect:
   CHECK|<name>|PASS/WARN/FAIL|<detail>
   LINK|<host a>|<nic a>|<host b>|<nic b>|OK/FAIL|<detail>   (cpu mode, --pins given)
-  MAP|<set>|<host=nic,...>     one NIC per node that reaches every other node in the set
+  MAP|<set>|<host=nic,...>     one NIC per node that reaches every other node in the set,
+                               only when MPI can't reach them all without pinning a NIC
 
-The NIC tests matter on a switchless cluster, where each NIC is cabled to one other
-node: they find which NIC reaches which node, and whether one NIC per node can
-reach all the others (true for 2 nodes, impossible for a triangle of 3 nodes with
-one cable per pair)."""
+The NIC tests check every NIC against every other node's NICs. Behind a switch
+(the team's cluster) every combination should connect, so a failed one points at a
+port, cable or switch problem. If MPI fails without pinning but works with one NIC
+per node pinned, the MAP line gives that pinning (results/bringup/nic-map.yml).
+On a switchless cluster, where each NIC is cabled to one other node, the same tests
+find which NIC reaches which node: one NIC per node can link 2 nodes, but not a
+triangle of 3."""
 import argparse
 import itertools
 import os
@@ -183,6 +187,12 @@ def main():
     def linked(x, px, y, py):
         return links.get((x, px, y, py)) or links.get((y, py, x, px))
 
+    bad = ["%s:%s-%s:%s" % k for k, v in links.items() if not v]
+    say("CHECK", "cpu: every NIC reaches every other node's NICs (%d combinations)" % len(links),
+        "WARN" if bad else "PASS",
+        ("failed: %s (behind a switch all should work: port, cable or switch?)" % ", ".join(bad))
+        if bad else "all connected")
+
     for set_name, members in (("cpu", hosts), ("all", every)):
         if len(members) < 2 or (set_name == "all" and members == hosts):
             continue
@@ -194,13 +204,18 @@ def main():
                 found = pick
                 break
         label = "%s nodes %s" % (set_name, ",".join(members))
+        # a map is only needed if MPI can't reach every node without pinning a NIC;
+        # pinning otherwise just puts every rank of a node on one NIC
+        needed = not unpinned_ok.get(tuple(members), False)
+        if found and not needed:
+            say("CHECK", "NIC map for " + label, "PASS",
+                "not needed: MPI reached every node without pinning a NIC")
+            continue
         if not found:
             ok_links = ["%s:%s-%s:%s" % k for k, v in links.items() if v and k[0] in members and k[2] in members]
-            # only a problem if MPI can't reach every node without pinning either
-            needed = not unpinned_ok.get(tuple(members), False)
             say("CHECK", "NIC map for " + label, "FAIL" if needed else "WARN",
-                "no single NIC per node reaches every other node (each NIC is cabled to one "
-                "node?)%s. Working links: %s" % (
+                "no single NIC per node reaches every other node (a bad port or cable, or "
+                "no switch?)%s. Working links: %s" % (
                     "" if needed else ", but MPI reached every node without pinning",
                     ", ".join(ok_links) or "none"))
             continue
