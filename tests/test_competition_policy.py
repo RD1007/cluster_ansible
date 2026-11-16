@@ -120,7 +120,7 @@ class PolicyTests(unittest.TestCase):
 
     def test_registry_rerun_preserves_identity_without_deployment(self):
         import yaml
-        public = yaml.safe_load((ROOT/'inventories/cxl/group_vars/all/users.yml').read_text())['users_ssh_users'][0]['pubkey']
+        public = json.loads((ROOT/'vars/team-identities.json').read_text())['users'][0]['pubkey']
         with tempfile.TemporaryDirectory() as temporary:
             root=Path(temporary); inv=root/'inventories/competition'
             (inv/'group_vars/all').mkdir(parents=True);(root/'accounts/competition').mkdir(parents=True)

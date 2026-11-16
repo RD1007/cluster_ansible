@@ -1,0 +1,8 @@
+{% if lmod_modulepath_guarded %}
+if command -v module >/dev/null 2>&1; then
+  module use {{ lmod_modulefiles_dir }}
+fi
+{% else %}
+# Managed by Ansible (roles/lmod) — do not edit by hand.
+module use {{ lmod_modulefiles_dir }}
+{% endif %}

@@ -1,0 +1,3 @@
+account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
+account required {{ compute_pam_module }} action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
+@include cxl-slurm-session

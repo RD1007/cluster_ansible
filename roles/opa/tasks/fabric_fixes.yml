@@ -70,11 +70,8 @@
   notify: Reboot for OPA fabric fixes
 
 # Transport env (same template the package path uses), incl. the GDRCopy toggle.
-- name: Configure the MPI transport for OPA
-  ansible.builtin.template:
-    src: cxl-opa.sh.j2
-    dest: /etc/profile.d/cxl-opa.sh
-    mode: "0644"
+- name: Publish the host transport environment
+  ansible.builtin.import_tasks: environment.yml
 
 - name: Apply pending udev/driver changes before verifying
   ansible.builtin.meta: flush_handlers

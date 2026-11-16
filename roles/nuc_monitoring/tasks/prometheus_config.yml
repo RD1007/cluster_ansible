@@ -1,0 +1,37 @@
+---
+- name: Inspect the existing Prometheus configuration
+  ansible.builtin.stat:
+    path: /etc/prometheus/prometheus.yml
+  register: nuc_monitoring_config_stat
+
+- name: Read the configuration while retaining unrelated integrations
+  ansible.builtin.slurp:
+    src: /etc/prometheus/prometheus.yml
+  register: nuc_monitoring_config_existing
+  when: nuc_monitoring_config_stat.stat.exists
+  no_log: true
+
+- name: Require an installed monitoring stack for partial configuration
+  ansible.builtin.assert:
+    that: nuc_monitoring_config_scope == 'full' or nuc_monitoring_config_stat.stat.exists
+
+- name: Publish the assembled Prometheus configuration
+  vars:
+    existing: "{{ (nuc_monitoring_config_existing.content | b64decode | from_yaml) if nuc_monitoring_config_stat.stat.exists else {} }}"
+    catalog: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/scrape-jobs.yml.j2') | from_yaml }}"
+    base: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/prometheus.yml.j2') | from_yaml }}"
+    features:
+      slurm: "{{ nuc_monitoring_slurm_source_enabled | bool }}"
+      booth: "{{ nuc_monitoring_booth_enabled | bool }}"
+      competition: "{{ nuc_monitoring_competition_enabled | bool }}"
+      cpu: "{{ nuc_monitoring_cpu_nodes | length > 0 }}"
+  ansible.builtin.copy:
+    dest: /etc/prometheus/prometheus.yml
+    content: "{{ existing | phoenix_prometheus_config(catalog, nuc_monitoring_config_scope, features, base) | to_nice_yaml }}"
+    owner: root
+    group: prometheus
+    mode: "0640"
+    backup: true
+    validate: /usr/bin/promtool check config %s
+  no_log: true
+  notify: "{{ nuc_monitoring_config_notify }}"

@@ -1,0 +1,70 @@
+---
+# Controller-only render comparisons. Never run managed-node modules or handlers.
+- name: Check shared competition data and rendered configuration without deployment
+  hosts: all
+  connection: local
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  vars:
+    nuc_monitoring_booth_enabled: true
+    nuc_monitoring_competition_enabled: false
+    nuc_monitoring_slurm_source_enabled: true
+    bmc_power_enabled: false
+    nuc_monitoring_test_targets: []
+    nuc_monitoring_competition_nodes: "{{ slurm_source_nodes }}"
+    nuc_monitoring_cpu_nodes: "{{ slurm_source_nodes }}"
+    nuc_monitoring_config_scope: full
+    pdu_monitoring_host: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/monitoring-policy.json') | from_json).pdu.address }}"
+    cleanup_team: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/team-identities.json') | from_json).users }}"
+    cleanup_base: "{{ lookup('ansible.builtin.template', '../roles/nuc_monitoring/templates/prometheus.yml.j2') | from_yaml }}"
+    cleanup_jobs: "{{ lookup('ansible.builtin.template', '../roles/nuc_monitoring/templates/scrape-jobs.yml.j2') | from_yaml }}"
+    cleanup_prometheus: >-
+      {{ {} | phoenix_prometheus_config(cleanup_jobs, 'full',
+         {'slurm': true, 'booth': true, 'competition': false, 'cpu': true}, cleanup_base) }}
+    cleanup_public_hashes:
+      slurm.conf: fb6ce997516790c2dddf0fab5ce76b6cc9072bebf467e546acad280adb879bd9
+      gres.conf: f32c9da71b3a96d56a9bd50b017f4118bc9331430ef5b0d84c21fcfbce50ab68
+      cgroup.conf: 47a7c4a0770ac461e99c66fe35157d0e3e5fa2fd16745f46e7191bb64b8578d2
+      job_container.conf: be2d7ecd315cbfb9614a3346e5481469bcad1e1122033afb43686d859efed10e
+  tasks:
+    - name: Preserve the qualified current release and explicit topology
+      ansible.builtin.assert:
+        that:
+          - slurm_source_version == '26.05.6'
+          - slurm_source_prefix == '/utilities/slurm/26.05.6'
+          - slurm_source_controller == 'brainard-6'
+          - slurm_source_controller_address == '10.0.0.1'
+          - slurm_source_nodes | map(attribute='cpus') | sum == 448
+          - slurm_source_nodes | map(attribute='gpus') | sum == 12
+          - slurm_source_validation_dir == '/var/tmp/phoenix-slurm-validation-1d8b01fc1153'
+          - cleanup_team | length == 6
+          - cleanup_team | selectattr('admin', 'equalto', true) | list | length == 0
+
+    - name: Require public templates to match the independently read deployed file hashes
+      vars:
+        rendered: "{{ lookup('ansible.builtin.template', '../roles/slurm_source_prepare/templates/' ~ item.key ~ '.j2', rstrip=false) }}"
+      ansible.builtin.assert:
+        that: rendered | hash('sha256') == item.value
+      loop: "{{ cleanup_public_hashes | dict2items }}"
+      loop_control:
+        label: "{{ item.key }}"
+
+    - name: Preserve the previous working Prometheus model when a baseline is supplied
+      vars:
+        previous: "{{ lookup('ansible.builtin.template', cleanup_baseline_dir ~ '/roles/nuc_monitoring/templates/prometheus.yml.j2') | from_yaml }}"
+      ansible.builtin.assert:
+        that: cleanup_prometheus == previous
+      when: cleanup_baseline_dir is defined
+
+    - name: Preserve every software component and artifact record from the baseline
+      vars:
+        previous: >-
+          {{ lookup('ansible.builtin.file', cleanup_baseline_dir ~ '/inventories/'
+             ~ (inventory_dir | basename) ~ '/group_vars/all/versions.yml') | from_yaml }}
+      ansible.builtin.assert:
+        that:
+          - sw == previous.sw
+          - containers == previous.containers
+      when:
+        - cleanup_baseline_dir is defined
+        - inventory_dir | basename in ['cxl', 'scc26', 'pho', 'ubuntu-lab']

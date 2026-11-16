@@ -76,26 +76,16 @@
     public: true
   when: nuc_monitoring_booth_enabled | bool
 
-- name: Install booth power rules before validating the scrape configuration
-  ansible.builtin.copy:
-    src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-pdu-alerts.yml"
-    dest: /etc/prometheus/phoenix-pdu-alerts.yml
-    owner: root
-    group: prometheus
-    mode: "0644"
-    validate: /usr/bin/promtool check rules %s
+- name: Render booth power rules before publishing their configuration reference
+  ansible.builtin.include_tasks: power_rules.yml
+  vars:
+    nuc_monitoring_config_notify: Restart NUC Prometheus
   when: nuc_monitoring_booth_enabled | bool
-  notify: Restart NUC Prometheus
 
-- name: Configure Prometheus scrape targets
-  ansible.builtin.template:
-    src: prometheus.yml.j2
-    dest: /etc/prometheus/prometheus.yml
-    owner: root
-    group: prometheus
-    mode: "0640"
-    validate: /usr/bin/promtool check config %s
-  notify: Restart NUC Prometheus
+- name: Configure Prometheus through the shared publisher
+  ansible.builtin.include_tasks: prometheus_config.yml
+  vars:
+    nuc_monitoring_config_notify: Restart NUC Prometheus
 
 - name: Keep Prometheus local and bound its storage
   ansible.builtin.copy:
@@ -128,19 +118,9 @@
     mode: "0644"
   notify: Restart NUC Alertmanager
 
-- name: Keep the NUC exporter local
-  ansible.builtin.copy:
-    dest: /etc/default/prometheus-node-exporter
-    # systemd EnvironmentFile does not expand shell variables such as $ARGS.
-    # YAML folding creates one assignment containing all literal arguments.
-    content: >
-      ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
-      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server{{ '|slurmctld|slurmdbd|munge|mariadb'
-         if nuc_monitoring_slurm_source_enabled else '' }}).service
-      {{ '--collector.textfile.directory=' ~ (bmc_power_textfile_dir | default('/var/lib/prometheus/node-exporter'))
-         if (bmc_power_enabled | default(false) or nuc_monitoring_slurm_source_enabled) else '' }}"
-    mode: "0644"
-  notify: Restart NUC Node Exporter
+- name: Configure the NUC exporter through its single owner
+  ansible.builtin.include_role:
+    name: nuc_node_exporter
 
 - name: Store the generated Grafana bootstrap password privately
   ansible.builtin.copy:
@@ -288,4 +268,6 @@
 
 - name: Apply and verify the authenticated booth home dashboard
   ansible.builtin.include_tasks: booth.yml
+  vars:
+    nuc_monitoring_full_config_applied: true
   when: nuc_monitoring_booth_enabled | bool

@@ -1,10 +1,10 @@
 # Phoenix cluster DNS; ISC DHCP remains the DHCP server.
-listen-address=127.0.0.1,10.0.0.1
+listen-address=127.0.0.1,{{ nuc_gateway_address }}
 except-interface=enx6c6e072e714e
 # Existing libvirt-daemon.conf provides bind-interfaces and excludes virbr0.
 no-resolv
 server=140.221.249.250
 server=140.221.249.254
 expand-hosts
-domain=scc.gatech.edu
-local=/scc.gatech.edu/
+domain={{ nuc_gateway_profile.domain }}
+local=/{{ nuc_gateway_profile.domain }}/

@@ -20,19 +20,19 @@ with tempfile.TemporaryDirectory() as temporary:
     directory=Path(temporary)
     (directory/'rules.yml').write_text((ROOT/'monitoring/prometheus/phoenix-cpu-alerts.yml').read_text())
     tests={'rule_files':['rules.yml'],'evaluation_interval':'15s','tests':[
-        {'interval':'1m','input_series':series(90),'alert_rule_test':[
+        {'interval':'1m','input_series':series(95),'alert_rule_test':[
             {'eval_time':'2m','alertname':'CPUTemperatureWarning','exp_alerts':[]},
             {'eval_time':'4m','alertname':'CPUTemperatureWarning','exp_alerts':[
                 {'exp_labels':dict(base,label='Tctl',severity='warning'),
                  'exp_annotations':{'summary':'CPU temperature above warning threshold on cxl05',
-                                   'description':'Hardware critical minus 10 C where available; otherwise provisional 85 C. EPYC readings are Tctl.'}}]}]},
+                                   'description':'Hardware critical minus 10 C where available; otherwise team-selected 95 C. EPYC readings are Tctl.'}}]}]},
         {'interval':'1m','input_series':series(90,'Package id 0',105),
          'alert_rule_test':[{'eval_time':'4m','alertname':'CPUTemperatureWarning','exp_alerts':[]}]},
         {'interval':'1m','input_series':series(106,'Package id 0',105),
          'alert_rule_test':[{'eval_time':'2m','alertname':'CPUTemperatureCritical','exp_alerts':[
              {'exp_labels':dict(base,label='Package id 0',severity='critical'),
               'exp_annotations':{'summary':'Severe CPU temperature on cxl05',
-                                 'description':'At or above reported hardware critical; otherwise provisional 90 C on compute nodes. Inspect cooling and load. EPYC readings are Tctl.'}}]}]},
+                                 'description':'At or above reported hardware critical; otherwise team-selected 100 C on compute nodes. Inspect cooling and load. EPYC readings are Tctl.'}}]}]},
         {'interval':'1m','input_series':series(100,'Composite'),
          'promql_expr_test':[{'expr':'phoenix_cpu_temperature_celsius','eval_time':'4m','exp_samples':[]}]},
         {'interval':'1m','input_series':[{'series':'up{job="cxl-hosts-cpu",cluster="cxl",node="cxl05",instance="10.0.0.5:9100"}',
@@ -45,14 +45,14 @@ with tempfile.TemporaryDirectory() as temporary:
     def count_critical(at, expected):
         return {'expr':'count(ALERTS{alertname="CPUTemperatureCritical",alertstate="firing"}) or vector(0)',
                 'eval_time':at,'exp_samples':[{'labels':'{}','value':expected}]}
-    for name, temp, hw, expected in [('below fallback',89.9,None,0),
-                                     ('at fallback',90,None,1),
+    for name, temp, hw, expected in [('below fallback',99.9,None,0),
+                                     ('at fallback',100,None,1),
                                      ('hardware lower than fallback',81,80,1),
-                                     ('hardware above fallback',90,105,0)]:
+                                     ('hardware above fallback',100,105,0)]:
         tests['tests'].append({'name':name,'interval':'15s','input_series':series(temp,critical=hw),
                                'promql_expr_test':[count_critical('15s',0),count_critical('1m',expected)]})
-    cooled=series(90)
-    cooled[0]['values']='90 90 90 80 80 80 80 80 80'
+    cooled=series(100)
+    cooled[0]['values']='100 100 100 94 94 94 94 94 94'
     tests['tests'].append({'name':'critical recovery','interval':'15s','input_series':cooled,
                            'promql_expr_test':[count_critical('30s',1),count_critical('1m',0)]})
     fixture=directory/'test.yml';fixture.write_text(yaml.safe_dump(tests))

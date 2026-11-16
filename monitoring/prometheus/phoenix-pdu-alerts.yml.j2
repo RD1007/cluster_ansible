@@ -1,0 +1,30 @@
+groups:
+  - name: phoenix-pdu
+    interval: 15s
+    rules:
+      - record: phoenix_rack_power_watts
+        expr: >-
+          phoenix_pdu_power_watts{job="team-pdu",cluster="cxl"}
+          and on(instance) (up{job="team-pdu",cluster="cxl"} == 1)
+          and on(instance) (time() - timestamp(phoenix_pdu_power_watts{job="team-pdu",cluster="cxl"}) < 45)
+      - record: phoenix_rack_power_headroom_watts
+        expr: {{ power_policy.limit_watts }} - phoenix_rack_power_watts
+      - alert: RackPowerWarning
+        expr: phoenix_rack_power_watts >= {{ power_policy.warning_watts }}
+        labels: {severity: warning, category: power}
+        annotations:
+          summary: 'Team PDU power is at or above {{ '{:,}'.format(power_policy.warning_watts | int) }} W'
+          description: 'Authoritative PDU reading: {{ '{{ $value }}' }} W. Competition limit: {{ '{:,}'.format(power_policy.limit_watts | int) }} W.'
+      - alert: RackPowerSevere
+        expr: phoenix_rack_power_watts >= {{ power_policy.severe_watts }}
+        labels: {severity: critical, level: severe, category: power}
+        annotations:
+          summary: 'SEVERE: Team PDU power is at or above {{ '{:,}'.format(power_policy.severe_watts | int) }} W'
+          description: 'Authoritative PDU reading: {{ '{{ $value }}' }} W. Competition limit: {{ '{:,}'.format(power_policy.limit_watts | int) }} W. Check load immediately.'
+      - alert: PDUReadingUnavailable
+        expr: absent(phoenix_rack_power_watts{cluster="cxl"})
+        for: 30s
+        labels: {severity: critical, category: power, cluster: cxl, node: rack-power}
+        annotations:
+          summary: 'Authoritative PDU power reading is unavailable'
+          description: 'PDU scrape failed, data is stale or the watts metric is absent. Rack power is unknown.'

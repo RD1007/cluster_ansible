@@ -10,6 +10,7 @@
     group: root
     mode: "0755"
   become: true
+  register: power_management_gpu_cap_script
 
 - name: Deploy the systemd unit that applies the cap at boot
   ansible.builtin.template:
@@ -19,11 +20,14 @@
     group: root
     mode: "0644"
   become: true
+  register: power_management_gpu_cap_unit
 
 - name: Enable and start the GPU power cap unit
   ansible.builtin.systemd_service:
     name: "{{ power_management_systemd_unit }}"
     enabled: true
-    state: started
+    # A RemainAfterExit oneshot remains active after applying the old cap.
+    # Restart it when its inputs change so the new script actually runs.
+    state: "{{ 'restarted' if (power_management_gpu_cap_script.changed or power_management_gpu_cap_unit.changed) else 'started' }}"
     daemon_reload: true
   become: true

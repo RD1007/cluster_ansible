@@ -74,13 +74,11 @@
   changed_when: false
   when: inventory_hostname == cluster_access_storage
 
-- name: Keep the home parent traversable but not listable by ordinary users
-  ansible.builtin.file:
-    path: /shared/home
-    state: directory
-    owner: root
-    group: root
-    mode: "0711"
+- name: Publish private-home parent permissions through the shared directory owner
+  ansible.builtin.include_role:
+    name: shared_directory
+  vars:
+    shared_directory_entry: {path: /shared/home, owner: root, group: root, mode: "0711"}
   when: inventory_hostname == cluster_access_storage
 
 - name: Create the team project group
@@ -89,14 +87,18 @@
     gid: "{{ cluster_access_team_gid }}"
     state: present
 
-- name: Restrict team projects and team software at their entry points
-  ansible.builtin.file:
-    path: "{{ item }}"
-    state: directory
-    owner: root
-    group: "{{ cluster_access_team_group }}"
-    mode: "2770"
+- name: Publish restricted entry-point permissions through the shared directory owner
+  ansible.builtin.include_role:
+    name: shared_directory
+  vars:
+    shared_directory_entry:
+      path: "{{ access_directory }}"
+      owner: root
+      group: "{{ cluster_access_team_group }}"
+      mode: "{{ cluster_access_directory_mode }}"
   loop: "{{ cluster_access_team_paths + [cluster_access_apps_root] }}"
+  loop_control:
+    loop_var: access_directory
   when: inventory_hostname == cluster_access_storage
 
 - name: Read entry-point ACLs before applying the explicit access policy

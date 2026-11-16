@@ -2,14 +2,17 @@
 """Run Ansible's SSH command from the reviewed NUC using its existing keys."""
 
 import os
+import json
+from pathlib import Path
 import shlex
 import sys
 
 
 def arguments(inner):
+    controller = json.loads((Path(__file__).resolve().parents[1] / 'vars/competition-cluster.json').read_text())['controller']
     return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
             "-o", "StrictHostKeyChecking=yes", "-o",
-            "HostKeyAlias=brainard-6.cc.gatech.edu", "gatech@10.0.0.1",
+            "HostKeyAlias=" + controller["host_key_alias"], "gatech@" + controller["address"],
             shlex.join(["ssh", *inner])]
 
 

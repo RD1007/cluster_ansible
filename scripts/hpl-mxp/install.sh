@@ -11,6 +11,7 @@
 # nvJitLink), which the tarball doesn't ship. NCCL, NVSHMEM and OpenMP come from
 # the tarball. Then checks that every library xhpl_mxp and xhpl need resolves.
 set -euo pipefail
+# Artifact defaults are synchronized by scripts/sync-hpl-pins.py.
 
 VERSION=${VERSION:-26.02.04}
 # sha256 of the 26.02.04 download (2026-11-16); NVIDIA's redistrib_26.02.json lists only 26.02.02

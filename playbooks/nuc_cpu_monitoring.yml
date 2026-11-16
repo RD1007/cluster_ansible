@@ -9,34 +9,6 @@
           - inventory_hostname == 'brainard-6'
           - nuc_monitoring_cpu_nodes | map(attribute='name') | sort == ['cxl05', 'cxl07', 'cxl09']
 
-    - name: Read the live Prometheus configuration without changing unrelated settings
-      ansible.builtin.slurp:
-        src: /etc/prometheus/prometheus.yml
-      register: cpu_monitoring_existing
-      no_log: true
-
-    - name: Refuse duplicate full-cluster and standalone host jobs
-      ansible.builtin.assert:
-        that: >-
-          (cpu_monitoring_existing.content | b64decode | from_yaml).scrape_configs
-          | selectattr('job_name', 'equalto', 'cxl-hosts-and-slurm') | list | length == 0
-        fail_msg: Full competition scraping is already configured; use its reviewed monitoring deployment instead.
-
-    - name: Prepare standard host targets excluding Slurm textfiles
-      ansible.builtin.set_fact:
-        cpu_monitoring_job:
-          job_name: cxl-hosts-cpu
-          static_configs: []
-          metric_relabel_configs:
-            - {source_labels: [__name__], regex: 'node_.*', action: keep}
-
-    - name: Attach explicit cluster and node labels to real targets
-      ansible.builtin.set_fact:
-        cpu_monitoring_job: >-
-          {{ cpu_monitoring_job | combine({'static_configs': cpu_monitoring_job.static_configs
-             + [{'targets': [item.address ~ ':9100'], 'labels': {'cluster': 'cxl', 'node': item.name, 'environment': 'competition'}}]}) }}
-      loop: "{{ nuc_monitoring_cpu_nodes }}"
-
     - name: Install CPU rules before validating the configuration reference
       ansible.builtin.copy:
         src: ../monitoring/prometheus/phoenix-cpu-alerts.yml
@@ -47,22 +19,13 @@
         validate: /usr/bin/promtool check rules %s
       notify: Reload CPU monitoring Prometheus
 
-    - name: Replace only host CPU targets and retire the old temporary scrape target
+    - name: Publish CPU targets through the shared monitoring owner
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: prometheus_config
       vars:
-        existing: "{{ cpu_monitoring_existing.content | b64decode | from_yaml }}"
-      ansible.builtin.copy:
-        dest: /etc/prometheus/prometheus.yml
-        content: >-
-          {{ existing | combine({'rule_files': ((existing.rule_files | default([]))
-             + ['/etc/prometheus/phoenix-cpu-alerts.yml']) | unique | list,
-             'scrape_configs': (existing.scrape_configs
-             | rejectattr('job_name', 'in', ['cxl-hosts-cpu', 'temporary-host']) | list) + [cpu_monitoring_job]}) | to_nice_yaml }}
-        owner: root
-        group: prometheus
-        mode: "0640"
-        validate: /usr/bin/promtool check config %s
-      no_log: true
-      notify: Reload CPU monitoring Prometheus
+        nuc_monitoring_config_scope: cpu
+        nuc_monitoring_config_notify: Reload CPU monitoring Prometheus
 
     - name: Install the CPU dashboard panels
       ansible.builtin.copy:

@@ -3,6 +3,7 @@
 Description=Apply the derived scc26 GPU power cap ({{ gpu_power_cap }}W)
 After=nvidia-persistenced.service
 Requires=nvidia-persistenced.service
+Before=slurmd.service
 
 [Service]
 Type=oneshot

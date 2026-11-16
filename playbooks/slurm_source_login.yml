@@ -37,17 +37,18 @@
           - slurm_source_apps_link.stat.islnk
           - slurm_source_apps_link.stat.lnk_source in ['/export/scc26/apps', '/projects/apps']
 
-    - name: Use the same shared apps tree as the compute nodes
-      ansible.builtin.file:
-        src: /projects/apps
-        dest: /apps
-        state: link
+    - name: Publish the shared apps link through the storage owner
+      ansible.builtin.include_role:
+        name: storage_nfs
+        tasks_from: common
+      vars:
+        storage_nfs_apps_path: /projects/apps
 
-    - name: Expose existing shared modulefiles without rewriting them
-      ansible.builtin.copy:
-        dest: /etc/profile.d/z99-phoenix-shared-modules.sh
-        content: |
-          if command -v module >/dev/null 2>&1; then
-            module use /apps/modulefiles
-          fi
-        mode: "0644"
+    - name: Expose existing shared modulefiles through the environment owner
+      ansible.builtin.include_role:
+        name: lmod
+        tasks_from: modulepath
+      vars:
+        lmod_modulefiles_dir: /apps/modulefiles
+        lmod_modulepath_file: /etc/profile.d/z99-phoenix-shared-modules.sh
+        lmod_modulepath_guarded: true

@@ -116,8 +116,8 @@
 - name: Configure and validate cluster DNS before updating compute clients
   block:
     - name: Install the DNS-only dnsmasq configuration
-      ansible.builtin.copy:
-        src: phoenix-cluster-dns.conf
+      ansible.builtin.template:
+        src: phoenix-cluster-dns.conf.j2
         dest: /etc/dnsmasq.d/phoenix-cluster.conf
         owner: root
         group: root
@@ -137,19 +137,15 @@
 
     - name: Verify short and qualified local names over UDP and TCP
       ansible.builtin.command:
-        argv: "{{ ['dig', '+time=3', '+tries=1', '+short'] + item.transport + ['@10.0.0.1', item.name, 'A'] }}"
+        argv: "{{ ['dig', '+time=3', '+tries=1', '+short'] + item.transport + ['@' ~ nuc_gateway_address, item.name, 'A'] }}"
       register: nuc_gateway_local_dns
       changed_when: false
       failed_when: item.address not in nuc_gateway_local_dns.stdout_lines
-      loop:
-        - {name: cxl05, address: 10.0.0.5, transport: []}
-        - {name: cxl07, address: 10.0.0.7, transport: ['+tcp']}
-        - {name: cxl09.scc.gatech.edu, address: 10.0.0.9, transport: []}
-        - {name: cxl05.scc.gatech.edu, address: 10.0.0.5, transport: ['+tcp']}
+      loop: "{{ nuc_gateway_dns_checks }}"
 
     - name: Verify external DNS forwarding over UDP and TCP
       ansible.builtin.command:
-        argv: "{{ ['dig', '+time=4', '+tries=1', '+short'] + item + ['@10.0.0.1', 'archive.ubuntu.com', 'A'] }}"
+        argv: "{{ ['dig', '+time=4', '+tries=1', '+short'] + item + ['@' ~ nuc_gateway_address, 'archive.ubuntu.com', 'A'] }}"
       register: nuc_gateway_external_dns
       changed_when: false
       failed_when: nuc_gateway_external_dns.stdout is not search('(?m)^[0-9]+\\.[0-9]+\\.[0-9]+\\.[0-9]+$')
@@ -198,13 +194,12 @@
       - -n
       - python3
       - '-'
+      - --gateway
+      - "{{ nuc_gateway_address }}"
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/clean_compute_dns.py') }}"
   register: nuc_gateway_compute_dns
   changed_when: nuc_gateway_compute_dns.rc == 0 and (nuc_gateway_compute_dns.stdout | from_json).changed
-  loop:
-    - {name: cxl05, address: 10.0.0.5}
-    - {name: cxl07, address: 10.0.0.7}
-    - {name: cxl09, address: 10.0.0.9}
+  loop: "{{ nuc_gateway_nodes }}"
 
 - name: Verify compute DNS and refresh repository metadata without installing packages
   become: false
@@ -224,13 +219,12 @@
       - -n
       - python3
       - '-'
+      - --nodes-json
+      - "{{ nuc_gateway_nodes | to_json }}"
     stdin: "{{ lookup('ansible.builtin.file', role_path ~ '/files/verify_compute_network.py') }}"
   register: nuc_gateway_compute_verify
   changed_when: false
-  loop:
-    - {name: cxl05, address: 10.0.0.5}
-    - {name: cxl07, address: 10.0.0.7}
-    - {name: cxl09, address: 10.0.0.9}
+  loop: "{{ nuc_gateway_nodes }}"
 
 - name: Verify UFW remains inactive
   ansible.builtin.command: /usr/sbin/ufw status

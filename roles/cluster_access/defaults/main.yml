@@ -2,7 +2,9 @@
 cluster_access_apply: false
 cluster_access_controller_migrated: false
 cluster_access_admin_user: gatech
-cluster_access_admin_group: cluster-admins
+cluster_access_admin_group: >-
+  {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).access.admin_group
+     if slurm_installation_owner | default('ubuntu-packages') == 'partner-source' else 'cluster-admins' }}
 cluster_access_storage: cxl09
 cluster_access_team_paths: [/projects/phoenix]
 cluster_access_apps_root: /projects/apps
@@ -12,3 +14,5 @@ cluster_access_team_gid: 20000
 cluster_access_pam_module_path: null
 cluster_access_login_group: cluster-login
 cluster_access_login_gid: 20010
+
+cluster_access_directory_mode: "2770"

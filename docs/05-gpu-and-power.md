@@ -1,21 +1,43 @@
 # 05 — GPU and Power
 
-## The cap is computed, not guessed
+## Approved cap and deployment status
+
+The approved competition override is **500 W per GPU**. It was deployed on
+November 16, 2026, and verified on all twelve GPUs across cxl05/cxl07/cxl09.
+The pre-change live readings were 600 W following recent reboots, despite the
+previous repository policy of 450 W. The new boot unit and job-start prolog
+reassert 500 W. No reboot, Slurm restart or NVIDIA persistence restart was needed.
+
+The dedicated deployment changes only power scripts and their boot service:
+
+```bash
+ansible-playbook -i inventories/cn5000 playbooks/gpu_power_cap.yml -e gpu_power_cap_apply=true
+```
+
+This requires explicit approval and checks all GPU-supported ranges before
+changing any node. It saves previous limits and prologs in private
+`/var/backups/phoenix-gpu-cap-*` directories. The role verifies all twelve limits,
+boot service enablement and unchanged scheduler/authentication process IDs.
+HPL reads the same `gpu_power_cap` value. The separate legacy CXL inventory
+still disables broad automatic GPU management; use the dedicated playbook above,
+not the driver/CUDA installation playbook, for the delivered source-built cluster.
+
+## Budget-derived fallback
 
 ```
 gpu_power_cap_budget = ((budget * (1-margin) - switch) * (1-derate) - cpu_total - platform_reserve) / gpu_count
                      = ((10000 * 0.90 - 256) * 0.94 - 1920 - 1992) / 12
                      = 359 W        clamped to [gpu_min_watts, gpu_max_watts] = [300, 600]
-gpu_power_cap        = gpu_power_cap_override_watts if set (450 W, 2026-11-16)
+gpu_power_cap        = gpu_power_cap_override_watts if set (500 W approved, 2026-11-16)
                        else min(gpu_power_cap_budget, gpu_thermal_cap_watts) = min(359, 300) = 300 W
-                     = 450 W   (what the systemd unit and prolog apply)
+                     = 500 W   (what the deployed boot and job-start scripts apply)
 ```
 
-**The team overrides the computed cap** (2026-11-16): 450 W per GPU, tested
-experimentally against the PDU. On paper that's 10,162 W at the wall worst case
-(nodes 9906 W + switch 256 W), so watch the PDU on the first full-load runs and
-lower `gpu_power_cap_override_watts` if it nears 10 kW; `""` returns to the
-computed cap.
+The previous 450 W policy was tested experimentally against the PDU; the
+500 W policy is applied and verified, but has not been full-load tested. Raising all twelve
+caps by 50 W permits 600 W more aggregate GPU draw. The override does not prove
+that a workload fits the 10 kW rack budget; the PDU remains authoritative.
+An empty `gpu_power_cap_override_watts` returns to the computed fallback.
 
 Inputs (2026-11-15, from docs/13's budget): CPUs at their BIOS cTDP caps,
 4 × 360 W (EPYC 9655, nodes 1-2) + 2 × 240 W (EPYC 9355, node 3) = 1920 W;
@@ -55,7 +77,8 @@ way to fail a power check hours after everyone stopped thinking about it.
 `roles/power_management` deploys a systemd unit that reapplies the cap
 every boot, after `nvidia-persistenced`, plus a Slurm prolog that
 re-asserts it per job. `make power` re-derives and re-applies whenever the
-inputs change.
+inputs change. The oneshot service is restarted when its rendered script or unit
+changes, so an already-active service does not retain the previous cap silently.
 
 **No reboots after the benchmarking freeze** (PLAN.md's competition
 timeline) — anything that needs one (driver install, kernel cmdline,

@@ -1,0 +1,2 @@
+---
+slurm_public_config_storage: "{{ slurm_source_profile.storage }}"

@@ -36,9 +36,10 @@ PASSED, but **not a valid run**: SCC26 uses the Top500 rules, which exclude FP64
 emulation with integer arithmetic, and that's what Ozaki-I/II are. Only native
 FP64 counts: ~6.1 TFLOPS in the same PACE sweep). Before it:
 
-- **GPU cap:** after `salloc`, `nvidia-smi --query-gpu=index,power.limit
-  --format=csv` should show 450 W. If it shows anything else, the nodes still
-  have an old cap: re-apply it (`make power`).
+- **GPU cap:** the approved policy is 500 W, applied and verified on all twelve
+  GPUs. `nvidia-smi --query-gpu=index,power.limit --format=csv` should show
+  500 W. Coordinate any later changes and use the narrow power deployment in
+  [the power guide](05-gpu-and-power.md); do not reinstall drivers or CUDA.
 - **sudo:** `prep.yml` sets the cap with `become`; add `-K` if sudo asks for a
   password.
 - **Driver:** must be 610.57.04; `bringup.yml`'s "NVIDIA driver" line checks
@@ -55,8 +56,9 @@ The cluster profiles sweep native FP64 only (`emulation_modes: [0]`), and
 Planned per node: preflight N=20480, sweep N=78848 (NB 512/1024 × 2×2/1×4
 grids, ~4 min), final N=206848 (~319 GiB of GPU memory). Expect ~5.5 TFLOPS
 native FP64 per node, about a third of a node's CPUs. All three nodes run at
-once: up to 10,162 W at the wall on paper at 450 W, switch included, over the
-10 kW line. Watch the PDU (lower `gpu_power_cap_override_watts` if it nears 10 kW) and
+once: the previous 450 W policy allowed up to 10,162 W at the wall on paper,
+switch included. The approved 500 W policy permits another 600 W of GPU DC draw
+across twelve GPUs and has not been full-load tested. Watch the PDU and
 `nvidia-smi --query-gpu=index,temperature.gpu,power.draw,clocks.sm,clocks_event_reasons.active --format=csv -l 1`.
 Known gaps:
 `hpl-ansible/HOW-IT-WORKS.md` section 11.
@@ -96,8 +98,8 @@ Tested on PACE (3 nodes, one with half the cores). The 9655 profile also sweeps
   from the confirmed CPUs (BIOS caps 360/240 W), the proposal's platform figures
   and the switch's measured 256 W: 359 W, held at `gpu_thermal_cap_watts`
   (300 W). The team overrides it (2026-11-16): `gpu_power_cap_override_watts:
-  450` → `gpu_power_cap` = 450 W, tested experimentally against the PDU
-  (10,162 W worst case on paper). The power role applies it, and
+  500` → `gpu_power_cap` = 500 W, approved and verified on all twelve GPUs. The previous
+  450 W policy was tested experimentally against the PDU. The power role applies the configured cap, and
   `hpl_nodes.yml` sets hpl-ansible's `gpu_power_limit_w` to the same value.
   The switch measured 256 W at the PDU (2026-11-15, idle cluster), now
   `power_switch_watts`. Still open: that the BIOS CPU caps are really set (with

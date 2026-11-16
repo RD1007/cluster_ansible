@@ -1,5 +1,10 @@
 # 08 — Competition Runbook
 
+This document preserves a historical deployment workflow. For the running
+competition cluster, use [the source Slurm runbook](27-slurm-source-migration.md)
+and [NUC monitoring](22-nuc-monitoring.md). Do not apply the package-based
+installation or `make site` instructions below to the active cluster.
+
 Hour-by-hour ops for competition week, built around the timeline in
 `PLAN.md`. Every action here is a `make` target on purpose — once the
 contest starts, only the six students may touch anything, so this has to

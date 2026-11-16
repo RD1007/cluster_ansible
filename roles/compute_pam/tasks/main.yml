@@ -1,0 +1,36 @@
+---
+- name: Require explicit compute PAM policy inputs
+  ansible.builtin.assert:
+    that:
+      - compute_pam_admin_group | length > 0
+      - compute_pam_module | length > 0
+
+- name: Publish the administrator bypass rules
+  ansible.builtin.template:
+    src: admins.conf.j2
+    dest: /etc/security/cxl-slurm-admins.conf
+    mode: "0644"
+    backup: true
+
+- name: Read the normal distribution session stack
+  ansible.builtin.slurp:
+    src: /etc/pam.d/common-session
+  register: compute_pam_common_session
+
+- name: Preserve session modules while excluding pam_systemd for adopted sessions
+  ansible.builtin.copy:
+    dest: /etc/pam.d/cxl-slurm-session
+    content: >-
+      {{ compute_pam_common_session.content | b64decode
+         | regex_replace('(?m)^([^#\n]*pam_systemd\.so.*)$', '# excluded for compute Slurm adoption: \1') }}
+    mode: "0644"
+
+- name: Use the adopted session include for compute SSH only
+  ansible.builtin.replace:
+    path: /etc/pam.d/sshd
+    regexp: '^@include common-session$'
+    replace: '# common-session replaced by the Slurm compute session include below'
+    backup: true
+
+- name: Publish and check the adoption block
+  ansible.builtin.import_tasks: adoption.yml

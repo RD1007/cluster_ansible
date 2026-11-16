@@ -1,6 +1,7 @@
 # scc_2026 cluster automation — one command per operational concern.
 # `make help` lists every target. Default inventory is scc26; override with
-# INV=pho to target the GT "Pho" training cluster instead.
+# Current operations use explicit nuc/source targets. INV=pho and ubuntu-lab
+# are preserved historical inventories; scc26 also supplies app/hardware profiles.
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
@@ -30,6 +31,10 @@ check: ## Lint + syntax-check every playbook + power-math test + inventory graph
 	./scripts/test-power-math.sh
 	python3 tests/test_exporter_health.py
 	python3 tests/test_competition_policy.py
+	python3 tests/test_repo_cleanup.py
+	python3 scripts/render-monitoring-policy.py
+	python3 scripts/sync-hpl-pins.py
+	ansible-playbook -i inventories/cn5000 tests/repo_cleanup.yml
 	ansible-playbook -i inventories/ubuntu-lab tests/ubuntu-lab.yml
 	ansible-playbook -i inventories/cxl tests/cxl-topology.yml
 	ansible-playbook -i inventories/cxl tests/cxl-monitoring.yml
@@ -53,7 +58,7 @@ site: ## Full build: bootstrap -> security -> network -> gpu -> cxl -> slurm -> 
 bootstrap: ## Preflight + common (Ubuntu packages, dev tools, chrony, sysctl)
 	$(WITH_ENV) $(PLAYBOOK) playbooks/bootstrap.yml
 
-security: ## firewalld, AppArmor, sshd hardening, sudoers, auditd, users, NFS home
+security: ## Historical lab security/storage deployment; not the active source-cluster workflow
 	$(WITH_ENV) $(PLAYBOOK) playbooks/security.yml
 
 ssh-access: ## Apply SSH policy and the temporary bastion-password toggle
@@ -80,7 +85,7 @@ slurm: ## munge + slurmdbd + slurmctld + slurmd
 software: ## lmod, apptainer, HPC SDK, AMD toolchain, spack, pre-staged deps
 	$(WITH_ENV) $(PLAYBOOK) $(if $(filter cxl,$(INV)),playbooks/cxl_software.yml,playbooks/software.yml)
 
-monitoring: ## Datadog agent, GPU + PDU telemetry, logs (no monitors/dashboards API calls)
+monitoring: ## Historical Datadog deployment; current monitoring uses nuc-monitoring
 	$(WITH_ENV) $(PLAYBOOK) playbooks/monitoring.yml
 
 monitoring-stage: ## Install and configure CXL Datadog offline, with telemetry services masked
@@ -127,7 +132,7 @@ bench: ## Submit a benchmark run. Usage: make bench BENCH=hpl
 dd-monitors: ## Apply Datadog monitors/dashboards as code. Opt-in: off unless dd_manage_monitors=true
 	$(WITH_ENV) $(PLAYBOOK) playbooks/dd_monitors.yml
 
-booth: ## Bring up the booth-display dashboard (creates it via the API if needed, then prints its URL)
+booth: ## Historical Datadog booth target; current TV display uses NUC monitoring
 	$(WITH_ENV) $(PLAYBOOK) playbooks/dd_monitors.yml --tags booth
 
 show-users: ## CORE demo: list cluster user/admin accounts

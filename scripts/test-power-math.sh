@@ -44,8 +44,8 @@ resolve 275 $B scc26 scc26-n1 -e power_platform_reserve_watts=3000 -e gpu_min_wa
 resolve 340 $B scc26 scc26-n1 -e power_switch_watts=500         # (8500*0.94-3912)/12 = 339.8
 resolve 339 $B scc26 scc26-n1 -e power_cpu_total_watts=2160     # CPUs at TDP: 4 x 400 + 2 x 280
 # what's applied: the budget cap, held at or below the team's thermal cap
-resolve 450 gpu_power_cap scc26 scc26-n1                        # the team's override
-resolve 450 gpu_power_cap scc26 scc26-n3
+resolve 500 gpu_power_cap scc26 scc26-n1                        # requested override; configuration only
+resolve 500 gpu_power_cap scc26 scc26-n3
 resolve 300 gpu_power_cap scc26 scc26-n1 -e gpu_power_cap_override_watts=   # min(359, 300)
 resolve 359 gpu_power_cap scc26 scc26-n1 -e gpu_power_cap_override_watts= -e gpu_thermal_cap_watts=450
 

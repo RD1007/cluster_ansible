@@ -1,10 +1,4 @@
 ---
-- name: Install the selected MPI transport and runtime development packages
-  ansible.builtin.apt:
-    name: "{{ gcc_openmpi_ucx_packages }}"
-    state: present
-  become: true
-
 - name: Check whether OpenMPI is already built at the pinned version
   ansible.builtin.stat:
     path: "{{ gcc_openmpi_openmpi_prefix }}/bin/mpirun"

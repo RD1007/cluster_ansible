@@ -2,6 +2,7 @@
 - name: Verify the reviewed shared-software targets before changing mounts
   hosts: nuc:compute
   become: true
+  vars_files: [../vars/slurm-source.yml]
   any_errors_fatal: true
   tasks:
     - name: Require the reviewed Ubuntu machines
@@ -27,7 +28,10 @@
           - python3
           - -c
           - |
-            import json, os, pathlib, subprocess
+            import json, os, pathlib, subprocess, sys
+            profile=json.loads(sys.argv[1]);storage=profile['storage']
+            address=next(n['address'] for n in profile['nodes'] if n['name']==storage)
+            sources=[address+':/srv/cxl/utilities',storage+':/srv/cxl/utilities']
             p = pathlib.Path('/utilities')
             host = os.uname().nodename.split('.')[0]
             assert not p.is_symlink(), '/utilities must not be a symlink'
@@ -37,7 +41,7 @@
                 if host == 'cxl09':
                     assert p.samefile('/srv/cxl/utilities'), 'Conflicting server mount'
                 else:
-                    assert entry['source'] in ['10.0.0.9:/srv/cxl/utilities', 'cxl09:/srv/cxl/utilities'], 'Conflicting client mount'
+                    assert entry['source'] in sources, 'Conflicting client mount'
                     assert entry['fstype'] in ['nfs', 'nfs4'], 'Expected NFS'
             elif p.exists():
                 assert p.is_dir() and not any(p.iterdir()), 'Refusing to hide existing /utilities files'
@@ -45,9 +49,10 @@
             if result.returncode == 0:
                 entries = json.loads(result.stdout)['filesystems']
                 assert len(entries) == 1, 'Duplicate fstab entries'
-                expected = ['/srv/cxl/utilities'] if host == 'cxl09' else ['10.0.0.9:/srv/cxl/utilities', 'cxl09:/srv/cxl/utilities']
+                expected = ['/srv/cxl/utilities'] if host == 'cxl09' else sources
                 assert entries[0]['source'] in expected, 'Conflicting fstab entry'
             print('Target and fstab checked')
+          - "{{ slurm_source_profile | to_json }}"
       changed_when: false
 
     - name: Create a private recovery directory for mount configuration
@@ -77,6 +82,7 @@
 - name: Bind and export shared Slurm software from the existing storage node
   hosts: storage
   become: true
+  vars_files: [../vars/slurm-source.yml]
   any_errors_fatal: true
   tasks:
     - name: Require cxl09 and its existing utilities source
@@ -99,7 +105,10 @@
           - python3
           - -c
           - |
-            import json, pathlib, re
+            import json, pathlib, re, sys
+            profile=json.loads(sys.argv[1])
+            expected={n['address'] for n in [profile['controller'],*profile['nodes']] if n['name']!=profile['storage']}
+            storage_address=next(n['address'] for n in profile['nodes'] if n['name']==profile['storage'])
             paths = [pathlib.Path('/etc/exports')] + list(pathlib.Path('/etc/exports.d').glob('*.exports'))
             matches = []
             for path in paths:
@@ -108,13 +117,13 @@
                         text = line.split('#', 1)[0].strip()
                         if text.startswith('/srv/cxl/utilities '):
                             clients = re.findall(r'(\S+)\(([^)]*)\)', text)
-                            expected = {'10.0.0.1', '10.0.0.5', '10.0.0.7'}
                             assert clients and expected <= {c[0] for c in clients}, 'Missing expected export clients'
-                            assert {c[0] for c in clients} <= expected | {'10.0.0.9'}, 'Unexpected export clients'
+                            assert {c[0] for c in clients} <= expected | {storage_address}, 'Unexpected export clients'
                             assert all('root_squash' in c[1].split(',') for c in clients), 'Expected root squashing'
                             matches.append(str(path))
             assert len(matches) <= 1, 'Duplicate utilities export entries'
             print(json.dumps({'existing': bool(matches), 'configuration': matches}))
+          - "{{ slurm_source_profile | to_json }}"
       changed_when: false
       register: slurm_utilities_existing_export
 
@@ -129,13 +138,10 @@
     - name: Configure a restricted export only when no existing entry is present
       ansible.builtin.copy:
         dest: /etc/exports.d/slurm-utilities.exports
-        content: >
-          # Shared software only. Builds write locally through the cxl09 bind mount.
-
-          /srv/cxl/utilities
-          10.0.0.1(ro,sync,root_squash,no_subtree_check)
-          10.0.0.5(ro,sync,root_squash,no_subtree_check)
-          10.0.0.7(ro,sync,root_squash,no_subtree_check)
+        content: |
+          # Shared software only. Builds write locally through the storage node bind mount.
+          /srv/cxl/utilities {{ slurm_source_utilities_clients | map(attribute='address')
+             | map('regex_replace', '$', '(ro,sync,root_squash,no_subtree_check)') | join(' ') }}
         owner: root
         group: root
         mode: "0644"
@@ -170,12 +176,13 @@
 - name: Mount shared software read-only on the NUC and other compute nodes
   hosts: brainard-6:cxl05:cxl07
   become: true
+  vars_files: [../vars/slurm-source.yml]
   any_errors_fatal: true
   tasks:
     - name: Persist the shared software mount without changing other mounts
       ansible.posix.mount:
         path: /utilities
-        src: 10.0.0.9:/srv/cxl/utilities
+        src: "{{ slurm_source_storage_address }}:/srv/cxl/utilities"
         fstype: nfs
         opts: ro,hard,_netdev
         state: mounted
@@ -186,18 +193,20 @@
           - python3
           - -c
           - |
-            import json, subprocess
+            import json, subprocess, sys
             data = json.loads(subprocess.check_output(['findmnt', '-J', '-M', '/utilities'], text=True))
             entry = data['filesystems'][0]
-            assert entry['source'] == '10.0.0.9:/srv/cxl/utilities'
+            assert entry['source'] == sys.argv[1]
             assert entry['fstype'] in ['nfs', 'nfs4']
             assert 'ro' in entry['options'].split(',')
             print('Expected read-only NFS mount verified')
+          - "{{ slurm_source_storage_address }}:/srv/cxl/utilities"
       changed_when: false
 
 - name: Refresh generated mount units and report recovery locations
   hosts: nuc:compute
   become: true
+  vars_files: [../vars/slurm-source.yml]
   tasks:
     - name: Refresh systemd mount definitions without restarting services
       ansible.builtin.systemd_service:

@@ -71,10 +71,11 @@ opa_enabled: false
 opa_fabric_fixes_enabled: true
 opa_provider: opx
 opa_allow_reboot: false
-# GDRCopy (gdrdrv) is not usable yet, so GPU jobs over the CUDA opx provider
-# need FI_HMEM_CUDA_USE_GDRCOPY=0 (set via the opa profile and the openmpi module).
-opa_disable_gdrcopy: true
-lmod_disable_gdrcopy: true
+# Validated host capability; workload overrides remain separately controlled.
+opa_runtime_policy: "{{ lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/opa-runtime.json') | from_json }}"
+opa_login_gdrcopy_enabled: "{{ opa_runtime_policy.login_gdrcopy }}"
+opa_disable_gdrcopy: "{{ not opa_runtime_policy.login_gdrcopy }}"
+lmod_disable_gdrcopy: "{{ not opa_runtime_policy.openmpi_gdrcopy }}"
 # CPU-only MPI jobs (no GPU allocated) use a CUDA-free libfabric opx build.
 libfabric_cpu_enabled: true
 gcc_openmpi_use_packaged_compiler: true
@@ -95,5 +96,8 @@ apptainer_install_method: ubuntu-archive
 apptainer_archive_package: apptainer=1.4.5-1
 # Slurm is now owned by the teammate's source build, not Ubuntu packaging.
 slurm_installation_owner: partner-source
-slurm_source_release: "26.05"
-slurm_source_version: "26.05.6"
+slurm_source_release: "{{ slurm_source_version.split('.')[:2] | join('.') }}"
+slurm_source_version: "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).slurm.version }}"
+
+# Qualified competition GPU stack; generic installers remain historical.
+nvidia_installation_owner: vendor-qualified

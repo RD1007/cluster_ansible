@@ -83,7 +83,7 @@
       prepend_path("LD_LIBRARY_PATH", "{{ cn5000_host_plugin_prefix }}/lib")
       setenv("NCCL_NET_PLUGIN", "{{ cn5000_host_plugin_prefix }}/lib/libnccl-net-ofi.so")
       setenv("FI_PROVIDER", "opx")
-      setenv("FI_HMEM_CUDA_USE_GDRCOPY", "1")
+      setenv("FI_HMEM_CUDA_USE_GDRCOPY", "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/opa-runtime.json') | from_json).nccl_gdrcopy | int }}")
     owner: root
     group: phoenix
     mode: "0644"

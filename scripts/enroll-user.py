@@ -72,7 +72,10 @@ def main():
     lockdir = ROOT / 'local/user-enrollment'; lockdir.mkdir(parents=True, exist_ok=True)
     with (lockdir / 'registry.lock').open('w') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
-        users = yaml.safe_load((inv / 'group_vars/all/users.yml').read_text())['cluster_accounts_team_users']
+        policy = yaml.safe_load((inv / 'group_vars/all/users.yml').read_text())
+        users = policy.get('cluster_accounts_team_users')
+        if not isinstance(users, list):
+            users = json.loads((ROOT / policy['cluster_accounts_team_registry']).read_text())['users']
         for file in sorted(registry.glob('*.yml')):
             users += list(yaml.safe_load(file.read_text()).values())
         existing = next((u for u in users if u['name'] == name), None)

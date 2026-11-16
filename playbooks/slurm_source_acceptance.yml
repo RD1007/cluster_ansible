@@ -127,7 +127,7 @@
             set -e
             cd /shared/home/rdillon9/.slurm-source-acceptance
             module load openmpi/5.0.8
-            /utilities/slurm/26.05.6/bin/srun --account=phoenix --partition=compute \
+            {{ slurm_source_prefix }}/bin/srun --account=phoenix --partition=compute \
               --job-name=phoenix-migration-mpi --chdir=/shared/home/rdillon9/.slurm-source-acceptance \
               --nodes=3 --ntasks-per-node=1 --mem=2G --time=00:02:00 --mpi=pmix ./mpi-smoke
         chdir: /tmp

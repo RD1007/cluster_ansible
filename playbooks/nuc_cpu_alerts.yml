@@ -1,0 +1,15 @@
+---
+- name: Update CPU alert thresholds and the matching booth colors on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install and verify CPU temperature rules
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: cpu_alerts
+
+    - name: Install and verify the updated booth dashboard
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: booth_dashboard

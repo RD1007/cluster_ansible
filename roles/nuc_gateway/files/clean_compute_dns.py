@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Remove reviewed static DNS overrides; retain DHCP, addresses and routes."""
 
+import argparse
 import copy
 import datetime
 import json
@@ -14,17 +15,16 @@ import yaml
 
 
 RETIRED_DNS = {"10.22.255.254", "1.1.1.1", "8.8.8.8"}
-GATEWAY = "10.0.0.1"
 INTERFACE = "eno1np0"
 
 
-def cleaned(document):
+def cleaned(document, gateway=None):
     result = copy.deepcopy(document)
     interface = result.get("network", {}).get("ethernets", {}).get(INTERFACE, {})
     nameservers = interface.get("nameservers", {})
     if "addresses" in nameservers:
         addresses = nameservers["addresses"]
-        unexpected = set(addresses) - RETIRED_DNS - {GATEWAY}
+        unexpected = set(addresses) - RETIRED_DNS - ({gateway} if gateway else set())
         if unexpected:
             raise ValueError(f"Unreviewed static DNS servers: {sorted(unexpected)}")
         remaining = [address for address in addresses if address not in RETIRED_DNS]
@@ -57,6 +57,9 @@ def atomic_write(path, text, metadata):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--gateway', required=True)
+    gateway = parser.parse_args().gateway
     if os.geteuid() != 0:
         raise SystemExit("Run as root on the compute node.")
     lease = Path("/run/systemd/netif/leases") / Path(
@@ -65,7 +68,7 @@ def main():
     lease_values = dict(
         line.split("=", 1) for line in lease.read_text().splitlines() if "=" in line
     )
-    if lease_values.get("DNS") != GATEWAY or lease_values.get("ROUTER") != GATEWAY:
+    if lease_values.get("DNS") != gateway or lease_values.get("ROUTER") != gateway:
         raise SystemExit("DHCP must already advertise only the reviewed gateway and DNS.")
 
     paths = [Path("/etc/netplan/00-installer-config.yaml"), Path("/etc/netplan/90-ip-forwarding.yaml")]
@@ -75,7 +78,7 @@ def main():
             continue
         original = path.read_text()
         document = yaml.safe_load(original)
-        updated = cleaned(document)
+        updated = cleaned(document, gateway)
         if document != updated:
             changes.append((path, original, yaml.safe_dump(updated, sort_keys=False), path.stat()))
 
@@ -110,10 +113,10 @@ def main():
 
     # Refresh only DNS on the existing link; do not restart networking or renew IPs.
     before = run("resolvectl", "dns", INTERFACE).stdout.strip()
-    expected = f"Link {lease.name} ({INTERFACE}): {GATEWAY}"
+    expected = f"Link {lease.name} ({INTERFACE}): {gateway}"
     runtime_changed = before != expected
     if runtime_changed:
-        run("resolvectl", "dns", INTERFACE, GATEWAY)
+        run("resolvectl", "dns", INTERFACE, gateway)
         run("resolvectl", "flush-caches")
     print(json.dumps({"changed": bool(changes) or runtime_changed,
                       "files": [str(path) for path, *_ in changes],

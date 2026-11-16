@@ -1,0 +1,8 @@
+{
+  "pdu": {
+    "address": "140.221.169.160",
+    "warning_watts": 9000,
+    "severe_watts": 9500,
+    "limit_watts": 10000
+  }
+}

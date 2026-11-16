@@ -10,6 +10,8 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--require-nonsudo', action='store_true')
+parser.add_argument('--slurm-prefix', required=True)
+parser.add_argument('--slurm-version', required=True)
 args = parser.parse_args()
 users = json.load(__import__('sys').stdin)
 host = os.uname().nodename.split('.')[0]
@@ -47,6 +49,6 @@ for user in users:
     shell = subprocess.run(['runuser', '-u', user['name'], '--', 'bash', '-lc',
                             'command -v srun; srun --version'], capture_output=True, text=True, timeout=15)
     assert shell.returncode == 0 and shell.stdout.splitlines() == [
-        '/utilities/slurm/26.05.6/bin/srun', 'slurm 26.05.6'], user['name'] + ': unexpected Slurm login path'
+        args.slurm_prefix + '/bin/srun', 'slurm ' + args.slurm_version], user['name'] + ': unexpected Slurm login path'
     results.append(dict(user=user['name'], no_sudo=nonsudo, source_login_path=True, **json.loads(result.stdout)))
 print(json.dumps({'host': host, 'users': results, 'sessions_terminated': False}))

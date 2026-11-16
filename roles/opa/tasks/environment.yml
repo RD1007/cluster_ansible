@@ -1,0 +1,14 @@
+---
+# Keep unrelated site exports; all callers obtain managed values from one template.
+- name: Publish managed OPX exports through their single owner
+  ansible.builtin.lineinfile:
+    path: /etc/profile.d/cxl-opa.sh
+    regexp: "^{{ item.split('=', 1)[0] | regex_escape }}="
+    line: "{{ item }}"
+    create: true
+    owner: root
+    group: root
+    mode: "0644"
+  loop: >-
+    {{ lookup('ansible.builtin.template', role_path ~ '/templates/cxl-opa.sh.j2').splitlines()
+       | select('match', '^export ') | list }}

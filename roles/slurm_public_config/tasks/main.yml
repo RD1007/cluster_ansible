@@ -1,0 +1,20 @@
+---
+- name: Publish shared public source configuration on the storage server
+  ansible.builtin.template:
+    src: "{{ role_path }}/../slurm_source_prepare/templates/{{ item }}.j2"
+    dest: "{{ slurm_source_config_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+  when: inventory_hostname == slurm_public_config_storage
+
+- name: Publish matching local public source configuration
+  ansible.builtin.template:
+    src: "{{ role_path }}/../slurm_source_prepare/templates/{{ item }}.j2"
+    dest: "{{ slurm_source_head_config_dir }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+    backup: true
+  loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]

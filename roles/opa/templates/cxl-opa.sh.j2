@@ -2,9 +2,6 @@
 export FI_PROVIDER={{ opa_provider | default('opx') }}
 export OMPI_MCA_pml=cm
 export OMPI_MCA_mtl=ofi
-{% if opa_disable_gdrcopy | default(false) %}
-# GDRCopy (gdrdrv) is not usable in this stack yet; without this the CUDA opx
-# provider aborts with "GDRCopy cannot be used". Remove once gdrdrv is loaded
-# and verified for GPUDirect.
-export FI_HMEM_CUDA_USE_GDRCOPY=0
-{% endif %}
+# Host capability and workload choice are distinct. MPI/HPL may explicitly
+# override this setting through their reviewed module or benchmark profile.
+export FI_HMEM_CUDA_USE_GDRCOPY={{ opa_login_gdrcopy_enabled | int }}

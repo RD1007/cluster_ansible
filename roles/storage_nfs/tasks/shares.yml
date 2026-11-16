@@ -44,22 +44,30 @@
          else ['nfs-common', 'nfs4-acl-tools', 'acl'] }}
     state: present
 
-- name: Allow users to traverse the mounted share roots
-  ansible.builtin.file:
-    path: "{{ item.export_path }}"
-    state: directory
-    owner: root
-    group: root
-    mode: "{{ storage_nfs_share_root_mode }}"
+- name: Publish the server share-root profile without reopening private roots
+  ansible.builtin.include_role:
+    name: shared_directory
+  vars:
+    shared_directory_entry:
+      path: "{{ shared_share.export_path }}"
+      owner: root
+      group: root
+      mode: "{{ storage_nfs_share_root_mode }}"
   loop: "{{ storage_nfs_shares }}"
+  loop_control:
+    loop_var: shared_share
   when: inventory_hostname == storage_nfs_server_host
 
-- name: Create the share mount points
-  ansible.builtin.file:
-    path: "{{ item.mount_path }}"
-    state: directory
-    mode: "{{ storage_nfs_share_root_mode }}"
+- name: Create share mount points through the same permission owner
+  ansible.builtin.include_role:
+    name: shared_directory
+  vars:
+    shared_directory_entry:
+      path: "{{ shared_share.mount_path }}"
+      mode: "{{ storage_nfs_share_root_mode }}"
   loop: "{{ storage_nfs_shares }}"
+  loop_control:
+    loop_var: shared_share
 
 - name: Bind server storage to the same paths used by clients
   ansible.posix.mount:
@@ -106,11 +114,13 @@
   loop: "{{ storage_nfs_shares }}"
   when: inventory_hostname != storage_nfs_server_host
 
-- name: Create the shared apps directory on the server
-  ansible.builtin.file:
-    path: "{{ storage_nfs_apps_path }}"
-    state: directory
-    owner: root
-    group: "{{ storage_nfs_apps_group }}"
-    mode: "{{ storage_nfs_apps_mode }}"
+- name: Publish apps permissions from this inventory's explicit storage profile
+  ansible.builtin.include_role:
+    name: shared_directory
+  vars:
+    shared_directory_entry:
+      path: "{{ storage_nfs_apps_path }}"
+      owner: root
+      group: "{{ storage_nfs_apps_group }}"
+      mode: "{{ storage_nfs_apps_mode }}"
   when: inventory_hostname == storage_nfs_server_host

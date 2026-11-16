@@ -1,0 +1,70 @@
+nuc-prometheus:
+  job_name: nuc-prometheus
+  static_configs:
+    - targets: ['127.0.0.1:9090']
+      labels: {cluster: nuc, node: brainard-6}
+nuc-host:
+  job_name: nuc-host
+  static_configs:
+    - targets: ['127.0.0.1:9100']
+      labels: {cluster: nuc, node: brainard-6}
+nuc-alertmanager:
+  job_name: nuc-alertmanager
+  static_configs:
+    - targets: ['127.0.0.1:9093']
+      labels: {cluster: nuc, node: brainard-6}
+temporary-host:
+  job_name: temporary-host
+  static_configs: {{ nuc_monitoring_test_targets | to_json }}
+cxl-slurm-controller:
+  job_name: cxl-slurm-controller
+  scrape_interval: 30s
+  static_configs:
+    - targets: ['127.0.0.1:9100']
+      labels: {cluster: cxl, node: brainard-6, environment: competition}
+  metric_relabel_configs:
+    - {source_labels: [__name__], regex: 'cxl_slurm_.*', action: keep}
+cxl-hosts-and-slurm:
+  job_name: cxl-hosts-and-slurm
+  static_configs:
+{% for node in nuc_monitoring_competition_nodes %}
+    - targets: ['{{ node.address }}:9100']
+      labels: {cluster: cxl, node: '{{ node.name }}', environment: competition}
+{% else %}
+    []
+{% endfor %}
+cxl-hosts-cpu:
+  job_name: cxl-hosts-cpu
+  scrape_interval: 15s
+  static_configs:
+{% for node in (nuc_monitoring_competition_nodes if nuc_monitoring_config_scope == 'booth' else nuc_monitoring_cpu_nodes) %}
+    - targets: ['{{ node.address }}:9100']
+      labels: {cluster: cxl, node: '{{ node.name }}', environment: competition}
+{% else %}
+    []
+{% endfor %}
+  metric_relabel_configs:
+    - {source_labels: [__name__], regex: 'node_.*', action: keep}
+cxl-gpus:
+  job_name: cxl-gpus
+  scrape_interval: 15s
+  static_configs:
+{% for node in nuc_monitoring_competition_nodes %}
+    - targets: ['{{ node.address }}:9835']
+      labels: {cluster: cxl, node: '{{ node.name }}', environment: competition}
+{% else %}
+    []
+{% endfor %}
+team-pdu:
+  job_name: team-pdu
+  scrape_interval: 15s
+  scrape_timeout: 10s
+  metrics_path: /snmp
+  params: {module: [phoenix_pdu], auth: [phoenix_pdu]}
+  static_configs:
+    - targets: ['{{ pdu_monitoring_host | default(nuc_monitoring_pdu_address) }}']
+      labels: {cluster: cxl, node: rack-power, environment: competition}
+  relabel_configs:
+    - {source_labels: [__address__], target_label: __param_target}
+    - {source_labels: [__param_target], target_label: instance}
+    - {target_label: __address__, replacement: '127.0.0.1:9116'}

@@ -37,30 +37,22 @@
     gid: "{{ nuc_accounts_project_gid }}"
     state: present
 
-- name: Create the matching private primary groups
-  ansible.builtin.group:
-    name: "{{ item.name }}"
-    gid: "{{ item.gid }}"
-    state: present
+- name: Enroll personal identities without creating or moving shared homes
+  ansible.builtin.include_role:
+    name: account_identity
+  vars:
+    account_identity_record:
+      name: "{{ account_user.name }}"
+      uid: "{{ account_user.uid }}"
+      gid: "{{ account_user.gid }}"
+      groups: "{{ nuc_accounts_project_group }}"
+      append: true
+      home: "{{ nuc_accounts_home_root }}/{{ account_user.name }}"
+      create_home: false
   loop: "{{ nuc_accounts_users }}"
   loop_control:
-    label: "{{ item.name }}"
-
-- name: Enroll personal accounts against existing shared homes without moving data
-  ansible.builtin.user:
-    name: "{{ item.name }}"
-    uid: "{{ item.uid }}"
-    group: "{{ item.name }}"
-    groups: "{{ nuc_accounts_project_group }}"
-    append: true
-    home: "{{ nuc_accounts_home_root }}/{{ item.name }}"
-    create_home: false
-    move_home: false
-    shell: /bin/bash
-    state: present
-  loop: "{{ nuc_accounts_users }}"
-  loop_control:
-    label: "{{ item.name }}"
+    loop_var: account_user
+    label: "{{ account_user.name }}"
 
 - name: Verify personal identities private homes project access and absence of sudo grants
   ansible.builtin.command:

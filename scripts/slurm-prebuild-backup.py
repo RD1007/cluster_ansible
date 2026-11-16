@@ -11,10 +11,12 @@ import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parents[1]
+PROFILE = json.loads((ROOT / "vars/competition-cluster.json").read_text())
 COLLECTOR = r'''
 import datetime, hashlib, io, json, os, pathlib, socket, subprocess, sys, tarfile
 require_stopped = __REQUIRE_STOPPED__
 source_deployment = __SOURCE_DEPLOYMENT__
+source_version = __SOURCE_VERSION__
 if os.geteuid() != 0:
     raise SystemExit('Root access required for protected recovery files')
 host = socket.gethostname().split('.')[0]
@@ -37,7 +39,7 @@ roots = ['/etc/slurm', '/etc/munge', '/etc/pam.d', '/etc/security', '/etc/ssh',
 if host == 'cxl09':
     roots.append('/var/spool/slurmctld')
 if source_deployment:
-    roots += ['/etc/profile.d/slurm-source.sh', '/usr/local/lib/slurm/26.05.6/security',
+    roots += ['/etc/profile.d/slurm-source.sh', '/usr/local/lib/slurm/' + source_version + '/security',
               '/etc/systemd/system/phoenix-slurm-metrics.service',
               '/etc/systemd/system/phoenix-slurm-metrics.timer',
               '/usr/local/libexec/cxl-exporters', '/etc/cxl-exporters',
@@ -66,7 +68,7 @@ metadata = {'host': host, 'utc': datetime.datetime.now(datetime.timezone.utc).is
             'note': 'Stopped-state cutover backup' if require_stopped else
                     'Controller is not stopped. Take a final coordinated stopped-state backup at cutover.'}
 if source_deployment:
-    metadata['deployment'] = 'source-26.05.6'
+    metadata['deployment'] = 'source-' + source_version
     metadata['live_controller_copy'] = host == 'brainard-6'
     metadata['note'] = 'Post-migration online recovery snapshot; controller state is not a stopped-state checkpoint.'
 blobs = {}
@@ -165,7 +167,8 @@ def main():
     index = {'created_utc': stamp, 'scope': 'Protected configuration, controller state and transactional accounting dump',
              'final_stopped_state_backup_required': not args.require_stopped,
              'source_deployment': args.source_deployment, 'archives': {}}
-    for host, ip in [('brainard-6', '10.0.0.1'), ('cxl05', '10.0.0.5'), ('cxl07', '10.0.0.7'), ('cxl09', '10.0.0.9')]:
+    for node in [PROFILE['controller'], *PROFILE['nodes']]:
+        host, ip = node['name'], node['address']
         remote = ['sudo.ws', '-n', 'python3', '-']
         if host != 'brainard-6':
             remote = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o',
@@ -175,7 +178,7 @@ def main():
         with (output / (host + '.log')).open('wb') as log:
             ssh = subprocess.Popen(['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
                                     '-o', 'StrictHostKeyChecking=yes', '-o',
-                                    'HostKeyAlias=brainard-6.cc.gatech.edu', 'gatech@10.0.0.1',
+                                    'HostKeyAlias=' + PROFILE['controller']['host_key_alias'], 'gatech@' + PROFILE['controller']['address'],
                                     shlex.join(remote)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log)
             encrypt = subprocess.Popen(gpg + ['--cipher-algo', 'AES256', '--output', str(destination), '--symmetric'],
                                        stdin=ssh.stdout, stderr=log)
@@ -183,6 +186,7 @@ def main():
             try:
                 collector = COLLECTOR.replace('__REQUIRE_STOPPED__', repr(args.require_stopped))
                 collector = collector.replace('__SOURCE_DEPLOYMENT__', repr(args.source_deployment))
+                collector = collector.replace('__SOURCE_VERSION__', repr(PROFILE['slurm']['version']))
                 ssh.stdin.write(collector.encode()); ssh.stdin.close()
                 if encrypt.wait(timeout=150) or ssh.wait(timeout=10):
                     raise RuntimeError('Backup failed for ' + host + '; inspect its private log')

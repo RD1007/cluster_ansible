@@ -1,0 +1,43 @@
+---
+- name: Inspect existing NUC exporter arguments
+  ansible.builtin.stat:
+    path: /etc/default/prometheus-node-exporter
+  register: nuc_node_exporter_existing_stat
+
+- name: Read existing feature configuration before replacing exporter arguments
+  ansible.builtin.slurp:
+    src: /etc/default/prometheus-node-exporter
+  register: nuc_node_exporter_existing
+  when: nuc_node_exporter_existing_stat.stat.exists
+
+- name: Refuse to silently remove existing source or textfile monitoring
+  vars:
+    previous: "{{ nuc_node_exporter_existing.content | default('') | b64decode }}"
+  ansible.builtin.assert:
+    that:
+      - "'|slurmctld' not in previous or nuc_node_exporter_source_enabled | bool"
+      - "'--collector.textfile.directory=' not in previous or nuc_node_exporter_source_enabled | bool or nuc_node_exporter_bmc_enabled | bool"
+    fail_msg: Preserve the existing source/BMC monitoring feature flags before reconfiguring Node Exporter.
+
+- name: Preserve nonstandard exporter arguments by refusing an unreviewed replacement
+  vars:
+    previous: "{{ nuc_node_exporter_existing.content | default('') | b64decode }}"
+    proposed: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/defaults.j2') }}"
+  ansible.builtin.assert:
+    that: previous | phoenix_exporter_args_safe(proposed)
+
+- name: Create the shared textfile directory when required
+  ansible.builtin.file:
+    path: "{{ nuc_node_exporter_textfile_dir }}"
+    state: directory
+    owner: prometheus
+    group: prometheus
+    mode: "0755"
+  when: nuc_node_exporter_source_enabled | bool or nuc_node_exporter_bmc_enabled | bool
+
+- name: Publish the single NUC exporter argument definition
+  ansible.builtin.template:
+    src: defaults.j2
+    dest: /etc/default/prometheus-node-exporter
+    mode: "0644"
+  notify: Restart shared NUC Node Exporter

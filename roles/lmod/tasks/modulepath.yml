@@ -1,0 +1,7 @@
+---
+- name: Publish the shared module search path
+  ansible.builtin.template:
+    src: modulepath.sh.j2
+    dest: "{{ lmod_modulepath_file }}"
+    mode: "0644"
+  become: true

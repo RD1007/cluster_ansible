@@ -43,40 +43,9 @@
     install_recommends: false
   when: slurm_installation_owner | default('ubuntu-packages') == 'ubuntu-packages'
 
-- name: Configure the dedicated administrator bypass
-  ansible.builtin.copy:
-    dest: /etc/security/cxl-slurm-admins.conf
-    content: |
-      +:({{ cluster_access_admin_group }}):ALL
-      -:ALL:ALL
-    mode: "0644"
-
-- name: Remove only the compute SSH common-session include
-  ansible.builtin.replace:
-    path: /etc/pam.d/sshd
-    regexp: '^@include common-session$'
-    replace: '# common-session replaced by managed Slurm session include'
-
-- name: Read distribution session stack
-  ansible.builtin.slurp:
-    src: /etc/pam.d/common-session
-  register: cluster_access_common_session
-
-- name: Preserve session modules while excluding pam_systemd from compute SSH
-  ansible.builtin.copy:
-    dest: /etc/pam.d/cxl-slurm-session
-    content: >-
-      {{ cluster_access_common_session.content | b64decode
-         | regex_replace('(?m)^([^#\n]*pam_systemd\.so.*)$', '# disabled for pam_slurm_adopt: \1') }}
-    mode: "0644"
-
-- name: Manage the existing adoption block using the same marker
+- name: Apply the shared compute SSH policy after containment checks
+  ansible.builtin.include_role:
+    name: compute_pam
   vars:
-    cluster_access_pam_path: "{{ cluster_access_pam_module_path | default('pam_slurm_adopt.so', true) }}"
-  ansible.builtin.blockinfile:
-    path: /etc/pam.d/sshd
-    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
-    block: |
-      account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
-      account required {{ cluster_access_pam_path }} action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
-      @include cxl-slurm-session
+    compute_pam_admin_group: "{{ cluster_access_admin_group }}"
+    compute_pam_module: "{{ cluster_access_pam_module_path | default('pam_slurm_adopt.so', true) }}"

@@ -34,8 +34,8 @@ gpu_max_watts: 600
 gpu_min_watts: 300
 # The team's GPU cap for cooling, not power (hpl-ansible/CLAUDE.md "Current team
 # plan": start at Max-Q, 300 W, raise in steps while temperatures hold).
-# gpu_power_cap never goes above it. Set it to gpu_max_watts to apply the
-# power-derived cap alone.
+# The fallback cap never goes above it; an explicit override bypasses it.
+# Set it to gpu_max_watts to apply the power-derived fallback alone.
 gpu_thermal_cap_watts: 300
 
 # CPU DC power, summed over every node in `compute` (every node draws CPU power,
@@ -50,7 +50,7 @@ power_cpu_total_watts: >-
 #   ((10000*0.90 - 256) * 0.94 - 1920 - 1992) / 12 = 358.9 -> 359 W, before clamping
 # (docs/13's "10% wall-budget margin: 379.0 W/GPU" had no switch). gpu_power_cap is that,
 # held at or below gpu_thermal_cap_watts (300 W), unless gpu_power_cap_override_watts
-# is set: 450 W today.
+# is set: the approved 500 W policy.
 # The `if` guards a GPU-less inventory: without it this divides by zero and
 # takes down every host in the play, GPU or not — exactly the hardware
 # Plan-B case PLAN.md says the formula has to survive.
@@ -63,11 +63,11 @@ gpu_power_cap_raw: >-
        - (power_platform_reserve_watts | float)
      ) / ((gpus_per_node | int) * (groups['gpu'] | length)) }}
 gpu_power_cap_budget: "{{ [[gpu_power_cap_raw | float, gpu_min_watts | float] | max, gpu_max_watts | float] | min | round | int }}"
-# The team's call (2026-11-16): run the GPUs at 450 W and check the PDU and the
-# temperatures experimentally, instead of the computed cap. On paper the worst
-# case is 10,162 W (nodes 9906 + switch 256), over the 10 kW line, so watch the
-# PDU on the first full-load runs. "" = back to the computed cap below.
-gpu_power_cap_override_watts: 450
+# Approved and deployed 2026-11-16: 500 W per GPU, verified on all twelve GPUs.
+# Runtime inspection found 600 W before deployment; boot and prolog enforcement now persist 500 W.
+# The PDU remains authoritative; this override is independent of the budget cap.
+# "" = back to the computed cap below.
+gpu_power_cap_override_watts: 500
 gpu_power_cap: >-
   {{ (gpu_power_cap_override_watts | int) if (gpu_power_cap_override_watts | string | trim | length > 0)
      else ([gpu_power_cap_budget | int, gpu_thermal_cap_watts | int] | min) }}

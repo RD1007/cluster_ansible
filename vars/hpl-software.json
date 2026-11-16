@@ -1,0 +1,16 @@
+{
+  "cpu": {
+    "version": "2.3",
+    "sha256": "32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830",
+    "blis_tag": "AOCL-5.3",
+    "blis_commit": "9212e3b464ef3310b093d4405222ec79afd147b4"
+  },
+  "container": {
+    "release": "26.02.01",
+    "ref": "docker://nvcr.io/nvidia/hpc-benchmarks@sha256:848d0dede0058d7fd5aff6a25d4282412090a72a7d6b524ac3aba781331524e7"
+  },
+  "native_nvidia": {
+    "version": "26.02.04",
+    "sha256": "3b87e7ca8dbb882812b81403d6fce1acac5333bb763cd1bede7a5c4b9c9c3aa4"
+  }
+}

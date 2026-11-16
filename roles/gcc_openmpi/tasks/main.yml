@@ -3,6 +3,7 @@
   ansible.builtin.apt:
     name: "{{ gcc_openmpi_ucx_packages }}"
     state: present
+  tags: [openmpi]
 
 - name: Install the packaged compiler on every node when selected
   ansible.builtin.apt:

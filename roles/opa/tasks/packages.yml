@@ -50,8 +50,5 @@
     argv: [fi_info, -p, "{{ opa_provider }}"]
   changed_when: false
 
-- name: Configure the MPI transport for OPA
-  ansible.builtin.template:
-    src: cxl-opa.sh.j2
-    dest: /etc/profile.d/cxl-opa.sh
-    mode: "0644"
+- name: Publish the host transport environment
+  ansible.builtin.import_tasks: environment.yml

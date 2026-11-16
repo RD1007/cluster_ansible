@@ -1,5 +1,10 @@
 # Ubuntu 26.04: first-node walkthrough
 
+This document preserves a historical deployment workflow. For the running
+competition cluster, use [the source Slurm runbook](27-slurm-source-migration.md)
+and [NUC monitoring](22-nuc-monitoring.md). Do not apply the package-based
+installation or `make site` instructions below to the active cluster.
+
 All managed nodes now target Ubuntu 26.04 LTS. No reinstallation is needed
 on pho-storage1. This walkthrough targets only 192.0.2.10, using the
 ubuntu-lab inventory, with ryan as the existing administrator. It does not

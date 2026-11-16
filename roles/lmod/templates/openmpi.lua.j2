@@ -9,8 +9,8 @@ setenv("FI_PROVIDER", "opx")
 setenv("OMPI_MCA_pml", "cm")
 setenv("OMPI_MCA_mtl", "ofi")
 {% if lmod_disable_gdrcopy | default(false) %}
--- GDRCopy (gdrdrv) not usable yet; without this the CUDA opx provider aborts
--- with "GDRCopy cannot be used". Drop once gdrdrv is verified for GPUDirect.
+-- Preserve the reviewed OpenMPI workload override independently of host capability.
+-- Change it only after the workload owner validates the enabled path.
 setenv("FI_HMEM_CUDA_USE_GDRCOPY", "0")
 {% endif %}
 {% endif %}

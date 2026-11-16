@@ -4,10 +4,11 @@ Source: Team Phoenix Hardware Architecture Proposal supplied by the team
 on October 30, 2026. These are proposed configurations and power estimates,
 not measurements or confirmation of delivered hardware.
 
-The competition inventory still contains the earlier homogeneous dual
-EPYC 9335 / 210 W-per-socket assumptions. **Do not use its existing derived
-GPU cap with the hardware below until the inventory and power model have
-been reconciled.** This document does not change inventory or live systems.
+This is the October 30 proposal and its original reconciliation context.
+The earlier EPYC 9335 / 210 W assumptions have since been superseded; current
+node topology is in `vars/competition-cluster.json` and current power policy
+is described in [05](05-gpu-and-power.md). Preserve the estimates below as
+proposal history, not as configuration for delivered hardware.
 
 ## Proposed node configuration
 

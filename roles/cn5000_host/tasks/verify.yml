@@ -55,14 +55,13 @@
     LD_LIBRARY_PATH: "{{ cn5000_host_cuda_prefix }}/lib64:/usr/lib/x86_64-linux-gnu:/usr/lib"
   changed_when: false
 
-- name: Enable GDRCopy for new OPX login sessions after successful validation
-  ansible.builtin.lineinfile:
-    path: /etc/profile.d/cxl-opa.sh
-    regexp: '^export FI_HMEM_CUDA_USE_GDRCOPY='
-    line: export FI_HMEM_CUDA_USE_GDRCOPY=1
-    owner: root
-    group: root
-    mode: "0644"
+- name: Publish the verified OPX login environment after runtime checks
+  ansible.builtin.include_role:
+    name: opa
+    tasks_from: environment
+  vars:
+    opa_provider: opx
+    opa_login_gdrcopy_enabled: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/opa-runtime.json') | from_json).login_gdrcopy }}"
 
 - name: Refresh time source resolution after DNS recovery
   ansible.builtin.command: chronyc refresh

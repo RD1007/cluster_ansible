@@ -10,6 +10,7 @@
 # amdzen: picks the Zen 5 kernels at run time). Writes PREFIX/bin/xhpl and
 # PREFIX/env.sh, then runs a tiny 1-rank HPL to check the binary works.
 set -euo pipefail
+# Artifact defaults are synchronized by scripts/sync-hpl-pins.py.
 
 HPL_VERSION=2.3
 HPL_SHA256=32c5c17d22330e6f2337b681aded51637fb6008d3f0eb7c277b163fadd612830

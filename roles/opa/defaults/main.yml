@@ -24,3 +24,6 @@ opa_disable_gdrcopy: true
 # is the reliable way. When false, only a reboot-required marker is written.
 opa_allow_reboot: false
 opa_reboot_timeout: 900
+
+# Compatibility input for historical deployments; current CXL policy is explicit.
+opa_login_gdrcopy_enabled: "{{ not (opa_disable_gdrcopy | bool) }}"

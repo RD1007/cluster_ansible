@@ -502,7 +502,8 @@ gpu_power_cap = (budget × (1 − margin) × (1 − derate) − cpu_total − pl
 (Superseded 2026-11-15: with the confirmed CPUs, the proposal's platform
 figures and the CN5000 switch's measured 256 W, the budget cap is 359 W, and the applied
 cap is held at the team's 300 W thermal cap; since 2026-11-16 the team overrides
-it to 450 W, tested against the PDU. See docs/05-gpu-and-power.md and
+it to 450 W, tested against the PDU. The approved override is now 500 W,
+verified on all twelve GPUs with boot and job-start enforcement. See docs/05-gpu-and-power.md and
 `inventories/scc26/group_vars/all/power.yml`.)
 
 This model sizes the *first* cap; measured PDU data replaces it on day one. Applied via

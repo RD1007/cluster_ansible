@@ -1,5 +1,10 @@
 # 04 — Slurm on Ubuntu 26.04
 
+This document preserves a historical deployment workflow. For the running
+competition cluster, use [the source Slurm runbook](27-slurm-source-migration.md)
+and [NUC monitoring](22-nuc-monitoring.md). Do not apply the package-based
+installation or `make site` instructions below to the active cluster.
+
 `make slurm` applies munge → slurm_build → slurm_dbd → slurm_controller →
 slurm_compute. The historical slurm_build role now installs Ubuntu's
 slurm-client, basic plugins and libpmix-dev on every node. GPU nodes also

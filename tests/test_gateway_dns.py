@@ -37,6 +37,13 @@ class CleanupTests(unittest.TestCase):
         self.assertEqual(MODULE.cleaned(original), expected)
         self.assertEqual(MODULE.cleaned(expected), expected)
 
+    def test_explicit_gateway_is_retained_while_retired_dns_is_removed(self):
+        original = {"network": {"ethernets": {"eno1np0": {
+            "nameservers": {"addresses": ["10.0.0.1", "1.1.1.1"]}}}}}
+        cleaned = MODULE.cleaned(original, gateway="10.0.0.1")
+        self.assertEqual(cleaned["network"]["ethernets"]["eno1np0"]["nameservers"]["addresses"], ["10.0.0.1"])
+        self.assertEqual(original["network"]["ethernets"]["eno1np0"]["nameservers"]["addresses"], ["10.0.0.1", "1.1.1.1"])
+
     def test_unreviewed_dns_requires_review(self):
         original = {"network": {"ethernets": {"eno1np0": {
             "nameservers": {"addresses": ["10.0.0.99", "10.22.255.254"]}}}}}

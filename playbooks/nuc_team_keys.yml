@@ -3,9 +3,10 @@
   hosts: nuc
   become: true
   vars:
-    nuc_team_key_catalog: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../inventories/cxl/group_vars/all/users.yml') | from_yaml).users_ssh_users }}"
+    nuc_team_key_registry: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/team-identities.json') | from_json }}"
+    nuc_team_key_catalog: "{{ nuc_team_key_registry.users }}"
     # Explicit allowlist: adding a guest to the account catalog must not grant gatech access.
-    nuc_team_key_members: [rdillon9, ddiaz66, otasci3, sshi77, mdong72, alambert48]
+    nuc_team_key_members: "{{ nuc_team_key_registry.gatech_members }}"
     nuc_team_key_selected: "{{ nuc_team_key_catalog | selectattr('name', 'in', nuc_team_key_members) | list }}"
   tasks:
     - name: Require the reviewed NUC and complete public-key catalog

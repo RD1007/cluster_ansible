@@ -1,0 +1,6 @@
+{
+  "login_gdrcopy": true,
+  "openmpi_gdrcopy": false,
+  "hpl_gdrcopy": false,
+  "nccl_gdrcopy": true
+}

@@ -28,15 +28,11 @@
         group: root
         mode: "0755"
 
-    - name: Keep the exporter local and enable its textfile collector
-      ansible.builtin.copy:
-        dest: /etc/default/prometheus-node-exporter
-        content: >
-          ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
-          --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server|slurmctld|slurmdbd|munge|mariadb).service
-          --collector.textfile.directory=/var/lib/prometheus/node-exporter"
-        mode: "0644"
-      notify: Restart source monitoring node exporter
+    - name: Configure source metrics through the shared NUC exporter owner
+      ansible.builtin.include_role:
+        name: nuc_node_exporter
+      vars:
+        nuc_node_exporter_source_enabled: true
 
     - name: Install the read-only source scheduler collector service
       ansible.builtin.copy:
@@ -93,12 +89,6 @@
         argv: [grep, -Fx, 'cxl_slurm_collection_success 1', /var/lib/prometheus/node-exporter/cxl_slurm.prom]
       changed_when: false
 
-    - name: Read existing Prometheus configuration
-      ansible.builtin.slurp:
-        src: /etc/prometheus/prometheus.yml
-      register: slurm_source_prometheus_config
-      no_log: true
-
     - name: Install controller-aware health alert rules
       ansible.builtin.copy:
         src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-alerts.yml"
@@ -109,40 +99,18 @@
         validate: /usr/bin/promtool check rules %s
       notify: Reload source metrics Prometheus
 
-    - name: Add only the source controller scrape job
+    - name: Publish source controller scraping through the shared monitoring owner
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: prometheus_config
       vars:
-        existing: "{{ slurm_source_prometheus_config.content | b64decode | from_yaml }}"
-        job:
-          job_name: cxl-slurm-controller
-          scrape_interval: 30s
-          static_configs:
-            - targets: ['127.0.0.1:9100']
-              labels: {cluster: cxl, node: brainard-6, environment: competition}
-          metric_relabel_configs:
-            - source_labels: [__name__]
-              regex: cxl_slurm_.*
-              action: keep
-      ansible.builtin.copy:
-        dest: /etc/prometheus/prometheus.yml
-        content: >-
-          {{ existing | combine({'scrape_configs':
-               (existing.scrape_configs | rejectattr('job_name', 'equalto', 'cxl-slurm-controller') | list) + [job]}) | to_nice_yaml }}
-        owner: root
-        group: prometheus
-        mode: "0640"
-        validate: /usr/bin/promtool check config %s
-        backup: true
-      no_log: true
-      notify: Reload source metrics Prometheus
+        nuc_monitoring_config_scope: slurm
+        nuc_monitoring_config_notify: Reload source metrics Prometheus
 
     - name: Apply only monitoring service changes
       ansible.builtin.meta: flush_handlers
 
   handlers:
-    - name: Restart source monitoring node exporter
-      ansible.builtin.systemd_service:
-        name: prometheus-node-exporter
-        state: restarted
     - name: Reload source metrics Prometheus
       ansible.builtin.systemd_service:
         name: prometheus

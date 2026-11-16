@@ -6,10 +6,18 @@
   any_errors_fatal: true
   vars_files:
     - ../inventories/cxl/group_vars/all/users.yml
+    - ../vars/slurm-source.yml
   tasks:
     - name: Check existing identities homes keys project access and source login paths
       ansible.builtin.command:
-        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/slurm-team-account-audit.py') }}"]
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/slurm-team-account-audit.py') }}"
+          - --slurm-prefix
+          - "{{ slurm_source_prefix }}"
+          - --slurm-version
+          - "{{ slurm_source_version }}"
         stdin: "{{ users_ssh_users | to_json }}"
       changed_when: false
 
@@ -48,6 +56,10 @@
           - python3
           - -c
           - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/slurm-team-account-audit.py') }}"
+          - --slurm-prefix
+          - "{{ slurm_source_prefix }}"
+          - --slurm-version
+          - "{{ slurm_source_version }}"
           - --require-nonsudo
         stdin: "{{ users_ssh_users | to_json }}"
       register: slurm_team_account_checks

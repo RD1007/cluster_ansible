@@ -7,10 +7,8 @@
   vars_files:
     - ../vars/slurm-source.yml
   vars:
-    slurm_source_artifact: "{{ playbook_dir }}/../local/slurm-install-audit/slurm-26.05.6-staged.tar.gz"
-    slurm_source_artifact_sha256: 1d8b01fc1153530d143741de54233b3010f120d08852ed979c0ec183224861b5
-    slurm_source_validation_dir: /var/tmp/phoenix-slurm-validation-1d8b01fc1153
-    slurm_source_validation_prefix: "{{ slurm_source_validation_dir }}{{ slurm_source_prefix }}"
+    slurm_source_artifact: "{{ playbook_dir }}/../local/slurm-install-audit/slurm-{{ slurm_source_version }}-staged.tar.gz"
+    slurm_source_validation_prefix: "{{ slurm_source_validation_dir }}{{ slurm_source_live_prefix }}"
   tasks:
     - name: Check the reviewed artifact checksum on the laptop
       ansible.builtin.stat:
@@ -48,7 +46,7 @@
 
     - name: Render configuration using only staged plugins
       vars:
-        slurm_source_prefix: "{{ slurm_source_validation_dir }}/utilities/slurm/26.05.6"
+        slurm_source_prefix: "{{ slurm_source_validation_prefix }}"
       ansible.builtin.template:
         src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
         dest: "{{ slurm_source_validation_dir }}/config/{{ item }}"

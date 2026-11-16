@@ -1,6 +1,7 @@
 ---
-nuc_accounts_members: [rdillon9, ddiaz66, otasci3, sshi77, mdong72, alambert48]
-nuc_accounts_catalog: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../inventories/cxl/group_vars/all/users.yml') | from_yaml).users_ssh_users }}"
+nuc_accounts_registry: "{{ lookup('ansible.builtin.file', role_path ~ '/../../vars/team-identities.json') | from_json }}"
+nuc_accounts_members: "{{ nuc_accounts_registry.users | map(attribute='name') | list }}"
+nuc_accounts_catalog: "{{ nuc_accounts_registry.users }}"
 nuc_accounts_users: "{{ nuc_accounts_catalog | selectattr('name', 'in', nuc_accounts_members) | list }}"
 nuc_accounts_home_root: /shared/home
 nuc_accounts_project_group: phoenix

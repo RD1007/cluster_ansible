@@ -1,0 +1,16 @@
+---
+- name: Render rack power alerts from the authoritative threshold policy
+  vars:
+    default_policy: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/monitoring-policy.json') | from_json).pdu }}"
+    power_policy:
+      warning_watts: "{{ pdu_monitoring_warning_watts | default(default_policy.warning_watts) }}"
+      severe_watts: "{{ pdu_monitoring_severe_watts | default(default_policy.severe_watts) }}"
+      limit_watts: "{{ pdu_monitoring_limit_watts | default(default_policy.limit_watts) }}"
+  ansible.builtin.template:
+    src: "{{ role_path }}/../../monitoring/prometheus/phoenix-pdu-alerts.yml.j2"
+    dest: /etc/prometheus/phoenix-pdu-alerts.yml
+    owner: root
+    group: prometheus
+    mode: "0644"
+    validate: /usr/bin/promtool check rules %s
+  notify: "{{ nuc_monitoring_config_notify }}"

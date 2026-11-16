@@ -8,7 +8,8 @@ cluster_access_controller_migrated: false
 cluster_accounts_home_root: /shared/home
 cluster_accounts_storage: cxl09
 cluster_accounts_admin_user: gatech
-cluster_accounts_admin_group: cluster-admins
+cluster_accounts_admin_group: "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).access.admin_group }}"
+cluster_access_admin_group: "{{ cluster_accounts_admin_group }}"
 cluster_accounts_registry_dir: "{{ playbook_dir }}/../accounts/competition"
 cluster_accounts_software_groups: []
 # {name: software-foo, gid: 24001, path: /projects/apps/foo}
@@ -50,7 +51,8 @@ nfs_server: "{{ cluster_ufw_storage_address }}"
 nfs_export: /srv/cxl
 storage_nfs_apps_path: /projects/apps
 storage_nfs_apps_group: phoenix
-storage_nfs_apps_mode: "2770"
+cluster_access_directory_mode: "2770"
+storage_nfs_apps_mode: "{{ cluster_access_directory_mode }}"
 storage_nfs_share_root_mode: "0711"
 storage_nfs_require_distinct_filesystems: false
 storage_nfs_export_clients: "{{ (cluster_ufw_compute_addresses + [cluster_ufw_login_address]) | join(' ') }}"
@@ -59,5 +61,5 @@ storage_nfs_shares:
   - {name: projects, export_path: /srv/cxl/projects, mount_path: /projects, require_mount: false}
 # Slurm is now owned by the teammate's source build, not Ubuntu packaging.
 slurm_installation_owner: partner-source
-slurm_source_release: "26.05"
-slurm_source_version: "26.05.6"
+slurm_source_release: "{{ slurm_source_version.split('.')[:2] | join('.') }}"
+slurm_source_version: "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).slurm.version }}"

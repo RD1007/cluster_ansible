@@ -5,8 +5,7 @@ Competition** cluster (three Penguin Solutions nodes: dual AMD EPYC 9655 on
 nodes 1-2 and dual EPYC 9355 on node 3, 4x RTX PRO 6000 Blackwell Server
 Edition per node, two Cornelis CN5000 Omni-Path NICs per node on one CN5000
 switch, 10,000 W PDU cap; see [docs/00](docs/00-architecture.md)) plus the GT
-"Pho" training cluster used to rehearse before
-competition hardware arrives.
+"Pho" training cluster, preserved as a historical rehearsal reference.
 
 See [`PLAN.md`](PLAN.md) for the full design, the rules-driven rationale
 behind each decision, and shipped-vs-remaining status. `docs/` has one
@@ -24,12 +23,11 @@ and [NUC/booth monitoring guide](docs/22-nuc-monitoring.md).
 The retired bastion is not used. The earlier CXL installation, shipping and
 25.11 staging documents are historical references, not current deployment steps.
 
-All managed nodes target **Ubuntu 26.04 LTS**. For the fresh CPU-only
-pho-storage1 node, follow [the staged single-node walkthrough](docs/12-ubuntu-single-node.md)
-using `INV=ubuntu-lab` and `ENV_FILE=.env.ubuntu-lab`. The defaults below
-still target the three-node competition inventory.
+All managed nodes target **Ubuntu 26.04 LTS**. Pho and ubuntu-lab are
+historical references; their files and the [single-node walkthrough](docs/12-ubuntu-single-node.md)
+are retained. They are not current competition deployment instructions.
 
-## Quickstart
+## Historical full-install quickstart
 
 These full-install commands are for initial deployments. Do not run `make site`
 or the legacy packaged-Slurm roles against the active source cluster. Its routine
@@ -44,8 +42,8 @@ make site                      # full build: bootstrap -> security -> network ->
 ```
 
 `make help` lists every target. Default inventory is `scc26` (the
-competition cluster); `INV=pho make site` targets the GT training cluster
-instead — every role is written to run identically against both.
+hardware/application profile); `INV=pho` selects historical training data.
+Routine competition operations use the explicit NUC/source-Slurm targets.
 
 ## Layout
 
@@ -66,3 +64,35 @@ and passed language/sanitizer smoke tests. OpenMPI 5.0.8 passed four-rank
 C/C++/Fortran communication tests under mpirun and Slurm PMIx. Remaining
 software, multiple-node GPU/RDMA/CXL paths and monitoring still need live verification. See `PLAN.md` for the
 broader design and remaining work.
+
+## Configuration ownership
+
+Repository cleanup does not deploy changes or require a reboot. Existing
+entry-point playbooks remain available; they delegate shared operations.
+
+| Concern | Maintained owner |
+|---|---|
+| Current topology and Slurm release | `vars/competition-cluster.json` |
+| Public team identities and explicit shared gatech authorization | `vars/team-identities.json` |
+| Shared software pins / CXL overrides | `vars/software-common.yml` / `vars/software-cxl.yml` |
+| Source public Slurm configuration | source templates, published by `slurm_public_config` |
+| Compute SSH/PAM files | `compute_pam`; callers retain backend and containment checks |
+| Account records | `account_identity`; callers retain group, guest, key and home policy |
+| NUC scrape configuration / exporter arguments | `nuc_monitoring/tasks/prometheus_config.yml` / `nuc_node_exporter` |
+| Rack power thresholds | `vars/monitoring-policy.json`; check derived artifacts with `python scripts/render-monitoring-policy.py` |
+| HPL and BLIS artifact pins | `vars/hpl-software.json`; `scripts/sync-hpl-pins.py` checks standalone recipe defaults |
+| OPX host capability / workload choices | `vars/opa-runtime.json`; host login is enabled, OpenMPI/HPL overrides remain disabled, NCCL enabled |
+| Shared mounts and exports | `storage_nfs`; `/utilities` keeps its separately guarded read-only workflow |
+| Shared entry-point permissions | explicit inventory profile through `shared_directory`; stricter guest/access policy remains opt-in; reopening protected roots is refused |
+
+The generic NVIDIA/package-Slurm implementations remain historical backends,
+with ownership guards. The current cluster uses the qualified vendor workflow
+and source Slurm. No driver, kernel, firmware, network, or access-policy
+migration is implied by consolidation.
+
+All three HPL paths are retained: `roles/benchmarks`, `hpl-ansible`, and the
+native `scripts/hpl-hetero` / `scripts/hpl-mxp` installers. Container and native
+release pins describe different artifacts. Standalone HPL keeps its historical
+450 W default; the competition hardware profile explicitly supplies 500 W.
+Migration receipts, recovery snapshots, independently reviewed safety checks,
+and historical site data keep the values they recorded.

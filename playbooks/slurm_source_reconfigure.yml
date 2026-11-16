@@ -15,25 +15,9 @@
       ansible.builtin.assert:
         that: slurm_source_ready_marker.stat.exists
 
-    - name: Keep local public source configuration current
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
-        dest: "/etc/slurm/{{ item }}"
-        owner: root
-        group: root
-        mode: "0644"
-        backup: true
-      loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
-
-    - name: Keep shared public client configuration current
-      ansible.builtin.template:
-        src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
-        dest: "{{ slurm_source_config_dir }}/{{ item }}"
-        owner: root
-        group: root
-        mode: "0644"
-      loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
-      when: inventory_hostname == 'cxl09'
+    - name: Publish matching local and shared public configuration
+      ansible.builtin.include_role:
+        name: slurm_public_config
 
     - name: Apply the configuration through the sole NUC controller
       ansible.builtin.command:

@@ -17,14 +17,8 @@
   when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
   become: true
 
-- name: Point Lmod at the shared custom modulefiles directory
-  ansible.builtin.copy:
-    dest: /etc/profile.d/z00-scc26-modulepath.sh
-    content: |
-      # Managed by Ansible (roles/lmod) — do not edit by hand.
-      module use {{ lmod_modulefiles_dir }}
-    mode: "0644"
-  become: true
+- name: Publish the shared module search path
+  ansible.builtin.import_tasks: modulepath.yml
 
 - name: Deploy the GCC modulefile
   ansible.builtin.template:

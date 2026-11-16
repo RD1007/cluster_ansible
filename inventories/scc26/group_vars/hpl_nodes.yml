@@ -33,7 +33,7 @@ hpl_srun_args: --mpi=pmix --gpus-per-node=4
 hpl_multi_cpu_hetero: true
 
 # GPU power: one number, gpu_power_cap from group_vars/all/power.yml (the
-# team's 450 W override; without it the power-derived cap, 359 W, held at the
+# approved 500 W override; without it the 359 W budget cap is held at the
 # thermal cap, 300 W). The power
 # role applies it at boot and in every job's prolog; hpl-ansible's prep.yml
 # applies the same value, and its checks expect it. Raise the GPUs by changing

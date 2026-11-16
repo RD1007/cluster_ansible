@@ -33,47 +33,9 @@
       changed_when: false
       failed_when: slurm_source_admin_group not in slurm_source_pam_admin_groups.stdout.split()
 
-    - name: Restrict the bypass to the dedicated administrator group
-      ansible.builtin.copy:
-        dest: /etc/security/cxl-slurm-admins.conf
-        content: |
-          # gatech administrative access remains available during scheduler outages.
-          +:({{ slurm_source_admin_group }}):ALL
-          -:ALL:ALL
-        mode: "0644"
-        backup: true
-
-    - name: Read the normal session stack
-      ansible.builtin.slurp:
-        src: /etc/pam.d/common-session
-      register: slurm_source_common_session
-
-    - name: Preserve session modules while excluding pam_systemd for adopted sessions
-      ansible.builtin.copy:
-        dest: /etc/pam.d/cxl-slurm-session
-        content: >-
-          {{ slurm_source_common_session.content | b64decode
-             | regex_replace('(?m)^([^#\n]*pam_systemd\.so.*)$', '# excluded for compute Slurm adoption: \1') }}
-        mode: "0644"
-
-    - name: Use the adopted session include for compute SSH only
-      ansible.builtin.replace:
-        path: /etc/pam.d/sshd
-        regexp: '^@include common-session$'
-        replace: '# common-session replaced by the Slurm compute session include below'
-        backup: true
-
-    - name: Adopt normal compute logins into their allocated jobs
-      ansible.builtin.blockinfile:
-        path: /etc/pam.d/sshd
-        marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
-        block: |
-          account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
-          account required {{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
-          @include cxl-slurm-session
-        backup: true
-
-    - name: Check SSH syntax without restarting it
-      ansible.builtin.command:
-        argv: [/usr/sbin/sshd, -t]
-      changed_when: false
+    - name: Apply the verified source compute SSH policy
+      ansible.builtin.include_role:
+        name: compute_pam
+      vars:
+        compute_pam_admin_group: "{{ slurm_source_admin_group }}"
+        compute_pam_module: "{{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so"

@@ -33,44 +33,9 @@
     state: present
   when: slurm_pam_adopt_enabled | default(false)
 
-- name: Configure explicit administrator bypass rules
-  ansible.builtin.copy:
-    dest: /etc/security/cxl-slurm-admins.conf
-    content: |
-      # Existing admins retain SSH access during Slurm outages.
-      +:({{ slurm_isolation_admin_group }}):ALL
-      -:ALL:ALL
-    mode: "0644"
-  when: slurm_pam_adopt_enabled | default(false)
-
-- name: Remove the normal common-session include from compute SSH sessions
-  ansible.builtin.replace:
-    path: /etc/pam.d/sshd
-    regexp: '^@include common-session$'
-    replace: '# common-session replaced by the managed Slurm session include below'
-  when: slurm_pam_adopt_enabled | default(false)
-
-- name: Read the distribution session stack
-  ansible.builtin.slurp:
-    src: /etc/pam.d/common-session
-  register: slurm_isolation_common_session
-  when: slurm_pam_adopt_enabled | default(false)
-
-- name: Preserve normal session modules while excluding pam_systemd
-  ansible.builtin.copy:
-    dest: /etc/pam.d/cxl-slurm-session
-    content: >-
-      {{ slurm_isolation_common_session.content | b64decode
-         | regex_replace('(?m)^([^#\n]*pam_systemd\.so.*)$', '# disabled for pam_slurm_adopt: \1') }}
-    mode: "0644"
-  when: slurm_pam_adopt_enabled | default(false)
-
-- name: Adopt compute SSH sessions after the normal account checks
-  ansible.builtin.blockinfile:
-    path: /etc/pam.d/sshd
-    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
-    block: |
-      account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
-      account required pam_slurm_adopt.so action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
-      @include cxl-slurm-session
+- name: Apply the shared compute SSH policy after package prerequisites
+  ansible.builtin.include_role:
+    name: compute_pam
+  vars:
+    compute_pam_admin_group: "{{ slurm_isolation_admin_group }}"
   when: slurm_pam_adopt_enabled | default(false)

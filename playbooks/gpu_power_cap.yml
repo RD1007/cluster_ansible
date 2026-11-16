@@ -1,0 +1,124 @@
+---
+- name: Apply only the approved GPU cap on the delivered competition nodes
+  hosts: compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files:
+    - ../inventories/scc26/group_vars/all/power.yml
+  vars:
+    gpu_power_cap_unit: scc26-gpu-power-cap.service
+    power_management_manage_gpu_cap: true
+    power_management_manage_cpu_governor: false
+    slurm_power_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
+    slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
+  tasks:
+    - name: Require explicit approval and the reviewed three-node GPU fleet
+      ansible.builtin.assert:
+        that:
+          - gpu_power_cap_apply | default(false) | bool
+          - ansible_play_hosts_all | sort == ['cxl05', 'cxl07', 'cxl09']
+          - gpu_power_cap | int == 500
+        fail_msg: Use the reviewed cn5000 inventory and explicit gpu_power_cap_apply=true only after approval.
+
+    - name: Validate every GPU supports the requested cap before changing any node
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import csv,json,subprocess,sys
+            cap=float(sys.argv[1])
+            text=subprocess.check_output(['nvidia-smi',
+                '--query-gpu=index,uuid,power.limit,power.min_limit,power.max_limit',
+                '--format=csv,noheader,nounits'],text=True)
+            rows=list(csv.reader(text.splitlines()));assert len(rows)==4
+            assert {int(r[0]) for r in rows}=={0,1,2,3}
+            assert all(float(r[3])<=cap<=float(r[4]) for r in rows)
+            print(json.dumps({'requested_watts':cap,'previous_limits':[
+                {'index':int(r[0]),'uuid':r[1].strip(),'watts':float(r[2])} for r in rows]}))
+          - "{{ gpu_power_cap | string }}"
+      register: gpu_cap_prior_limits
+      changed_when: false
+
+    - name: Require the existing NVIDIA persistence service to be active
+      ansible.builtin.command:
+        argv: [systemctl, is-active, nvidia-persistenced]
+      changed_when: false
+
+    - name: Record scheduler and authentication process identities before the change
+      ansible.builtin.command:
+        argv: [systemctl, show, slurmd, munge, nvidia-persistenced, -p, 'Id,ActiveState,MainPID']
+      register: gpu_cap_services_before
+      changed_when: false
+
+    - name: Create a private recovery directory for the previous power settings
+      ansible.builtin.tempfile:
+        path: /var/backups
+        prefix: phoenix-gpu-cap-
+        state: directory
+      register: gpu_cap_recovery
+
+    - name: Save the previous GPU limits without altering them
+      ansible.builtin.copy:
+        dest: "{{ gpu_cap_recovery.path }}/previous-limits.json"
+        content: "{{ gpu_cap_prior_limits.stdout }}\n"
+        mode: "0600"
+
+    - name: Check the existing power prolog before preserving it
+      ansible.builtin.stat:
+        path: "{{ slurm_power_prolog_script }}"
+      register: gpu_cap_previous_prolog
+
+    - name: Preserve the previous prolog for recovery
+      ansible.builtin.copy:
+        src: "{{ slurm_power_prolog_script }}"
+        dest: "{{ gpu_cap_recovery.path }}/previous-prolog.sh"
+        remote_src: true
+        mode: "0600"
+      when: gpu_cap_previous_prolog.stat.exists
+
+    - name: Install and apply only the power-cap script and boot unit
+      ansible.builtin.include_role:
+        name: power_management
+        tasks_from: gpu_cap
+
+    - name: Reassert the same approved cap at job start without restarting Slurm
+      ansible.builtin.include_role:
+        name: power_management
+        tasks_from: slurm_scripts
+
+    - name: Verify all four GPUs on this node now enforce the requested cap
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import csv,json,subprocess,sys
+            cap=float(sys.argv[1])
+            rows=list(csv.reader(subprocess.check_output(['nvidia-smi',
+                '--query-gpu=index,uuid,power.limit','--format=csv,noheader,nounits'],text=True).splitlines()))
+            assert len(rows)==4 and all(float(r[2])==cap for r in rows)
+            print(json.dumps({'gpus':[{'index':int(r[0]),'watts':float(r[2])} for r in rows]}))
+          - "{{ gpu_power_cap | string }}"
+      register: gpu_cap_verified
+      changed_when: false
+
+    - name: Verify the boot cap service is enabled and active
+      ansible.builtin.command:
+        argv: [systemctl, "{{ item }}", "{{ gpu_power_cap_unit }}"]
+      loop: [is-enabled, is-active]
+      changed_when: false
+
+    - name: Verify scheduler and authentication daemons were not restarted
+      ansible.builtin.command:
+        argv: [systemctl, show, slurmd, munge, nvidia-persistenced, -p, 'Id,ActiveState,MainPID']
+      register: gpu_cap_services_after
+      changed_when: false
+      failed_when: gpu_cap_services_after.stdout != gpu_cap_services_before.stdout
+
+    - name: Report verified limits and recovery location
+      ansible.builtin.debug:
+        msg:
+          limits: "{{ gpu_cap_verified.stdout | from_json }}"
+          recovery: "{{ gpu_cap_recovery.path }}"

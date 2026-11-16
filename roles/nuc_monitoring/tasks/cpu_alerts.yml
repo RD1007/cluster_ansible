@@ -1,0 +1,28 @@
+---
+- name: Update only the CPU temperature alert and normalization rules
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../monitoring/prometheus/phoenix-cpu-alerts.yml"
+    dest: /etc/prometheus/phoenix-cpu-alerts.yml
+    owner: root
+    group: prometheus
+    mode: "0644"
+    backup: true
+    validate: /usr/bin/promtool check rules %s
+  notify: Reload booth Prometheus
+
+- name: Apply CPU alert rules without restarting monitoring
+  ansible.builtin.meta: flush_handlers
+
+- name: Verify the requested CPU thresholds on all six live sensors
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:9090/api/v1/query?query={{ (item.metric ~ '{cluster=\"cxl\"}') | urlencode }}"
+  loop:
+    - {metric: phoenix_cpu_temperature_warning_celsius, threshold: '95'}
+    - {metric: phoenix_cpu_temperature_critical_celsius, threshold: '100'}
+  register: nuc_monitoring_cpu_threshold_check
+  until: >-
+    nuc_monitoring_cpu_threshold_check.status == 200 and
+    nuc_monitoring_cpu_threshold_check.json.data.result | length == 6 and
+    nuc_monitoring_cpu_threshold_check.json.data.result | map(attribute='value') | map('last') | unique | list == [item.threshold]
+  retries: 12
+  delay: 5

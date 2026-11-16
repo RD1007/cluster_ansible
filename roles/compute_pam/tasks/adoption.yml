@@ -1,0 +1,12 @@
+---
+- name: Publish the compute SSH adoption block using its existing marker
+  ansible.builtin.blockinfile:
+    path: /etc/pam.d/sshd
+    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
+    block: "{{ lookup('ansible.builtin.template', role_path ~ '/templates/adoption.j2') }}"
+    backup: true
+
+- name: Validate SSH syntax without restarting sessions
+  ansible.builtin.command:
+    argv: [/usr/sbin/sshd, -t]
+  changed_when: false

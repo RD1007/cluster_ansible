@@ -67,15 +67,11 @@
     dest: /usr/local/sbin/phoenix-bmc-collect
     mode: "0755"
 
-- name: Enable textfiles in the NUC Node Exporter
-  ansible.builtin.copy:
-    dest: /etc/default/prometheus-node-exporter
-    content: >
-      ARGS="--web.listen-address=127.0.0.1:9100 --collector.systemd
-      --collector.systemd.unit-include=(prometheus|prometheus-alertmanager|prometheus-node-exporter|grafana-server).service
-      --collector.textfile.directory={{ bmc_power_textfile_dir }}"
-    mode: "0644"
-  notify: Restart BMC textfile Node Exporter
+- name: Enable BMC textfiles through the shared NUC exporter owner
+  ansible.builtin.include_role:
+    name: nuc_node_exporter
+  vars:
+    nuc_node_exporter_bmc_enabled: true
 
 - name: Install polling service and timer
   ansible.builtin.template:
@@ -90,21 +86,15 @@
     dest: /etc/prometheus/phoenix-bmc-alerts.yml
     mode: "0644"
     validate: /usr/bin/promtool check rules %s
-  register: bmc_power_rules_file
+  notify: Reload BMC power Prometheus
 
-- name: Include power alerts in Prometheus
-  ansible.builtin.lineinfile:
-    path: /etc/prometheus/prometheus.yml
-    insertafter: '^rule_files:'
-    line: '  - /etc/prometheus/phoenix-bmc-alerts.yml'
-    validate: /usr/bin/promtool check config %s
-  register: bmc_power_rules_include
-
-- name: Restart Prometheus to load the reviewed alert rules
-  ansible.builtin.systemd_service:
-    name: prometheus
-    state: restarted
-  when: bmc_power_rules_file is changed or bmc_power_rules_include is changed
+- name: Include BMC rules through the shared Prometheus owner
+  ansible.builtin.include_role:
+    name: nuc_monitoring
+    tasks_from: prometheus_config
+  vars:
+    nuc_monitoring_config_scope: bmc
+    nuc_monitoring_config_notify: Reload BMC power Prometheus
 
 - name: Enable the read-only power polling timer
   ansible.builtin.systemd_service:

@@ -1,0 +1,9 @@
+---
+nuc_gateway_profile: "{{ lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json }}"
+nuc_gateway_nodes: "{{ nuc_gateway_profile.nodes }}"
+nuc_gateway_address: "{{ nuc_gateway_profile.controller.address }}"
+nuc_gateway_dns_checks:
+  - {name: "{{ nuc_gateway_nodes[0].name }}", address: "{{ nuc_gateway_nodes[0].address }}", transport: []}
+  - {name: "{{ nuc_gateway_nodes[1].name }}", address: "{{ nuc_gateway_nodes[1].address }}", transport: ['+tcp']}
+  - {name: "{{ nuc_gateway_nodes[2].name }}.{{ nuc_gateway_profile.domain }}", address: "{{ nuc_gateway_nodes[2].address }}", transport: []}
+  - {name: "{{ nuc_gateway_nodes[0].name }}.{{ nuc_gateway_profile.domain }}", address: "{{ nuc_gateway_nodes[0].address }}", transport: ['+tcp']}

@@ -28,24 +28,27 @@
       - python3
       - -c
       - |
-        import hashlib,json,os,pathlib,shutil,tempfile,time
-        source=pathlib.Path('/var/tmp/phoenix-slurm-validation-1d8b01fc1153/utilities/slurm/26.05.6')
-        target=pathlib.Path('/srv/cxl/utilities/slurm/26.05.6')
+        import hashlib,json,os,pathlib,shutil,tempfile,time,sys
+        source=pathlib.Path(sys.argv[1])
+        target=pathlib.Path(sys.argv[2])
         assert source.is_dir() and target.is_dir()
-        ready=pathlib.Path(tempfile.mkdtemp(prefix='.source-26.05.6-',dir=target.parent))
+        ready=pathlib.Path(tempfile.mkdtemp(prefix='.source-'+sys.argv[3]+'-',dir=target.parent))
         shutil.copytree(source,ready,symlinks=True,dirs_exist_ok=True)
         for path in [ready, *ready.rglob("*")]:
             if path.is_symlink():continue
             path.chmod(0o755 if path.is_dir() or path.stat().st_mode & 0o111 else 0o644)
         for relative in ['bin/srun','sbin/slurmctld','sbin/slurmdbd','sbin/slurmd','lib/slurm/mpi_pmix_v5.so']:
             assert hashlib.sha256((source/relative).read_bytes()).digest()==hashlib.sha256((ready/relative).read_bytes()).digest()
-        previous=target.with_name('26.05.6.pre-cutover-'+time.strftime('%Y%m%dT%H%M%SZ',time.gmtime()))
+        previous=target.with_name(sys.argv[3]+'.pre-cutover-'+time.strftime('%Y%m%dT%H%M%SZ',time.gmtime()))
         os.rename(target,previous)
         try:os.rename(ready,target)
         except BaseException:
             os.rename(previous,target)
             raise
         print(json.dumps({'published':str(target),'previous_prefix':str(previous)}))
+      - "{{ slurm_source_validation_dir }}{{ slurm_source_prefix }}"
+      - "/srv/cxl{{ slurm_source_prefix }}"
+      - "{{ slurm_source_version }}"
   when: inventory_hostname == 'cxl09'
   changed_when: true
 
@@ -76,25 +79,9 @@
     mode: "0755"
   when: inventory_hostname == 'cxl09'
 
-- name: Publish public configuration for shared-prefix clients
-  ansible.builtin.template:
-    src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
-    dest: "{{ slurm_source_config_dir }}/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-  loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
-  when: inventory_hostname == 'cxl09'
-
-- name: Install matching local public configuration
-  ansible.builtin.template:
-    src: "{{ playbook_dir }}/../roles/slurm_source_prepare/templates/{{ item }}.j2"
-    dest: "/etc/slurm/{{ item }}"
-    owner: root
-    group: root
-    mode: "0644"
-    backup: true
-  loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+- name: Publish the validated public configuration without activating services
+  ansible.builtin.include_role:
+    name: slurm_public_config
 
 - name: Create versioned local PAM library directory
   ansible.builtin.file:
@@ -125,15 +112,12 @@
     (slurm_source_pam_install_dir ~ '/libslurm.so.45') not in slurm_source_install_pam_ldd.stdout
   when: inventory_hostname != 'brainard-6'
 
-- name: Keep existing compute PAM enforcement using the new absolute module path
-  ansible.builtin.blockinfile:
-    path: /etc/pam.d/sshd
-    marker: '# {mark} ANSIBLE CXL SLURM ADOPTION'
-    block: |
-      account sufficient pam_access.so accessfile=/etc/security/cxl-slurm-admins.conf
-      account required {{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so action_no_jobs=deny action_adopt_failure=deny action_generic_failure=deny
-      @include cxl-slurm-session
-    backup: true
+- name: Preserve migration-time compute adoption using the shared block
+  ansible.builtin.include_role:
+    name: compute_pam
+    tasks_from: adoption
+  vars:
+    compute_pam_module: "{{ slurm_source_pam_install_dir }}/pam_slurm_adopt.so"
   when: inventory_hostname in ['cxl05', 'cxl07']
 
 - name: Verify SSH configuration before proceeding
@@ -170,10 +154,12 @@
       - python3
       - -c
       - |
-        import pathlib,tempfile,os,stat
+        import pathlib,tempfile,os,stat,json,sys
+        profile=json.loads(sys.argv[1]);controller=profile["controller"]
+        entries=[(controller["address"],[controller["name"],*controller["aliases"]])]
+        entries += [(node["address"],[node["name"]]) for node in profile["nodes"]]
         p=pathlib.Path('/etc/hosts');before=p.read_text();meta=p.stat()
-        mapping={'brainard-6':'10.0.0.1','brainard-6.cc.gatech.edu':'10.0.0.1',
-                 'cxl-admin.scc.gatech.edu':'10.0.0.1','cxl05':'10.0.0.5','cxl07':'10.0.0.7','cxl09':'10.0.0.9'}
+        mapping={alias:address for address,aliases in entries for alias in aliases}
         lines=[]
         for line in before.splitlines():
             if line in ['# BEGIN PHOENIX SOURCE SLURM HOSTS','# END PHOENIX SOURCE SLURM HOSTS']:continue
@@ -182,16 +168,16 @@
                 kept=[alias for alias in words[1:] if alias not in mapping]
                 if kept:lines.append(words[0]+' '+ ' '.join(kept)+(' #'+comment if mark else ''))
             else:lines.append(line)
-        lines+=['# BEGIN PHOENIX SOURCE SLURM HOSTS',
-                '10.0.0.1 brainard-6 brainard-6.cc.gatech.edu cxl-admin.scc.gatech.edu',
-                '10.0.0.5 cxl05','10.0.0.7 cxl07','10.0.0.9 cxl09',
-                '# END PHOENIX SOURCE SLURM HOSTS']
+        lines+=['# BEGIN PHOENIX SOURCE SLURM HOSTS']
+        lines += [address+' '+' '.join(aliases) for address,aliases in entries]
+        lines += ['# END PHOENIX SOURCE SLURM HOSTS']
         after='\n'.join(lines)+'\n'
         if after!=before:
             fd,name=tempfile.mkstemp(prefix='.hosts-source-',dir='/etc')
             with os.fdopen(fd,'w') as f:f.write(after)
             os.chmod(name,stat.S_IMODE(meta.st_mode));os.chown(name,meta.st_uid,meta.st_gid);os.replace(name,p)
             print('changed')
+      - "{{ slurm_source_profile | to_json }}"
   register: slurm_source_install_hosts_update
   changed_when: slurm_source_install_hosts_update.stdout == 'changed'
 

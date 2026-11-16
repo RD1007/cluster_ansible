@@ -1,0 +1,4 @@
+---
+# Callers own backend prerequisites and explicit administrative membership checks.
+compute_pam_module: pam_slurm_adopt.so
+compute_pam_bypass_comment: gatech administrative access remains available during scheduler outages.

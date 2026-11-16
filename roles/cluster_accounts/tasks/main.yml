@@ -65,26 +65,24 @@
     gid: "{{ cluster_accounts_login_gid }}"
     state: present
 
-- name: Create private primary groups
-  ansible.builtin.group:
-    name: "{{ item.name }}"
-    gid: "{{ item.gid }}"
-    state: present
-  loop: "{{ cluster_accounts_users }}"
-
-- name: Set exact unprivileged group membership and private home location
-  ansible.builtin.user:
-    name: "{{ item.name }}"
-    uid: "{{ item.uid }}"
-    group: "{{ item.name }}"
-    groups: "{{ ([cluster_accounts_login_group] + (['phoenix'] if item.kind == 'team' else []) + item.software_groups | default([])) | join(',') }}"
-    append: false
-    shell: /bin/bash
-    home: "{{ cluster_accounts_home_root }}/{{ item.name }}"
-    create_home: "{{ inventory_hostname == cluster_accounts_storage }}"
+- name: Provision identities with the exact reviewed unprivileged memberships
+  ansible.builtin.include_role:
+    name: account_identity
+  vars:
+    account_identity_record:
+      name: "{{ account_user.name }}"
+      uid: "{{ account_user.uid }}"
+      gid: "{{ account_user.gid }}"
+      groups: >-
+        {{ ([cluster_accounts_login_group] + (['phoenix'] if account_user.kind == 'team' else [])
+           + account_user.software_groups | default([])) | join(',') }}
+      append: false
+      home: "{{ cluster_accounts_home_root }}/{{ account_user.name }}"
+      create_home: "{{ inventory_hostname == cluster_accounts_storage }}"
   loop: "{{ cluster_accounts_users }}"
   loop_control:
-    label: "{{ item.name }}"
+    loop_var: account_user
+    label: "{{ account_user.name }}"
 
 - name: Make personal homes private on cxl09
   ansible.builtin.file:
@@ -110,5 +108,9 @@
   loop: "{{ cluster_accounts_users }}"
   register: cluster_accounts_sudo_audit
   changed_when: false
-  failed_when: cluster_accounts_sudo_audit.rc == 0
+  environment:
+    LC_ALL: C
+  failed_when: >-
+    cluster_accounts_sudo_audit.rc not in [0, 1] or
+    ('User ' ~ item.name ~ ' is not allowed to run sudo on ') not in cluster_accounts_sudo_audit.stdout
   # Explicit grants in unrelated sudoers files require manual review, not blind deletion.

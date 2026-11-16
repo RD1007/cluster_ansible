@@ -5,8 +5,8 @@
 4U servers. Nodes 1-2: dual AMD EPYC 9655 (96C, BIOS cap 360 W per socket),
 768 GiB DDR5. Node 3: dual EPYC 9355 (32C, 240 W per socket), 1.5 TB DDR5
 (proposal; not reconfirmed). Every node: four NVIDIA RTX PRO 6000 Blackwell
-Server Edition GPUs (12 total, capped at 450 W, tested against the PDU), at least two
-CXL memory cards (CPU-less NUMA nodes at NPS1), and two Cornelis CN5000
+Server Edition GPUs (12 total, 500 W per-GPU cap applied and verified on 2026-11-16), at least two
+CXL memory cards (memory-only NUMA domains; use the measured topology), and two Cornelis CN5000
 Omni-Path 400G NICs, all six on **one CN5000 switch**. 10GBase-T front
 network between the nodes and the laptops. One hard constraint sits above
 all of it: a 10,000 W cap measured at the PDU (`power_dq_watts: 11000` is the
@@ -14,14 +14,16 @@ disqualification line — see `group_vars/all/power.yml` and
 [05](05-gpu-and-power.md)).
 
 ```
-   scc26-n1 (head: login, storage, slurmctld, slurmdbd)   scc26-n2   scc26-n3
-        2x CN5000                                         2x CN5000  2x CN5000
-            \_____________________________________________ | ______/
-                                CN5000 switch (one Omni-Path fabric)
+brainard-6 (10.0.0.1): login, slurmctld, slurmdbd, MariaDB, monitoring
+                     | management Ethernet
+       cxl05         cxl07         cxl09 (NFS storage)
+       2x CN5000     2x CN5000     2x CN5000
+             \___________|___________/
+                    CN5000 switch
 ```
 
-Omni-Path isn't IP-routed like the old design's RoCE triangle: `roles/opa`
-installs the Cornelis stack, and MPI/NCCL reach it through libfabric's `opx`
+Omni-Path isn't IP-routed like the old design's RoCE triangle: the reviewed
+CXL vendor/CN5000 workflows manage the Cornelis stack, and MPI/NCCL reach it through libfabric's `opx`
 provider, so `group_vars/all/fabric.yml` is `fabric_mode: none` and
 `roles/network_fabric` does nothing on scc26. The earlier design (two
 ConnectX-7s per node in a switchless triangle) and why CN5000 direct links
@@ -31,18 +33,16 @@ weren't used instead: `03-network-triangle.md`.
 
 | Group | Members | Runs |
 |---|---|---|
-| `head` | scc26-n1 | slurmctld, slurmdbd, NFS server, PDU SNMP poller |
-| `compute` | all three | slurmd (head included — it's a compute node too) |
-| `gpu` | all three | nvidia_driver/nvidia_cuda/power_management (homogeneous — every node has 4 GPUs) |
+| `nuc` | brainard-6 | login, Slurm controller/accounting, MariaDB, Prometheus/Grafana and PDU collection |
+| `compute` | cxl05, cxl07, cxl09 | source Slurm 26.05.6 `slurmd`, four GPUs each |
+| `storage` | cxl09 | shared homes, projects, apps and read-only client Slurm installation |
 
-The Pho training cluster (`inventories/pho`) runs the exact same roles
-against a **heterogeneous** topology instead — only `pho-gpu1` has a GPU.
-That asymmetry is deliberate: it's what exercises the parts of this repo
-that can't assume every node looks the same, before the real hardware
-(same GPUs everywhere, but node 3 has different CPUs and DIMMs: per-host
-values such as `cpu_tdp_watts` and hpl-ansible's `hw_profile` are in
-`host_vars/scc26-n3.yml`) arrives. See each inventory's
-`group_vars/all/*.yml` for the concrete numbers.
+`vars/competition-cluster.json` is the current address/topology profile.
+`inventories/cn5000` supplies the reviewed NUC transport; `inventories/nuc`
+selects NUC operations. The older `scc26` inventory retains useful hardware,
+application and power profiles. Pho and ubuntu-lab are historical references.
+The gated `competition` inventory retains the proposed guest/access workflow
+and its unassigned network placeholders; cleanup does not activate it.
 
 ## Power budget
 
@@ -53,7 +53,7 @@ gpu_power_cap_budget = ((budget * (1-margin) - switch) * (1-derate) - cpu_total 
                      = ((10000 * 0.90 - 256) * 0.94 - 1920 - 1992) / 12
                      = 359 W        clamped to [gpu_min_watts, gpu_max_watts]
 gpu_power_cap        = min(359, gpu_thermal_cap_watts = 300) = 300 W
-                       (overridden: gpu_power_cap_override_watts = 450 W, 2026-11-16)
+                       (approved override: gpu_power_cap_override_watts = 500 W; applied 2026-11-16)
 ```
 
 Nothing hardcodes "4x RTX PRO 6000" — `gpus_per_node`, `gpu_max_watts`, and

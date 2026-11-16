@@ -37,11 +37,11 @@ duplicate scraping.
 
 CPU package/control temperatures are selected by sensor labels Tctl/Tdie/Package
 id, so hot NVMe devices are not mistaken for CPUs. AMD readings are Tctl, not a
-promise of physical die temperature. Sustained warnings use a provisional 85 C
+promise of physical die temperature. Sustained warnings use a team-selected 95 C
 when no hardware critical value is exported. The NUC reports 105 C critical,
 so its warning is 95 C. Warning holds for 3 minutes; reported-critical alerts hold
 for 30 seconds. Compute Tctl sensors currently export no hardware critical value,
-so severe alerts use a provisional 90 C threshold there. This is an operational
+so severe alerts use a team-selected 100 C threshold there. This is an operational
 escalation threshold, not a verified AMD shutdown/damage limit. A missing package
 sensor alerts rather than showing a false zero.
 These alerts do not alter clocks or power limits; review operating thresholds
@@ -304,7 +304,8 @@ monitoring role also retains this configuration when reapplied.
 The TV view emphasizes a large Team Power reading from the PDU, power state/history,
 hottest CPU Tctl per node, CPU utilization averaged across each node's logical
 CPUs over two minutes, and utilization/temperature for all 12 individual GPUs.
-The booth display shows CPU and GPU temperatures in Celsius. CPU utilization
+The booth display shows CPU and GPU temperatures in Celsius. Node series are ordered cxl05, cxl07, cxl09;
+GPU series are explicitly ordered GPU 0, 1, 2, 3 in every node panel. CPU utilization
 and temperature use tall vertical bars, with additional height for the GPU bars.
 Per-node power bars read each BMC's `SYS_POWER` sensor through the local IPMI
 device every 30 seconds. These are coarse BMC readings, with unverified wall-meter
@@ -340,8 +341,8 @@ with root:prometheus ownership and mode 0640. The collector only issues reads.
 | PDU power >= 9,000 W | No additional hold | Warning; repeat every 15 minutes |
 | PDU power >= 9,500 W | No additional hold | Severe; repeat every 5 minutes; suppress lower power warning |
 | PDU reading absent, scrape failed, or sample >= 45 seconds old | 30 seconds | Critical unknown-power alert |
-| CPU >= warning threshold (85 C fallback) | 3 minutes | Warning |
-| CPU >= critical threshold (90 C compute fallback) | 30 seconds | Critical; suppress warning for the same sensor |
+| CPU >= warning threshold (95 C fallback) | 3 minutes | Warning |
+| CPU >= critical threshold (100 C compute fallback) | 30 seconds | Critical; suppress warning for the same sensor |
 
 PDU warning/severe and CPU critical notifications have zero initial grouping
 wait; polling, evaluation and network delivery still add delay. Recovery messages

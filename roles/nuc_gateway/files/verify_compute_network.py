@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Verify DNS and existing shares, then update only APT package indexes."""
 
+import argparse
 import json
 import socket
 import subprocess
@@ -11,9 +12,13 @@ def run(*args, timeout=12):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--nodes-json', required=True)
+    nodes = json.loads(parser.parse_args().nodes_json)
     local = {name: sorted({x[4][0] for x in socket.getaddrinfo(name, None, socket.AF_INET)})
-             for name in ["cxl05", "cxl07", "cxl09", "archive.ubuntu.com"]}
-    for name, address in [("cxl05", "10.0.0.5"), ("cxl07", "10.0.0.7"), ("cxl09", "10.0.0.9")]:
+             for name in [n["name"] for n in nodes] + ["archive.ubuntu.com"]}
+    for node in nodes:
+        name, address = node["name"], node["address"]
         if address not in local[name]:
             raise SystemExit(f"Wrong resolution for {name}: {local[name]}")
     for mount in ["/shared/home", "/projects"]:

@@ -7,7 +7,7 @@ ansible-playbook -i inventories/nuc playbooks/nuc_accounts.yml --ask-become-pass
 ```
 
 Use the NUC sudo password. The role uses the existing public account catalog in
-`inventories/cxl/group_vars/all/users.yml`, with an explicit team allowlist. It
+`vars/team-identities.json`, with an explicit team allowlist. It
 checks UID/GID conflicts and both live NFS mounts before modifying local records.
 
 It creates matching primary groups, the `phoenix` project group (GID 20000), and

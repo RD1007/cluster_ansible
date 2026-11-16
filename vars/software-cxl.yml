@@ -1,0 +1,15 @@
+---
+"sw":
+  "slurm":
+    "version": "{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).slurm.version }}"
+    "source": "Partner-provided source tree with a validated PMIx-enabled staged rebuild"
+    "prefix": "/utilities/slurm/{{ (lookup('ansible.builtin.file', inventory_dir ~ '/../../vars/competition-cluster.json') | from_json).slurm.version }}"
+  "openmpi":
+    "version": "5.0.8"
+    "url": "https://download.open-mpi.org/release/open-mpi/v5.0/openmpi-5.0.8.tar.bz2"
+    "sha256": "53131e1a57e7270f645707f8b0b65ba56048f5b5ac3f68faabed3eb0d710e449"
+  "apptainer":
+    "version": "1.4.5"
+    "package": "apptainer=1.4.5-1"
+    "url": "https://archive.ubuntu.com/ubuntu/pool/universe/a/apptainer/apptainer_1.4.5-1_amd64.deb"
+    "sha256": "53a39ecd5c75428b1c852c959373f5bbbaf18152f4513ba7d39ae103d8e53404"

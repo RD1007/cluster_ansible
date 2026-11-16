@@ -1,0 +1,4 @@
+---
+nuc_node_exporter_source_enabled: "{{ nuc_monitoring_slurm_source_enabled | default(false) }}"
+nuc_node_exporter_bmc_enabled: "{{ bmc_power_enabled | default(false) }}"
+nuc_node_exporter_textfile_dir: "{{ bmc_power_textfile_dir | default('/var/lib/prometheus/node-exporter') }}"

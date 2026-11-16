@@ -1,0 +1,17 @@
+---
+- name: Inspect existing shared-directory privacy before applying the chosen profile
+  ansible.builtin.stat:
+    path: "{{ shared_directory_entry.path }}"
+  register: shared_directory_existing
+
+- name: Refuse to reopen a directory protected by the stricter access profile
+  ansible.builtin.assert:
+    that: shared_directory_existing.stat | phoenix_directory_policy_safe(shared_directory_entry)
+
+- name: Publish explicitly selected shared-directory ownership and permissions
+  ansible.builtin.file:
+    path: "{{ shared_directory_entry.path }}"
+    state: directory
+    owner: "{{ shared_directory_entry.owner | default(omit) }}"
+    group: "{{ shared_directory_entry.group | default(omit) }}"
+    mode: "{{ shared_directory_entry.mode }}"

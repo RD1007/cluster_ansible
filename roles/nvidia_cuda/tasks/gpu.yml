@@ -1,4 +1,9 @@
 ---
+- name: Preserve the qualified competition GPU stack
+  ansible.builtin.assert:
+    that: nvidia_installation_owner | default('generic-packages') == 'generic-packages'
+    fail_msg: The qualified CXL vendor workflow owns this GPU stack; generic installation is historical.
+
 - name: Install CUDA toolkit, NCCL, and DCGM
   ansible.builtin.apt:
     name: "{{ nvidia_cuda_packages }}"

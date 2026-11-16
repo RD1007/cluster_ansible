@@ -13,6 +13,7 @@ From: ubuntu@sha256:68ee22004a9109b44973313b02ff7b1de250f1de0f5ecb628d73f579aaff
 # also runs on Intel AVX-512 hosts (smoke testing before the hardware arrives).
 
 %arguments
+    # Standalone defaults mirror vars/hpl-software.json; build.yml passes those synchronized values explicitly.
     MARCH=znver5
     BLIS_TAG=AOCL-5.3
     BLIS_COMMIT=9212e3b464ef3310b093d4405222ec79afd147b4

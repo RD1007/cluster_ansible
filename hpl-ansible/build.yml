@@ -22,6 +22,7 @@
              + (['--force'] if force_rebuild | bool else [])
              + ['--build-arg', 'MARCH=' ~ item.march, '--build-arg', 'BLIS_TAG=' ~ blis_tag,
                 '--build-arg', 'BLIS_COMMIT=' ~ blis_commit,
+                '--build-arg', 'HPL_VERSION=' ~ hpl_version, '--build-arg', 'HPL_SHA256=' ~ hpl_sha256,
                 build_dir ~ '/hpl-cpu-' ~ item.name ~ '.sif',
                 playbook_dir ~ '/containers/hpl-cpu.def'] }}
         creates: "{{ omit if force_rebuild | bool else build_dir ~ '/hpl-cpu-' ~ item.name ~ '.sif' }}"

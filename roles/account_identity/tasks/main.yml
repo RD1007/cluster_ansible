@@ -1,0 +1,22 @@
+---
+# Low-level account operations only. Callers retain team/guest/admin policy,
+# conflict checks, storage ownership, keys, and effective-sudo verification.
+- name: Create the explicitly numbered primary group
+  ansible.builtin.group:
+    name: "{{ account_identity_record.name }}"
+    gid: "{{ account_identity_record.gid | default(account_identity_record.uid) }}"
+    state: present
+  when: account_identity_record.uid is defined or account_identity_record.gid is defined
+
+- name: Publish the caller's account identity and membership policy
+  ansible.builtin.user:
+    name: "{{ account_identity_record.name }}"
+    uid: "{{ account_identity_record.uid | default(omit) }}"
+    group: "{{ account_identity_record.name if (account_identity_record.uid is defined or account_identity_record.gid is defined) else omit }}"
+    groups: "{{ account_identity_record.groups | default(omit, true) }}"
+    append: "{{ account_identity_record.append | default(true) }}"
+    shell: /bin/bash
+    home: "{{ account_identity_record.home }}"
+    create_home: "{{ account_identity_record.create_home }}"
+    move_home: false
+    state: present

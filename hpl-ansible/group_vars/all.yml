@@ -1,3 +1,4 @@
+# Artifact pins are synchronized by scripts/sync-hpl-pins.py in the parent repository.
 # Hardware profile in hardware/<name>.yml; drives every HPL parameter.
 hw_profile: epyc9655-rtxpro6000
 # Deep-merged over the profile's `tuning:` section, e.g.
@@ -45,8 +46,8 @@ hpl_required_env: []                     # controller env vars that must be set 
 # GPU persistence mode, drop caches before each stage.
 apply_system_tuning: false
 # GPU power cap in watts per GPU, applied by prep.yml whether or not
-# apply_system_tuning is on (needs sudo). Team plan (2026-11-16): 450 W, tested
-# experimentally against the PDU and GPU temps. On paper the 10 kW budget allows
+# apply_system_tuning is on (needs sudo). Standalone default: 450 W. The current
+# competition profile explicitly overrides this to 500 W. On paper the 10 kW budget allows
 # ~437 W with CPU caps and the CN5000 switch's measured 256 W (see CLAUDE.md next
 # to hpl-ansible/). On scc26, cluster_ansible's power.yml sets this.
 # "max" = board max, "" = leave alone.
@@ -198,8 +199,8 @@ hpl_multi_net_presets:
       NCCL_NET_PLUGIN: /opt/amazon/aws-ofi-nccl/lib/libnccl-net-ofi.so
       NCCL_NET: Libfabric
       FI_PROVIDER: opx
-      # The CUDA build of opx aborts ("GDRCopy cannot be used") unless GDRCopy works;
-      # set it to 1 in hpl_run_env once gdrdrv is installed and verified
+      # Preserve this workload's reviewed override independently of host capability.
+      # Enable through hpl_run_env after the workload owner validates that path.
       FI_HMEM_CUDA_USE_GDRCOPY: 0
       # MPI (HPC-X Open MPI, which has UCX and TCP only): UCX without TCP
       OMPI_MCA_pml: ucx
