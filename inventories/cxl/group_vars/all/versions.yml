@@ -16,8 +16,9 @@
 # tried and both came back 401.
 sw:
   slurm:
-    version: ubuntu-archive
-    package: slurm-client
+    version: "26.05.6"
+    source: Partner-provided source tree with a validated PMIx-enabled staged rebuild
+    prefix: /utilities/slurm/26.05.6
   pmix:
     version: ubuntu-archive
     package: libpmix-dev

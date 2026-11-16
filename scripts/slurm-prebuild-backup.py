@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stream encrypted pre-build recovery copies through the NUC without stopping Slurm."""
+"""Stream encrypted cutover or source-deployment recovery copies through the NUC."""
 import argparse
 import datetime
 import hashlib
@@ -40,10 +40,18 @@ if source_deployment:
     roots += ['/etc/profile.d/slurm-source.sh', '/usr/local/lib/slurm/26.05.6/security',
               '/etc/systemd/system/phoenix-slurm-metrics.service',
               '/etc/systemd/system/phoenix-slurm-metrics.timer',
-              '/usr/local/libexec/cxl-exporters', '/etc/cxl-exporters']
+              '/usr/local/libexec/cxl-exporters', '/etc/cxl-exporters',
+              '/etc/passwd', '/etc/group', '/etc/shadow', '/etc/gshadow',
+              '/etc/apparmor.d/phoenix-apptainer-userns',
+              '/etc/systemd/system/cxl-chassis-power.service',
+              '/etc/systemd/system/cxl-chassis-power.timer',
+              '/usr/lib/x86_64-linux-gnu/pmix2/share/pmix-mca-params.conf']
     if host == 'brainard-6':
         roots += ['/var/lib/slurmctld', '/etc/prometheus', '/etc/grafana',
-                  '/etc/default/prometheus-node-exporter']
+                  '/etc/default/prometheus-node-exporter', '/var/lib/grafana/phoenix-dashboards',
+                  '/etc/systemd/system/prometheus.service.d',
+                  '/etc/systemd/system/prometheus-alertmanager.service.d',
+                  '/etc/systemd/system/prometheus-snmp-exporter.service.d']
     if host == 'cxl09':
         roots.append('/utilities/slurm/configs')
 paths = set()
@@ -86,7 +94,7 @@ if host == ('brainard-6' if source_deployment else 'cxl09'):
     dump = result.stdout
     metadata['files']['recovery/slurm_acct_db.sql'] = hashlib.sha256(dump).hexdigest()
     metadata['database_snapshot'] = 'single-transaction'
-    grant = subprocess.run(['mariadb', '--batch', '--skip-column-names', '--execute',
+    grant = subprocess.run(['mariadb', '--batch', '--raw', '--skip-column-names', '--execute',
                             "SHOW CREATE USER 'slurm'@'localhost'"],
                            capture_output=True, text=True, timeout=15, check=True).stdout
     ddl = grant[grant.index('CREATE USER'):].strip() + ';\n'
@@ -94,6 +102,18 @@ if host == ('brainard-6' if source_deployment else 'cxl09'):
     grant_path = pathlib.Path('/recovery/slurm-database-user.sql')
     blobs[grant_path] = ddl.encode()
     metadata['files']['recovery/slurm-database-user.sql'] = hashlib.sha256(ddl.encode()).hexdigest()
+grafana = None
+if source_deployment and host == 'brainard-6':
+    import sqlite3
+    source = sqlite3.connect('file:/var/lib/grafana/grafana.db?mode=ro', uri=True, timeout=15)
+    target = sqlite3.connect(':memory:')
+    try:
+        source.backup(target, pages=128, sleep=0.01)
+        grafana = target.serialize()
+    finally:
+        target.close(); source.close()
+    metadata['files']['recovery/grafana.db'] = hashlib.sha256(grafana).hexdigest()
+    metadata['grafana_snapshot'] = 'sqlite-online-backup'
 metadata['packages'] = subprocess.run(['dpkg-query', '-W'], capture_output=True,
                                       text=True, check=True).stdout
 metadata['services'] = subprocess.run(['systemctl', 'show', 'slurmd', 'slurmctld',
@@ -115,6 +135,8 @@ with tarfile.open(fileobj=sys.stdout.buffer, mode='w|gz', dereference=False) as 
     if dump is not None:
         add('recovery/slurm_acct_db.sql', dump)
         add('recovery/slurm-database-user.sql', blobs[pathlib.Path('/recovery/slurm-database-user.sql')])
+    if grafana is not None:
+        add('recovery/grafana.db', grafana)
     add('recovery/manifest.json', json.dumps(metadata).encode())
 '''
 

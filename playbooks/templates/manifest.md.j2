@@ -19,7 +19,7 @@ facts and `group_vars/all/versions.yml` — nothing here is hand-maintained.
 | Component | Version | Source |
 |---|---|---|
 {% for item in sw | dict2items %}
-| {{ item.key }} | {% if item.value.package is defined %}{{ ansible_facts.packages.get(item.value.package, [{}])[0].get('version', 'not installed') }}{% else %}{{ item.value.version }}{% endif %} | {% if item.value.package is defined %}Ubuntu 26.04 archive: {{ item.value.package }}{% elif item.value.url is defined %}{{ item.value.url }} (sha256: {{ item.value.sha256 if (item.value.sha256 | length > 0) else 'TBD — run make cache-sources' }}){% else %}{{ item.value.git }}@{{ item.value.commit }}{% endif %} |
+| {{ item.key }} | {% if item.value.package is defined %}{{ ansible_facts.packages.get(item.value.package, [{}])[0].get('version', 'not installed') }}{% else %}{{ item.value.version }}{% endif %} | {% if item.value.package is defined %}Ubuntu 26.04 archive: {{ item.value.package }}{% elif item.value.source is defined %}{{ item.value.source }}; installed at `{{ item.value.prefix }}`{% elif item.value.url is defined %}{{ item.value.url }} (sha256: {{ item.value.sha256 if (item.value.sha256 | length > 0) else 'TBD — run make cache-sources' }}){% else %}{{ item.value.git }}@{{ item.value.commit }}{% endif %} |
 {% endfor %}
 
 ## Containers

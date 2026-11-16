@@ -25,3 +25,9 @@
 - name: Verify apptainer is on PATH
   ansible.builtin.command: apptainer --version
   changed_when: false
+
+- name: Permit the installed starter to create user namespaces on Ubuntu 26.04
+  ansible.builtin.include_tasks: userns_apparmor.yml
+  when:
+    - ansible_facts.distribution == 'Ubuntu'
+    - ansible_facts.distribution_version == '26.04'

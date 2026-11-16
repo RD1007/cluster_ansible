@@ -1,0 +1,56 @@
+---
+- name: Submit tiny nonexclusive jobs as each existing team account
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files:
+    - ../vars/slurm-source.yml
+    - ../inventories/cxl/group_vars/all/users.yml
+  tasks:
+    - name: Verify one CPU private home project writes and non-admin identity per account
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - "{{ item.name }}"
+          - --
+          - "{{ slurm_source_prefix }}/bin/srun"
+          - --account=phoenix
+          - --partition=compute
+          - --nodes=1
+          - --ntasks=1
+          - --cpus-per-task=1
+          - --mem=128M
+          - --time=00:01:00
+          - --immediate=5
+          - --mpi=none
+          - --job-name=phoenix-account-check
+          - "--chdir=/shared/home/{{ item.name }}"
+          - python3
+          - -c
+          - |
+            import json,os,pathlib,pwd,socket,tempfile
+            user=pwd.getpwuid(os.getuid())
+            assert os.getcwd()==user.pw_dir and os.getuid()>=20001
+            assert 27 not in os.getgroups(), 'Fresh jobs must not inherit sudo membership'
+            for directory in [user.pw_dir,'/projects/phoenix']:
+                with tempfile.NamedTemporaryFile(dir=directory,prefix='.phoenix-account-check-') as f:
+                    f.write(b'account access verified\n');f.flush()
+            print(json.dumps({'user':user.pw_name,'node':socket.gethostname(),
+                              'job':os.environ['SLURM_JOB_ID'],'home_write':True,
+                              'project_write':True,'non_admin':True}))
+        chdir: /tmp
+      loop: "{{ users_ssh_users }}"
+      loop_control:
+        label: "{{ item.name }}"
+      environment:
+        SLURM_CONF: /etc/slurm/slurm.conf
+      register: slurm_team_job_checks
+      changed_when: false
+
+    - name: Report real account job acceptance
+      ansible.builtin.debug:
+        msg: "{{ item.stdout | from_json }}"
+      loop: "{{ slurm_team_job_checks.results }}"
+      loop_control:
+        label: "{{ item.item.name }}"

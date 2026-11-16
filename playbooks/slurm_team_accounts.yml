@@ -1,0 +1,67 @@
+---
+- name: Verify existing team accounts and enforce only the approved administrator separation
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files:
+    - ../inventories/cxl/group_vars/all/users.yml
+  tasks:
+    - name: Check existing identities homes keys project access and source login paths
+      ansible.builtin.command:
+        argv: [python3, -c, "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/slurm-team-account-audit.py') }}"]
+        stdin: "{{ users_ssh_users | to_json }}"
+      changed_when: false
+
+    - name: Capture scheduler and authentication state before account-only maintenance
+      ansible.builtin.command:
+        argv: [systemctl, show, slurmd, slurmctld, slurmdbd, munge, -p, 'Id,ActiveState,MainPID']
+      register: slurm_team_services_before
+      changed_when: false
+
+    - name: Create a private account-record recovery directory
+      ansible.builtin.tempfile:
+        path: /var/backups
+        state: directory
+        prefix: phoenix-team-policy-
+      register: slurm_team_recovery
+
+    - name: Preserve group records before changing only supplementary sudo membership
+      ansible.builtin.copy:
+        src: "/etc/{{ item }}"
+        dest: "{{ slurm_team_recovery.path }}/{{ item }}"
+        remote_src: true
+        mode: "0600"
+      loop: [group, gshadow]
+      no_log: true
+
+    - name: Apply only the explicit team administrator-membership policy
+      ansible.builtin.include_role:
+        name: users_ssh
+        tasks_from: admin_policy
+      vars:
+        users_ssh_admin_group: sudo
+
+    - name: Verify all team users retain access and have no effective sudo grants
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../scripts/slurm-team-account-audit.py') }}"
+          - --require-nonsudo
+        stdin: "{{ users_ssh_users | to_json }}"
+      register: slurm_team_account_checks
+      changed_when: false
+
+    - name: Verify scheduler and authentication daemons were not restarted
+      ansible.builtin.command:
+        argv: [systemctl, show, slurmd, slurmctld, slurmdbd, munge, -p, 'Id,ActiveState,MainPID']
+      register: slurm_team_services_after
+      changed_when: false
+      failed_when: slurm_team_services_after.stdout != slurm_team_services_before.stdout
+
+    - name: Report account readiness without private keys or passwords
+      ansible.builtin.debug:
+        msg:
+          checks: "{{ slurm_team_account_checks.stdout | from_json }}"
+          group_record_backup: "{{ slurm_team_recovery.path }}"

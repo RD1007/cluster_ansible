@@ -1,0 +1,31 @@
+---
+- name: Require the existing administrator to retain sudo access
+  ansible.builtin.command:
+    argv: [sudo.ws, -n, -l, -U, gatech]
+  register: users_ssh_gatech_sudo
+  environment:
+    LC_ALL: C
+  changed_when: false
+  failed_when: users_ssh_gatech_sudo.rc != 0 or 'may run the following commands' not in users_ssh_gatech_sudo.stdout
+
+- name: Remove only stale administrator membership from explicitly non-admin users
+  ansible.builtin.command:
+    argv:
+      - python3
+      - -c
+      - |
+        import grp,json,pwd,subprocess,sys
+        users=json.loads(sys.argv[1]);group=sys.argv[2];changed=[]
+        assert 'gatech' not in [u['name'] for u in users], 'Administrator cannot be demoted here'
+        members=set(grp.getgrnam(group).gr_mem)
+        for user in users:
+            if user.get('admin',False):continue
+            assert pwd.getpwnam(user['name']).pw_gid!=grp.getgrnam(group).gr_gid
+            if user['name'] in members:
+                subprocess.run(['gpasswd','--delete',user['name'],group],check=True,capture_output=True,text=True)
+                changed.append(user['name'])
+        print(json.dumps({'changed':changed}))
+      - "{{ users_ssh_users | to_json }}"
+      - "{{ users_ssh_admin_group }}"
+  register: users_ssh_admin_policy_result
+  changed_when: (users_ssh_admin_policy_result.stdout | from_json).changed | length > 0

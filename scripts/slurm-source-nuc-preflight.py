@@ -28,7 +28,8 @@ def services():
 
 def protected_files():
     result = {}
-    for name in ('/etc/fstab', '/etc/pam.d/sshd', '/etc/munge/munge.key', '/etc/slurm/NUC-STAGED'):
+    for name in ('/etc/fstab', '/etc/pam.d/sshd', '/etc/munge/munge.key', '/etc/slurm/NUC-STAGED',
+                 '/etc/slurm/source-migration-ready', '/etc/slurm/SOURCE-ACTIVE'):
         path = Path(name)
         try:
             metadata = path.lstat()
@@ -81,7 +82,9 @@ except FileNotFoundError:
 report['protected_state_unchanged'] = (before_services == services() and before_files == protected_files()
                                        and before_packages['stdout'] == run(package_arguments).get('stdout'))
 assert report['protected_state_unchanged'], 'Protected state changed during the preflight; review concurrent work'
-report['pending_before_activation'] = [
+active_marker = before_files.get('/etc/slurm/source-migration-ready')
+report['source_deployment_activated'] = bool(active_marker and active_marker != 'not a regular local file')
+report['pending_before_activation'] = [] if report['source_deployment_activated'] else [
     'Restore cxl09 storage and validate the PMIx/NVML/PAM source staging build',
     'Validate GPU affinity and topology using the rebuilt slurmd on every compute node',
     'Provide a controller name/address that resolves consistently on all four hosts',
@@ -90,4 +93,7 @@ report['pending_before_activation'] = [
     'Install the reviewed units/configuration only during coordinated cutover',
     'Stop and disable the old control plane before enabling the NUC controller',
 ]
+if report['source_deployment_activated']:
+    report['note'] = ('Source deployment is activated. This local-only check does not execute shared binaries; '
+                      'use scontrol/sinfo and the acceptance playbooks for live scheduling validation.')
 print(json.dumps(report, indent=2))

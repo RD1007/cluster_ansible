@@ -1,6 +1,11 @@
 # Slurm 26.05.6 build preparation
 
-The partner owns the Slurm build, configuration and cutover. These preparation
+The source migration is complete. See [the current source deployment runbook](27-slurm-source-migration.md)
+for current placement, validation and recovery. This document retains the
+historical build-prerequisite procedure; do not repeat preparation or package
+removal against the running cluster merely because it appears below.
+
+The partner supplied the initial source build. These preparation
 commands add development dependencies, configure shared software mounts, and
 capture recovery data. They do not remove/install Slurm, replace PAM modules,
 change authentication keys, start the NUC control plane, or reboot hosts.

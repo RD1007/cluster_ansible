@@ -14,13 +14,15 @@ numbered doc per subsystem.
 
 ## Ubuntu 26.04
 
-For **cxl05/cxl07/cxl09 through bigbang0**, use the dedicated
-[CXL deployment walkthrough](docs/14-cxl-deployment.md) and `INV=cxl`.
-bigbang0 is an unmanaged jump host; cxl09 hosts the controller and storage.
-For rebuild order and encrypted configuration backups, see the
-[CXL recovery guide](docs/18-cxl-rebuild-and-recovery.md).
-Current pre-shipping observations and remaining work are in the
-[shipping and NUC handoff status](docs/19-cxl-shipping-and-nuc.md).
+The active competition cluster uses **brainard-6 at 10.0.0.1** as login node,
+Slurm controller/accounting host and monitoring server. cxl05/cxl07/cxl09 are
+compute nodes; cxl09 retains shared storage. **Slurm 26.05.6 is installed from
+source** under `/utilities/slurm/26.05.6`. Use the
+[current Slurm operating and recovery runbook](docs/27-slurm-source-migration.md)
+and [NUC/booth monitoring guide](docs/22-nuc-monitoring.md).
+`inventories/cn5000` provides the reviewed SSH transport through the NUC.
+The retired bastion is not used. The earlier CXL installation, shipping and
+25.11 staging documents are historical references, not current deployment steps.
 
 All managed nodes target **Ubuntu 26.04 LTS**. For the fresh CPU-only
 pho-storage1 node, follow [the staged single-node walkthrough](docs/12-ubuntu-single-node.md)
@@ -28,6 +30,10 @@ using `INV=ubuntu-lab` and `ENV_FILE=.env.ubuntu-lab`. The defaults below
 still target the three-node competition inventory.
 
 ## Quickstart
+
+These full-install commands are for initial deployments. Do not run `make site`
+or the legacy packaged-Slurm roles against the active source cluster. Its routine
+checks and backup commands are in the source runbook above.
 
 ```bash
 make deps                     # ansible-galaxy install -r requirements.yml

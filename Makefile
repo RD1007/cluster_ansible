@@ -179,6 +179,16 @@ slurm-source-preflight: ## Read NUC-local prerequisites without touching shared 
 	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/slurm_source_preflight.yml
 
 .PHONY: slurm-source-prepare slurm-source-preflight
+slurm-source-accounts: ## Verify existing team accounts and remove stale team sudo membership without restarting services
+	ansible-playbook -i inventories/cn5000 $(ANSIBLE_ARGS) playbooks/slurm_team_accounts.yml
+
+slurm-source-account-test: ## Run a tiny nonexclusive job as each existing team user
+	ansible-playbook -i inventories/cn5000 $(ANSIBLE_ARGS) playbooks/slurm_team_acceptance.yml
+
+slurm-source-backup: ## Capture and verify encrypted online Slurm/monitoring recovery copies without stopping services
+	python3 scripts/slurm-prebuild-backup.py --source-deployment
+
+.PHONY: slurm-source-accounts slurm-source-account-test slurm-source-backup
 nuc-monitoring: ## Deploy NUC monitoring and the separate temporary host exporter
 	ansible-playbook -i inventories/nuc $(ANSIBLE_ARGS) playbooks/nuc_monitoring.yml
 

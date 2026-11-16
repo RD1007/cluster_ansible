@@ -1,0 +1,7 @@
+# Permit user namespaces only for the installed, root-owned Apptainer starter.
+# Based on Apptainer 1.4.5 INSTALL.md; Ubuntu uses a multiarch libexec directory.
+abi <abi/4.0>,
+include <tunables/global>
+profile phoenix-apptainer-userns "{{ apptainer_userns_starter }}" flags=(unconfined) {
+  userns,
+}

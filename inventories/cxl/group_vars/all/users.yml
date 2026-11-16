@@ -1,5 +1,6 @@
 ---
 # Individual accounts use consistent UID/GID values and shared homes on all CXL nodes.
+users_ssh_enforce_admin_membership: true
 users_ssh_users:
   - name: rdillon9
     uid: 20001

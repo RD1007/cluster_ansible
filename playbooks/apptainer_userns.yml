@@ -1,0 +1,11 @@
+---
+- name: Repair only the installed Apptainer starter AppArmor attachment
+  hosts: compute
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  tasks:
+    - name: Configure the path-specific namespace exception without installing software
+      ansible.builtin.include_role:
+        name: apptainer
+        tasks_from: userns_apparmor

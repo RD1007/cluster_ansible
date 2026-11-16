@@ -31,6 +31,10 @@
   loop_control:
     label: "{{ item.name }}"
 
+- name: Enforce explicit non-administrator membership without replacing other groups
+  ansible.builtin.include_tasks: admin_policy.yml
+  when: users_ssh_enforce_admin_membership | bool
+
 - name: Keep personal home directories private on their backing server
   ansible.builtin.file:
     path: "{{ users_ssh_home_root }}/{{ item.name }}"

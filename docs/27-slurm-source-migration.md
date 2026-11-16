@@ -1,178 +1,213 @@
-# Slurm 26.05.6 source migration
+# Slurm 26.05.6 source deployment and recovery
 
-The destination is brainard-6 (10.0.0.1) for slurmctld, slurmdbd and local
-MariaDB. cxl05, cxl07 and cxl09 are compute nodes. cxl09 remains the NFS server
-for `/utilities`, shared homes and projects. The software prefix remains
-`/utilities/slurm/26.05.6`. No retired bastion or VM participates.
+The source migration completed on November 16, 2026. Jobs use Slurm 26.05.6
+from `/utilities/slurm/26.05.6`. The earlier 25.11 preparation notes describe
+historical state, not work that still needs deploying. Do not repeat the one-time
+migration or install the old Ubuntu Slurm packages over this deployment.
 
-This supersedes the historical 25.11 staging procedure in doc 22. The preparation
-implemented here does not perform cutover. It creates a concrete review bundle
-and a read-only NUC preflight; no live Slurm units or configuration are installed.
+## Current placement
 
-## Work possible while cxl09/cxl05 are offline
+| Host | Services | Shared storage |
+| --- | --- | --- |
+| brainard-6, 10.0.0.1 | slurmctld, slurmdbd, MariaDB, MUNGE; login and monitoring | NFS client |
+| cxl05, 10.0.0.5 | slurmd, MUNGE, NHC; existing Fabric Manager | NFS client |
+| cxl07, 10.0.0.7 | slurmd, MUNGE, NHC | NFS client |
+| cxl09, 10.0.0.9 | slurmd, MUNGE, NHC, NFS server | Shared software, homes and projects |
 
-From the laptop repository:
+The retired bastion is not used. `inventories/cn5000` is the reviewed transport:
+SSH enters gatech@10.0.0.1, then compute SSH uses the NUC's existing gatech key.
+Its name does not cause fabric maintenance to run. All current inventories
+identify the partner source installation as 26.05.6 and reject the legacy
+package-based Slurm roles.
 
-```bash
-make slurm-source-prepare
-make slurm-source-preflight ANSIBLE_ARGS='--ask-become-pass'
-python tests/test_slurm_source_plan.py
-```
+The NUC is the only active Slurm controller and accounting host. Old controller
+and accounting units on cxl09 are inactive/masked. Its old MariaDB was already
+stopped and disabled before the request to hold further legacy retirement; the
+old database files, stopped-state backups and previous software prefix remain.
+Do not restart the old controller/database as a second production control plane.
+No additional legacy retirement or data deletion is authorized by maintenance
+commands in this runbook.
 
-Preparation contacts localhost only and writes the ignored, mode-restricted
-`local/slurm-source-prepared/26.05.6/` bundle. The preflight contacts only the NUC,
-reads its local service/database/network metadata and checks protected state
-before/after. It reads mount metadata from `/proc`; it never traverses `/utilities`,
-`/projects` or `/shared/home`, so a hard NFS outage does not block its file checks.
-It executes no package installation, mount, daemon startup or database write.
+## Configuration and startup
 
-The prepared source units use absolute executable/configuration paths and mount
-ordering. They cannot start without `/etc/slurm/source-migration-ready`. This is
-an activation condition, not a substitute for completing the gates below; no
-preparation command creates that file or installs these units.
+The public catalog is `vars/slurm-source.yml`. Matching public configurations
+live under `/etc/slurm` on all four hosts and `/utilities/slurm/configs` for
+shared clients. Private `/etc/slurm/slurmdbd.conf` is NUC-local, Slurm-owned,
+mode 0600. Credentials and the existing competition MUNGE key are not in Git.
+Slurm UID/GID remains 64030; local MUNGE service IDs are unchanged.
 
-The public configuration goes to both `/utilities/slurm/configs` for clients and
-local `/etc/slurm` copies on the NUC. Keep checksums identical. The private
-`slurmdbd.conf` remains NUC-local, owned by the Slurm identity with mode 0600.
-The service sets `SLURM_CONF=/etc/slurm/slurm.conf`, which also selects the
-directory for slurmdbd.conf. Slurm 26.05.6 slurmdbd does not accept `-f`; do not
-copy slurmctld's command-line options to it. This was checked in the local source
-archive and the [slurmdbd manual](https://slurm.schedmd.com/slurmdbd.html).
+Units under `/etc/systemd/system` use absolute source executable paths and
+`RequiresMountsFor`. No service depends on a user's `.bashrc`. The NUC controller
+state is local at `/var/lib/slurmctld`. Compute slurmd uses configless mode
+against `10.0.0.1:6817`. Controller, accounting, MUNGE and compute services are
+enabled at boot. The readiness marker is `/etc/slurm/source-migration-ready`.
+The boot settings have been inspected, but a full reboot test is deferred while
+users are working.
 
-## Findings and remaining validation
+The shared source executables make the NUC controller depend on cxl09 NFS.
+During recovery, bring up NUC networking/DHCP/DNS, recover cxl09 NFS and required
+client mounts, then verify NUC MUNGE, MariaDB, slurmdbd, slurmctld and compute
+slurmd. Do not reboot the storage server while jobs or interactive users rely
+on shared paths. Old unreachable `/export/scc26` fstab entries on cxl07/cxl09
+were commented out; no directory data was deleted.
 
-Read-only inspection found the source installation, PMI-2, NVML, cgroup v2,
-MUNGE, accounting and namespace plugins. New binaries resolve their own Slurm
-libraries through RUNPATH. The absence of a global ld.so file on a compute node
-does not by itself mean these executables have broken library resolution.
+The validated topology uses CPU-bearing NUMA domains as Slurm sockets:
 
-The source build used only prefix/sysconfdir configure arguments and contains no
-PMIx plugin. The new PAM module was built/installed locally on cxl09 under
-`/lib/security`; cxl05/cxl07 still have the 25.11 module in Ubuntu's multiarch
-PAM directory. New source staging explicitly selects that multiarch directory.
+| Node | CPUs | Sockets x cores x threads | Configured RealMemory, MiB | GPUs |
+| --- | --- | --- | --- | --- |
+| cxl05 | 192 | 8 x 24 x 1 | 3672408 | 4 |
+| cxl07 | 192 | 8 x 24 x 1 | 2446681 | 4 |
+| cxl09 | 64 | 8 x 8 x 1 | 1956448 | 4 |
 
-The existing namespace settings already include `PrologFlags=Contain` and
-`NamespaceType=namespace/tmpfs`; retain their working behavior. The PMIx MCA
-`gds = hash` setting is partner-owned and must be preserved. Do not replace the
-MPI installation or other MCA settings as part of this migration.
+`Parameters=numa_node_as_socket` matches the new `slurmd -C` and NVML GPU core
+affinity. Memory-only CXL NUMA nodes are not counted as CPU sockets. Conservative
+RealMemory values are below measured hardware capacity. Registration is valid:
+3 nodes, 448 CPUs, 12 GPUs.
 
-The old 25.11 controller/accounting services still run on cxl09, with old compute
-daemons and old 10.22.51.x NodeAddr values. Registered GPUs are rejected because
-their affinity does not match physical socket boundaries. cxl05/cxl07 have 192
-CPU threads each (SMT disabled), cxl09 has 64, and all have four GPUs. Collected
-CPU maps show eight CPU-bearing NUMA domains per host; the extra CXL NUMA domains
-are memory-only. Candidate topology uses 8x24 cores on cxl05/cxl07 and 8x8 on cxl09.
+The staged rebuild added the missing PMIx v5 plugin while retaining PMI-2,
+NVML, cgroup v2 and namespace/tmpfs. Open MPI 5 direct launch uses
+`srun --mpi=pmix`; PMI-2 does not replace PMIx for this launcher. Existing GCC,
+Open MPI, CUDA, NVIDIA and Cornelis installations and `gds = hash` were preserved.
 
-This topology is NOT validated until the new Slurm probes succeed. The earlier
-probes were interrupted by loss of cxl09 storage; no result is fabricated. Compare
-both candidate modes against `nvidia-smi topo -m`:
+## User operation and administrator separation
 
-```bash
-/utilities/slurm/26.05.6/sbin/slurmd -C
-/utilities/slurm/26.05.6/sbin/slurmd -C --parameters=numa_node_as_socket
-/utilities/slurm/26.05.6/sbin/slurmd -C --parameters=l3cache_as_socket
-```
-
-Update SocketsPerBoard/CoresPerSocket/ThreadsPerCore to exactly match the chosen
-probe, while preserving physical CPU totals. Keep RealMemory below detected
-capacity; the candidates preserve existing conservative declarations pending
-that check. [Slurm GPU-affinity guidance](https://slurm.schedmd.com/gres.html#Socket_Affinity).
-
-cxl07 and cxl09 also have `scc26-n1:/export/scc26` in fstab. Its purpose/server
-must be resolved on return. Check resolution, the specific mount unit/logs and
-application references. Replace/remove only the obsolete entry after verifying
-its consumers; do not delete directory contents. Use targeted mounts, not a
-global `mount -a`. Keep `/utilities`, `/shared/home` and `/projects` intact.
-
-NUC-local preflight confirmed MariaDB active with no Slurm database/user yet,
-MUNGE/accounting masked and controller absent. The Slurm UID/GID is 64030 on all
-four hosts. Earlier protected comparison showed the NUC MUNGE key differs from
-the matching compute keys; copy the existing competition key privately, do not
-regenerate the cluster key. Munged's local service UID need not be changed merely
-to match other hosts; validate actual credentials and service/socket permissions.
-
-The NUC's hostname resolves locally to 127.0.1.1, while computes resolve the
-private cxl-admin alias to 10.0.0.1. Make brainard-6 resolve consistently to its
-cluster address on all hosts and retain explicit controller/node addresses.
-
-## Finish the build after storage returns
-
-Review the staged script first:
+Team account: `phoenix`. Partition: `compute`. Submit from personal NUC logins.
+The six existing users are rdillon9, ddiaz66, otasci3, sshi77, mdong72 and
+alambert48. Their UID/GID, private shared homes, keys and phoenix group are
+consistent on all hosts. Team per-user job, submission, TRES and wall limits
+remain unset; guests retain a separate opt-in enrollment/limits workflow.
 
 ```bash
-bash local/slurm-source-prepared/26.05.6/scripts/stage-build.sh --plan
+srun --version
+scontrol ping
+sinfo -Nel
+sinfo -R
+srun --account=phoenix --partition=compute --ntasks=4 --mem=1G hostname
+srun --account=phoenix --partition=compute --gres=gpu:1 --mem=2G nvidia-smi
 ```
 
-Later copy it to cxl09's local disk and run its explicit `--stage` mode as gatech.
-It checks source META version 26.05.6, copies the source into a private local
-build directory, requests the existing PMIx and CUDA/NVML paths, builds PMI-2/PAM
-and installs only through DESTDIR. It does not publish into the shared prefix.
-Review logs and staged binaries before any promotion. Run library checks with
-the staged library paths and verify there are no build-directory runtime paths.
-Confirm all plugins including mpi_pmix_v5, NVML, cgroup v2 and namespace/tmpfs.
+Fresh login shells use the source prefix through `/etc/profile.d/slurm-source.sh`.
+Shared modules are available from `/apps/modulefiles`; `/apps` resolves to
+`/projects/apps`, including on the NUC. A GPU request must be explicit.
 
-PMI-2 is not a replacement for Open MPI 5 direct-launch PMIx support. Validate
-`srun --mpi=list` with the final configuration before testing MPI jobs.
-[Open MPI 5 launch documentation](https://docs.open-mpi.org/en/v5.0.x/launching-apps/slurm.html).
+Normal compute SSH requires an allocation and is adopted into its extern step.
+The dedicated `slurm-admin` group provides gatech's bypass; NUC logins do not
+require an allocation. Matching PAM 26.05.6 and libslurm.so.45 are local under
+`/usr/local/lib/slurm/26.05.6/security`, with local `$ORIGIN` library lookup, so
+loading the PAM module itself does not depend on NFS. Shared homes and jobs
+still depend on working NFS.
 
-## Coordinated cutover order — not executed by preparation
+Team accounts no longer belong to sudo and have no effective sudo grants on
+any host; gatech retains administration. Membership cleanup did not terminate
+sessions, replace unrelated groups, or restart Slurm/MUNGE. Existing processes
+can retain their original supplementary groups until they end naturally;
+reconnect old sessions when convenient. Fresh acceptance jobs verified the
+non-admin identities. The users_ssh role now removes stale sudo membership
+when the CXL catalog explicitly marks a user `admin: false`.
 
-1. Restore all hosts/storage, verify actual state, pause new submissions and
-   confirm no running/queued jobs or relevant partner work. Save protected
-   configuration, package versions and service definitions. Verify gatech SSH,
-   sudo and compute administrative PAM bypass before touching packages/PAM.
-2. Complete and validate the staged source build, topology and candidate config.
-   Review NHC/job-hook paths and inherited PATH, preserving their existing policy.
-3. Stop the old Slurm control/compute daemons in the agreed maintenance window;
-   allow accounting rollups to finish. Keep NFS, networking and existing compute
-   MUNGE available. Disable the old controller/accounting startup on cxl09.
-4. Capture a final stopped controller-state copy and transactional database dump
-   from cxl09. Encrypt, checksum and verify the recovery copies. Include matching
-   configuration, credentials and MUNGE key without printing them. The earlier
-   live backup is not a substitute for this final checkpoint.
-5. Restore the database onto the NUC only after confirming the destination is
-   empty or explicitly reconciled. Create the matching local Slurm database grant
-   privately. Preserve cluster cxl, users, associations, QOS and history. Restore
-   controller state into NUC-local `/var/lib/slurmctld`, with Slurm ownership.
-6. Promote the validated staged software into the shared prefix while no daemon
-   uses it. Install matching local PAM artifacts on compute nodes, but activate
-   the restrictive account stack only after job/adoption testing. Remove old
-   Slurm packages only after reviewing apt simulation and the active PAM paths;
-   no purge, autoremove, NVIDIA changes or general OS upgrade.
-7. Deploy matching public configuration, private NUC accounting config, local
-   state/log directories and source-based units. Fix name resolution. Deploy the
-   competition MUNGE key to the NUC with correct ownership/mode; start and test
-   authentication. Existing matching compute keys need no replacement/restart.
-8. Verify units/configuration/library paths and all gates, then create the local
-   readiness markers during cutover. Start NUC slurmdbd first, wait for database
-   conversion/health, then start its controller. Confirm no old controller/dbd
-   is active before proceeding. Start the new compute daemons against 10.0.0.1.
-9. Verify runtime version/configuration on every host, ports, node registration,
-   PMIx/NVML, small CPU/GPU/MPI jobs, accounting, cgroup enforcement and namespace
-   cleanup. Then test compute PAM adoption with a real user allocation and the
-   gatech bypass before enforcement. NUC logins must not require an allocation.
-10. Preserve the team's unrestricted per-user scheduling policy from accounting.
-    Verify team associations and separate configurable limits for added users;
-    no blanket resource caps are introduced by this preparation. Connect the
-    monitoring collector to the new source paths/controller after validation.
-11. Schedule a reboot-recovery test with the team, checking cxl09 NFS before NUC
-    controller and client services. Shared executables make controller availability
-    depend on cxl09 storage; document that recovery order.
+## Validated acceptance
 
-Start/upgrade order is accounting, controller, compute daemons, clients/plugins.
-New daemons can convert state/database formats. A rollback needs the pre-upgrade
-database and state backups, not just restarting old binaries.
-[Slurm upgrade guide](https://slurm.schedmd.com/upgrades.html).
+- Every host uses source Slurm 26.05.6; no active 25.11 Slurm daemon remains.
+- Controller and accounting run on the NUC, with matching MUNGE credentials,
+  migrated history/associations and a converted accounting database.
+- CPU job 135, resource-isolation job 136, CUDA job 137, GPU-device isolation
+  job 138 and three-node PMIx/MPI job 139 completed with exit 0:0.
+- CPU affinity, a 256 MiB memory cgroup, unlimited RDMA memlock and private
+  job `/tmp` were checked on all three nodes. Clearing CUDA_VISIBLE_DEVICES
+  still exposed only the allocated GPU.
+- PAM test 141 confirmed all three SSH sessions joined its extern step.
+  Cancelling that test job terminated its adopted SSH process. No-allocation
+  team SSH was denied while gatech remained able to log in.
+- Jobs 149–154 checked all six team identities, real submission/execution,
+  and temporary writes to each private home and shared project directory.
+  Temporary test files were removed automatically.
+- Shared mounts, NHC, Chrony synchronization, consistent public configuration
+  and runtime library resolution passed. Prometheus collects source Slurm
+  metrics on the NUC, reporting 3 nodes, 448 CPUs and 12 GPUs.
+- Apptainer's AppArmor startup blocker was reproduced and corrected separately;
+  see [the container-startup note](28-apptainer-userns.md).
 
-## Checks already performed versus deferred
+These are infrastructure checks. They do not validate MLPerf model accuracy,
+HPL tuning, NCCL performance, OPA bandwidth, GPUDirect performance or CXL
+application placement. Application owners retain those tasks.
 
-Preparation: local Ansible syntax/lint, candidate resource consistency, shell
-syntax, refusal of live-install/wrong-host staging, and offline systemd parsing
-with dependency/executable fixtures. NUC preflight reported no protected-state
-changes. None of these checks is a live Slurm parser or job test.
+## Safe maintenance commands
 
-Deferred until storage/hosts return: staged compilation, actual Slurm option and
-topology/plugin validation, fresh final backups, migration, credentials, PAM
-adoption and CPU/GPU/MPI/accounting acceptance. No activation workflow is implied
-by the review bundle. Never run the legacy packaged-Slurm roles against this
-source deployment; legacy software roles can also pull libslurm-dev packages.
+Read-only NUC-local preflight, even if shared storage is unavailable:
+
+```bash
+make slurm-source-preflight
+```
+
+It reads local metadata and mount tables without traversing NFS. Once activated,
+it reports current source state rather than the old pre-cutover todo list.
+
+Account checks and the approved supplementary-group policy:
+
+```bash
+make slurm-source-accounts
+make slurm-source-account-test
+```
+
+The account test submits six tiny nonexclusive CPU jobs. It does not use GPUs,
+drain nodes or stop other jobs. Schedule it when those small probes are suitable.
+The full `slurm_source_acceptance.yml` GPU/MPI test is separate and should be
+coordinated with users because it reserves resources on all three nodes.
+
+Public source configuration updates use
+`playbooks/slurm_source_reconfigure.yml`. Review the change and `--check --diff`
+first; that playbook invokes controller reconfiguration and is not a passive audit.
+Do not run it merely to verify a healthy running cluster.
+
+`slurm_source_migrate.yml`, `slurm_source_finish.yml` and
+`slurm_source_activate.yml` are historical cutover/recovery entry points, not
+routine maintenance. Migration refuses already activated hosts; activation
+refuses an active controller and avoids restoring old state over an existing
+readiness marker. Never restore old controller state over live jobs.
+
+The preparation role only renders an ignored local bundle. Its
+`live_changes_applied: false` means that preparation invocation deploys nothing;
+it does not mean the cluster is still waiting for migration. The disabled cutover
+gate intentionally remains false.
+
+## Backups and recovery
+
+```bash
+make slurm-source-backup
+```
+
+This makes AES-256 encrypted online backups for all four hosts beneath ignored
+`local/slurm-prebuild-backups/<UTC timestamp>/`. Every archive is decrypted and
+every file checked against its SHA-256 manifest before INDEX.json is written.
+It captures private configuration, accounts/groups, keys, units, local PAM,
+AppArmor, monitoring collectors, the NUC transactional accounting dump and
+preserved database-user definition. The NUC Grafana database uses SQLite's online
+backup API, not a raw live-file copy. Services and jobs remain running.
+
+The recovery passphrase stays in the private local recovery.passphrase file;
+keep it separately from archives and do not commit it. Retain the old 25.11
+stopped-state checkpoint (`20261116T082434Z`) and the package rollback archive.
+An online controller-state copy is useful recovery material, not a coordinated
+stopped-state checkpoint; take a fresh stopped checkpoint before any future
+state-format upgrade. A database restore has not been rehearsed against the
+production database and must not overwrite it for testing.
+
+Keep these ignored source artifacts with recovery copies:
+
+- `local/slurm-install-audit/slurm-26.05.6-staged.tar.gz`, SHA-256
+  `1d8b01fc1153530d143741de54233b3010f120d08852ed979c0ec183224861b5`.
+- `local/slurm-install-audit/pam-local-26.05.6.tar.gz`, SHA-256
+  `f699e359d53ad966fe98ef02620740ec1e637fe52b969c6f66434c4f81f76151`.
+- `local/slurm-install-audit/rollback-slurm-25.11.2-debs.tar.gz`, SHA-256
+  `1e045f2e347d04d987b11c4956f02daa2d3217b74638db46f22d0b9af1c112c8`.
+
+Recover into a stopped, isolated target, verify checksums and paths, install the
+matching software/local PAM, and restore the matching state/database/configuration
+as one generation. Preserve ownership and private modes. Start MUNGE, MariaDB,
+slurmdbd, slurmctld and compute services in that order after mounts are ready.
+A rollback to 25.11 requires the old database/state checkpoint as well as old
+binaries; new state formats cannot be assumed backward compatible.
+
+The remaining disruptive acceptance item is a coordinated reboot-recovery test.
+It is explicitly on hold while users are working. Legacy retirement and further
+power/security policy changes are not part of that test.

@@ -60,4 +60,4 @@ storage_nfs_shares:
 # Slurm is now owned by the teammate's source build, not Ubuntu packaging.
 slurm_installation_owner: partner-source
 slurm_source_release: "26.05"
-slurm_source_version: null  # Fill the exact 26.05.x patch after confirmation.
+slurm_source_version: "26.05.6"

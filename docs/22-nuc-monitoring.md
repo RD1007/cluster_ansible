@@ -194,54 +194,35 @@ Reapply Ansible for services/dashboards, preserve the secret files, restore the
 SQLite database if retaining accounts/settings, then rerun validation. Test a
 restore before depending on this backup. Do not blindly untar over the host.
 
-## Approved reboot acceptance test
+## Reboot testing after source Slurm activation
 
-After a backup and with no active work on the NUC, run:
+A full migrated-cluster reboot test is deferred while users are working. Do not
+run the historical `nuc_reboot_test.yml` now: it was written for the pre-cutover
+state with Slurm and MUNGE masked, and deliberately refuses this active source
+control plane. The previous monitoring-only reboot result does not establish
+recovery of the new Slurm/NFS dependencies.
 
-```bash
-ansible-playbook -i inventories/nuc playbooks/nuc_reboot_test.yml --ask-become-pass
-```
+Coordinate a maintenance window before testing storage, controller and compute
+recovery. Current boot ordering, backup instructions and known NFS dependencies
+are in [the source Slurm runbook](27-slurm-source-migration.md).
 
-This really reboots brainard-6 and disconnects the Grafana SSH tunnel. Reopen the
-browser tunnel afterward. The playbook requires the staged Slurm services to be
-masked, checks health before reboot, requires a changed boot ID and recovered SSH,
-then checks automatic monitoring startup, actual scrape health, five dashboards,
-local-only listeners and continued Slurm masking. It does not reboot the test node
-or any competition node. A maintenance test is not proof against future disk,
-network or power failure.
+## Current Slurm source deployment
 
-## Slurm migration in Chicago
+Slurm 26.05.6 is active from `/utilities/slurm/26.05.6`. brainard-6 runs the
+controller, accounting daemon, MariaDB and MUNGE; cxl05/cxl07/cxl09 are compute
+nodes and cxl09 retains NFS. Controller/accounting services are no longer staged
+or masked on the NUC. The one-time migration and CPU/GPU/PMIx/PAM acceptance
+completed on November 16.
 
-The source build is unnecessary for the current version: matching Ubuntu
-packages exist. Controller/accounting services remain staged and masked until
-this coordinated procedure can be performed with cluster access:
+Slurm textfile metrics now come from the NUC using the source CLI, through
+`cxl-slurm-controller`. Its node exporter also exposes controller/accounting/
+MUNGE/MariaDB service state. Alerts follow this placement and cover missing
+collection, failed control-plane services, unexpected resources and unavailable
+compute nodes. Existing GPU/CPU/PDU monitoring is unchanged.
 
-1. Establish NUC private addressing, routing, DNS/hosts and restricted firewall
-   access. Confirm time synchronization and enroll the NUC's own SSH identity.
-2. Quiesce scheduling with the team, finish/checkpoint jobs and take a fresh
-   encrypted cxl09 snapshot plus consistent accounting dump. The shipping snapshot
-   is a fallback; prefer a fresh capture after reconnecting.
-3. Stop the old slurmctld/slurmdbd before enabling the replacement. Preserve a
-   rollback copy of controller state and database; do not run competing primaries.
-4. Preserve the existing `cxl` cluster identity, Slurm/Munge UID/GID, MUNGE key,
-   accounting database and accounts/QOS. Restore data into matching versions.
-5. Update controller/accounting host references and configless node endpoints to
-   the NUC. Keep NFS home/project/software exports on cxl09. Do not simply change
-   the old `head` group: existing roles also use it for storage, keys and software.
-   This requires separate controller/accounting/storage service placement.
-6. Move Slurm textfile collection and control-plane service checks from cxl09 to
-   the NUC, and adapt the Prometheus target labels/SlurmMetricsMissing alert.
-   The current monitor still expects pre-migration Slurm metrics from cxl09.
-7. Unmask/activate MariaDB, Munge, slurmdbd and slurmctld in dependency order after
-   configuration/restore, then restart/repoint compute daemons one node at a time.
-8. Verify 3 nodes, 448 CPUs, 12 GPUs, per-user submission, accounting and device
-   isolation. Test short CPU/GPU jobs only in the approved maintenance window.
-9. If cutover fails, stop the NUC controller/accounting before restoring old
-   endpoints and starting the untouched cxl09 control plane. Avoid a Slurm version
-   upgrade during migration so database/state rollback remains straightforward.
-
-This release stages software and documents cutover; it does not implement or
-exercise a fully automated live controller migration without the cluster.
+Use [the current operating and recovery procedure](27-slurm-source-migration.md).
+Do not use old 25.11 package staging, reimport an old database over production,
+or start cxl09 as a competing controller. Further legacy retirement is on hold.
 
 ## Optional DCGM and deferred features
 
