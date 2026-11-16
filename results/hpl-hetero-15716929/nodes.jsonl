@@ -1,0 +1,3 @@
+{"host": "atl1-1-02-018-23-2", "model": "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz", "sockets": 2, "cores_per_socket": 4, "l3_cores": 4, "ddr_gib": 24.0, "base_ghz": 2.7, "peak_gflops": 691.2, "xhpl_missing": "", "out_visible": true, "numactl": true}
+{"host": "atl1-1-02-018-9-2", "model": "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz", "sockets": 2, "cores_per_socket": 4, "l3_cores": 4, "ddr_gib": 24.0, "base_ghz": 2.7, "peak_gflops": 691.2, "xhpl_missing": "", "out_visible": true, "numactl": true}
+{"host": "atl1-1-02-018-12-1", "model": "Intel(R) Xeon(R) Gold 6226 CPU @ 2.70GHz", "sockets": 2, "cores_per_socket": 4, "l3_cores": 4, "ddr_gib": 24.0, "base_ghz": 2.7, "peak_gflops": 691.2, "xhpl_missing": "", "out_visible": true, "numactl": true}

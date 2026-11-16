@@ -1,0 +1,5 @@
+### 15716929  HPL_RANK_MAP=atl1-1-02-018-23-2=2:3,atl1-1-02-018-9-2=4:2,atl1-1-02-018-12-1=4:2  NET=ucx  rc=0
+WR11C2R4       44736   128     2     5              58.61             1.0184e+03
+WR11C2R4       44736   192     2     5              49.89             1.1963e+03
+residual checks: 2 passed, 0 failed
+best: 1.20 TFLOPS  N=44736 NB=192 2x5  49.89s
