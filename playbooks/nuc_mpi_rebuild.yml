@@ -1,0 +1,101 @@
+---
+- name: Inspect the qualified available compute build host without installing packages
+  hosts: cxl07
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Locate the installed vendor libfabric source
+      ansible.builtin.find:
+        paths: /usr/src
+        patterns: libfabric-*
+        file_type: directory
+      register: mpi_rebuild_vendor_sources
+    - name: Require exactly one qualified vendor source tree
+      ansible.builtin.assert:
+        that: mpi_rebuild_vendor_sources.files | length == 1
+
+- name: Prepare an ordinary-user build on NUC shared storage
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  vars:
+    mpi_common: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml }}"
+    mpi_cxl: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../vars/software-cxl.yml') | from_yaml }}"
+    mpi_original: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../inventories/cxl/group_vars/all/site.yml') | from_yaml }}"
+    mpi_cpu_defaults: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/libfabric_cpu/defaults/main.yml') | from_yaml }}"
+    sw: "{{ mpi_common.sw | combine(mpi_cxl.sw) }}"
+  tasks:
+    - name: Create a protected shared build parent
+      ansible.builtin.file:
+        path: /srv/phoenix/projects/phoenix/.software-builds
+        state: directory
+        owner: root
+        group: phoenix
+        mode: "2770"
+    - name: Allocate a new staging directory without replacing any existing software
+      ansible.builtin.tempfile:
+        path: /srv/phoenix/projects/phoenix/.software-builds
+        prefix: mpi-
+        state: directory
+      register: mpi_rebuild_stage
+    - name: Let the allocated ordinary account own only this staging directory
+      ansible.builtin.file:
+        path: "{{ mpi_rebuild_stage.path }}"
+        owner: rdillon9
+        group: phoenix
+        mode: "0750"
+    - name: Copy the bounded ordinary-user build driver
+      ansible.builtin.copy:
+        src: ../roles/shared_toolchains/files/build.py
+        dest: "{{ mpi_rebuild_stage.path }}/build.py"
+        owner: root
+        group: phoenix
+        mode: "0640"
+    - name: Record production versions and transport arguments from their existing catalogs
+      ansible.builtin.copy:
+        dest: "{{ mpi_rebuild_stage.path }}/profile.json"
+        owner: root
+        group: phoenix
+        mode: "0640"
+        content: >-
+          {{ {'gcc_prefix': '/apps/gcc-' ~ sw.gcc.version,
+              'gcc_version': sw.gcc.version, 'slurm_prefix': slurm_source_prefix,
+              'fabric_source': hostvars['cxl07'].mpi_rebuild_vendor_sources.files[0].path,
+              'fabric_prefix': mpi_cpu_defaults.libfabric_cpu_prefix,
+              'fabric_configure_args': mpi_cpu_defaults.libfabric_cpu_configure_args,
+              'mpi_version': sw.openmpi.version, 'mpi_prefix': '/apps/openmpi/' ~ sw.openmpi.version,
+              'mpi_url': sw.openmpi.url, 'mpi_sha256': sw.openmpi.sha256,
+              'mpi_transport_args': mpi_original.gcc_openmpi_transport_args,
+              'ldflags': mpi_original.gcc_openmpi_configure_environment.LDFLAGS} | to_nice_json }}
+    - name: Compile within a bounded ordinary-user Slurm CPU allocation
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - "{{ slurm_source_prefix }}/bin/srun"
+          - --immediate=10
+          - --mpi=none
+          - --account=phoenix
+          - --partition=compute
+          - --nodes=1
+          - --nodelist=cxl07
+          - --ntasks=1
+          - --cpus-per-task=8
+          - --mem=8G
+          - --time=00:45:00
+          - --job-name=phoenix-mpi-rebuild
+          - --chdir=/projects/phoenix
+          - python3
+          - "{{ mpi_rebuild_stage.path | regex_replace('^/srv/phoenix/projects', '/projects') }}/build.py"
+          - "{{ mpi_rebuild_stage.path | regex_replace('^/srv/phoenix/projects', '/projects') }}/profile.json"
+      async: 3000
+      poll: 10
+      register: mpi_rebuild_job
+      changed_when: true
+    - name: Report the staged build receipt for subsequent verified publication
+      ansible.builtin.debug:
+        msg: "Verified staged artifacts: {{ mpi_rebuild_stage.path }}. No live MPI prefix has been replaced."

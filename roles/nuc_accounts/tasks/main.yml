@@ -17,6 +17,7 @@
       - before
       - "{{ nuc_accounts_users | to_json }}"
       - "{{ nuc_accounts_home_profile | to_json }}"
+      - "{{ nuc_accounts_storage_profile | to_json }}"
   changed_when: false
 
 - name: Create a private recovery directory for local account records
@@ -69,6 +70,7 @@
       - after
       - "{{ nuc_accounts_users | to_json }}"
       - "{{ nuc_accounts_home_profile | to_json }}"
+      - "{{ nuc_accounts_storage_profile | to_json }}"
   register: nuc_accounts_checks
   changed_when: false
 

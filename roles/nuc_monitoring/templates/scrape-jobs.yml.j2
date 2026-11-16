@@ -57,8 +57,8 @@ cxl-gpus:
 {% endfor %}
 team-pdu:
   job_name: team-pdu
-  scrape_interval: 15s
-  scrape_timeout: 10s
+  scrape_interval: {{ nuc_monitoring_pdu_scrape_interval }}
+  scrape_timeout: {{ nuc_monitoring_pdu_scrape_timeout }}
   metrics_path: /snmp
   params: {module: [phoenix_pdu], auth: [phoenix_pdu]}
   static_configs:

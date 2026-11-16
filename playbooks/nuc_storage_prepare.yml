@@ -47,3 +47,26 @@
         group: root
         mode: "0644"
       loop: [slurm.conf, cgroup.conf, gres.conf, job_container.conf]
+    - name: Require memory headroom for the reviewed Slurm accounting settings
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - >-
+            from pathlib import Path;
+            assert int(Path('/proc/meminfo').read_text().split('MemTotal:')[1].split()[0]) > 8 * 1024 * 1024
+      changed_when: false
+    - name: Persist source Slurm accounting requirements without replacing database data
+      ansible.builtin.copy:
+        dest: /etc/mysql/mariadb.conf.d/99-phoenix-slurm-source.cnf
+        owner: root
+        group: root
+        mode: "0644"
+        backup: true
+        content: |
+          # SchedMD accounting requirements; existing database and credentials are retained.
+          # https://slurm.schedmd.com/accounting.html
+          [mysqld]
+          innodb_snapshot_isolation=OFF
+          innodb_lock_wait_timeout=900
+          innodb_buffer_pool_size=2048M

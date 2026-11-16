@@ -1,0 +1,171 @@
+---
+- name: Establish the original compiler package build from available compute nodes
+  hosts: compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    sw: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml).sw }}"
+  tasks:
+    - name: Read all three installed GCC 13 package versions
+      ansible.builtin.command:
+        argv: [dpkg-query, -W, '-f=${Version}\n', gcc-13, g++-13, gfortran-13]
+      register: available_toolchains_packages
+      changed_when: false
+    - name: Require the original common compiler package build
+      ansible.builtin.assert:
+        that:
+          - available_toolchains_packages.stdout_lines | length == 3
+          - available_toolchains_packages.stdout_lines | unique | length == 1
+          - available_toolchains_packages.stdout_lines[0].startswith(sw.gcc.version ~ '-')
+
+- name: Install only the matching original compiler packages missing from the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    available_toolchains_package_version: "{{ hostvars['cxl05'].available_toolchains_packages.stdout_lines[0] }}"
+    available_toolchains_pinned_packages:
+      - "gcc-13={{ available_toolchains_package_version }}"
+      - "g++-13={{ available_toolchains_package_version }}"
+      - "gfortran-13={{ available_toolchains_package_version }}"
+  tasks:
+    - name: Require both available compute nodes to use the identical build
+      ansible.builtin.assert:
+        that:
+          - hostvars['cxl05'].available_toolchains_packages.stdout == hostvars['cxl07'].available_toolchains_packages.stdout
+    - name: Preview the exact NUC compiler installation
+      ansible.builtin.command:
+        argv: "{{ ['apt-get', '--simulate', '--no-install-recommends', 'install'] + available_toolchains_pinned_packages }}"
+      register: available_toolchains_package_plan
+      changed_when: false
+    - name: Refuse removals upgrades or unrelated Slurm and NVIDIA changes
+      ansible.builtin.assert:
+        that:
+          - available_toolchains_package_plan.stdout is not search('(?m)^Remv ')
+          - available_toolchains_package_plan.stdout is not search('(?m)^Inst \S+ \[')
+          - available_toolchains_package_plan.stdout is not search('(?mi)^Inst .*(slurm|nvidia)')
+    - name: Install the reviewed matching compiler packages without changing the OS default compiler
+      ansible.builtin.apt:
+        name: "{{ available_toolchains_pinned_packages }}"
+        state: present
+        update_cache: false
+        install_recommends: false
+        policy_rc_d: 101
+
+- name: Detect installed compilers and containers without changing software
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  vars:
+    sw: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml).sw }}"
+  tasks:
+    - name: Read exact local tool versions
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import json,pathlib,re,subprocess
+            def run(cmd):
+                return subprocess.check_output(cmd,text=True,timeout=8).strip()
+            out={'gcc':run(['/usr/bin/gcc-13','-dumpfullversion']),
+                 'gxx':run(['/usr/bin/g++-13','-dumpfullversion']),
+                 'gfortran':run(['/usr/bin/gfortran-13','-dumpfullversion']),
+                 'system_gcc':run(['/usr/bin/gcc','-dumpfullversion']),
+                 'apptainer':run(['/usr/bin/apptainer','--version'])}
+            p=pathlib.Path('/usr/local/cuda-13.3/bin/nvcc')
+            if p.is_file():
+                text=run([str(p),'--version'])
+                out['cuda']=re.search(r'release ([0-9.]+)',text).group(1)
+                out['cuda_build']=re.search(r'V([0-9.]+)',text).group(1)
+            print(json.dumps(out))
+      register: available_toolchains_probe
+      changed_when: false
+    - name: Record detected tools as facts for the module server
+      ansible.builtin.set_fact:
+        available_toolchains: "{{ available_toolchains_probe.stdout | from_json }}"
+    - name: Require compatible local C and C++ compiler versions
+      ansible.builtin.assert:
+        that:
+          - available_toolchains.gcc == available_toolchains.gxx
+          - available_toolchains.gcc == available_toolchains.gfortran
+          - available_toolchains.gcc == sw.gcc.version
+          - available_toolchains.cuda | default('') == '13.3' or inventory_hostname == slurm_source_controller
+
+- name: Publish modules only for tools verified on the available compute nodes
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  vars:
+    sw: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml).sw }}"
+  tasks:
+    - name: Require successful probes on both currently available nodes
+      ansible.builtin.assert:
+        that:
+          - hostvars['cxl05'].available_toolchains.cuda == hostvars['cxl07'].available_toolchains.cuda
+          - hostvars['cxl05'].available_toolchains.gcc == hostvars['cxl07'].available_toolchains.gcc
+          - available_toolchains.gcc == hostvars['cxl05'].available_toolchains.gcc
+    - name: Recreate the original shared GCC aliases using the existing packaged compiler role
+      ansible.builtin.include_role:
+        name: gcc_openmpi
+        tasks_from: packaged_gcc
+      vars:
+        gcc_openmpi_gcc_prefix: "/apps/gcc-{{ sw.gcc.version }}"
+    - name: Publish only verified module definitions through the existing Lmod role
+      ansible.builtin.include_role:
+        name: lmod
+        tasks_from: available
+      vars:
+        lmod_modulefiles_dir: /apps/modulefiles
+        lmod_available_gcc_version: "{{ available_toolchains.gcc }}"
+        lmod_cuda_version: "{{ hostvars['cxl05'].available_toolchains.cuda }}"
+        lmod_cuda_prefix: /usr/local/cuda-13.3
+        lmod_use_packaged_compiler: true
+
+- name: Verify ordinary users can load the new modules and run version commands
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  vars:
+    sw: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml).sw }}"
+  tasks:
+    - name: Load the detected system compiler and source Slurm modules as a team user
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - bash
+          - -lc
+          - >-
+            set -eu;
+            module load gcc/{{ available_toolchains.gcc }} slurm/{{ slurm_source_version }};
+            test "$CC" = /apps/gcc-{{ available_toolchains.gcc }}/bin/gcc;
+            test "$CXX" = /apps/gcc-{{ available_toolchains.gcc }}/bin/g++;
+            "$CC" -dumpfullversion;
+            srun --version;
+            module list
+      changed_when: false
+    - name: Load the existing compute CUDA toolkit as a team user
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - bash
+          - -lc
+          - >-
+            set -eu; module load cuda/{{ available_toolchains.cuda }};
+            test "$CUDA_HOME" = /usr/local/cuda-13.3; "$CUDACXX" --version
+      changed_when: false
+      when: inventory_hostname in groups['compute']

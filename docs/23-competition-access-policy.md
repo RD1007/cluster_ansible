@@ -12,8 +12,8 @@ created on that host as well as the compute nodes.
 
 Private homes now live on the NUC and are exported over NFSv4 to the private
 10.0.0.0/16 subnet. TCP 2049 on the private NUC interface is intentionally allowed
-for that subnet; it remains blocked on the uplink. Projects and software remain
-on cxl09. See [home migration and recovery](29-nuc-shared-homes.md). The earlier
+for that subnet; it remains blocked on the uplink. Projects and shared Slurm
+software have since moved to the NUC as well; old data remains on offline cxl09. See [home migration and recovery](29-nuc-shared-homes.md). The earlier
 firewall acceptance below predates this additional home-service allowance.
 
 ## Live deployment completed — November 16, 2026

@@ -1,0 +1,120 @@
+---
+- name: Require the current NUC and existing reviewed interface profiles
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == gateway_topology.controller.name
+      - gateway_network.private_connection_uuid | length == 36
+      - gateway_network.uplink_connection_uuid | length == 36
+
+- name: Persist management of only the two reviewed Ethernet interfaces
+  ansible.builtin.copy:
+    dest: /etc/NetworkManager/conf.d/10-globally-managed-devices.conf
+    mode: "0644"
+    backup: true
+    content: |
+      # Preserve the vendor exclusions, with explicit exceptions for the NUC's saved wired profiles.
+      [keyfile]
+      unmanaged-devices={{ ['*', 'except:type:wifi', 'except:type:gsm', 'except:type:cdma',
+        'except:interface-name:' ~ gateway_firewall.nuc_private_interface,
+        'except:interface-name:' ~ gateway_firewall.nuc_uplink_interface] | join(',') }}
+  register: nuc_gateway_management_config
+
+- name: Read the effective NetworkManager configuration without displaying unrelated settings
+  ansible.builtin.command:
+    argv: [/usr/sbin/NetworkManager, --print-config]
+  register: nuc_gateway_effective_config
+  changed_when: false
+  no_log: true
+
+- name: Verify both wired interfaces have persistent management exceptions
+  ansible.builtin.assert:
+    that:
+      - "('except:interface-name:' ~ gateway_firewall.nuc_private_interface) in nuc_gateway_effective_config.stdout"
+      - "('except:interface-name:' ~ gateway_firewall.nuc_uplink_interface) in nuc_gateway_effective_config.stdout"
+
+- name: Reload configuration without restarting NetworkManager or connections
+  ansible.builtin.command: nmcli general reload
+  # Apply the management policy before starting the dependent readiness unit.
+  changed_when: true
+  when: nuc_gateway_management_config.changed  # noqa: no-handler
+
+- name: Create the reviewed network-ready helper directory
+  ansible.builtin.file:
+    path: /opt/phoenix-gateway
+    state: directory
+    mode: "0755"
+
+- name: Install the bounded saved-profile activation helper
+  ansible.builtin.copy:
+    src: ensure_network.py
+    dest: /opt/phoenix-gateway/ensure_network.py
+    mode: "0755"
+
+- name: Record only the existing profile identities and expected addresses
+  ansible.builtin.copy:
+    dest: /opt/phoenix-gateway/network.json
+    mode: "0644"
+    content: >-
+      {{ [{'interface': gateway_firewall.nuc_private_interface,
+           'uuid': gateway_network.private_connection_uuid,
+           'address': gateway_topology.controller.address ~ '/' ~ gateway_firewall.private_network.split('/')[1]},
+          {'interface': gateway_firewall.nuc_uplink_interface,
+           'uuid': gateway_network.uplink_connection_uuid,
+           'address': gateway_firewall.nuc_uplink_address}] | to_nice_json }}
+
+- name: Install the network-ready boot dependency
+  ansible.builtin.copy:
+    dest: /etc/systemd/system/phoenix-gateway-network-ready.service
+    mode: "0644"
+    content: |
+      [Unit]
+      Description=Activate reviewed NUC wired profiles before cluster DHCP and DNS
+      Wants=NetworkManager.service
+      After=NetworkManager.service
+      Before=isc-dhcp-server.service dnsmasq.service
+      [Service]
+      Type=oneshot
+      ExecStart=/usr/bin/python3 /opt/phoenix-gateway/ensure_network.py /opt/phoenix-gateway/network.json
+      RemainAfterExit=yes
+      TimeoutStartSec=80
+      [Install]
+      WantedBy=multi-user.target
+
+- name: Create DHCP and DNS drop-in directories
+  ansible.builtin.file:
+    path: "/etc/systemd/system/{{ item }}.service.d"
+    state: directory
+    mode: "0755"
+  loop: [isc-dhcp-server, dnsmasq]
+
+- name: Make DHCP and DNS wait for actual configured interface addresses
+  ansible.builtin.copy:
+    dest: "/etc/systemd/system/{{ item }}.service.d/phoenix-network-ready.conf"
+    mode: "0644"
+    content: |
+      [Unit]
+      Requires=phoenix-gateway-network-ready.service
+      After=phoenix-gateway-network-ready.service
+      [Service]
+      Restart=on-failure
+      RestartSec=5
+  loop: [isc-dhcp-server, dnsmasq]
+
+- name: Validate the helper and service unit
+  ansible.builtin.command:
+    argv: [systemd-analyze, verify, /etc/systemd/system/phoenix-gateway-network-ready.service]
+  changed_when: false
+
+- name: Enable the address readiness check without interrupting working connections
+  ansible.builtin.systemd_service:
+    name: phoenix-gateway-network-ready
+    daemon_reload: true
+    enabled: true
+    state: started
+
+- name: Ensure DHCP and DNS are running after address readiness
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    enabled: true
+    state: started
+  loop: [isc-dhcp-server, dnsmasq]

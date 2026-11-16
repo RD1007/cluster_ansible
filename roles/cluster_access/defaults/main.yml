@@ -5,7 +5,8 @@ cluster_access_admin_user: gatech
 cluster_access_admin_group: >-
   {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).access.admin_group
      if slurm_installation_owner | default('ubuntu-packages') == 'partner-source' else 'cluster-admins' }}
-cluster_access_storage: cxl09
+cluster_access_storage: >-
+  {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).shared_storage.server }}
 cluster_access_team_paths: [/projects/phoenix]
 cluster_access_apps_root: /projects/apps
 cluster_access_team_group: phoenix

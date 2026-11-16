@@ -1,0 +1,126 @@
+---
+- name: Require the shared-home server before generating personal inter-node keys
+  ansible.builtin.assert:
+    that: inventory_hostname == users_ssh_shared_profile.home_storage.server
+
+- name: Preserve private personal SSH directories
+  ansible.builtin.file:
+    path: "/shared/home/{{ item.name }}/.ssh"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0700"
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Inspect existing private keys without reading or hashing their contents
+  ansible.builtin.stat:
+    path: "/shared/home/{{ item.name }}/.ssh/id_ed25519"
+    get_checksum: false
+    get_mime: false
+    get_attributes: false
+    follow: false
+  loop: "{{ users_ssh_users }}"
+  register: users_ssh_existing_private_keys
+  no_log: true
+
+- name: Refuse existing private-key symlinks or incorrect ownership
+  ansible.builtin.assert:
+    that:
+      - >-
+        not item.stat.exists or (item.stat.isreg | default(false) and
+        not item.stat.islnk | default(false) and item.stat.uid == item.item.uid | int)
+  loop: "{{ users_ssh_existing_private_keys.results }}"
+  no_log: true
+
+- name: Generate a new keypair only where no private key exists
+  community.crypto.openssh_keypair:
+    path: "/shared/home/{{ item.item.name }}/.ssh/id_ed25519"
+    type: ed25519
+    owner: "{{ item.item.name }}"
+    group: "{{ item.item.name }}"
+    mode: "0600"
+    comment: "{{ item.item.name }}@phoenix-shared-home"
+    regenerate: never
+  loop: "{{ users_ssh_existing_private_keys.results }}"
+  when: not item.stat.exists
+  no_log: true
+
+- name: Enforce private key permissions without replacing existing keys
+  ansible.builtin.file:
+    path: "/shared/home/{{ item.name }}/.ssh/id_ed25519"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Read only the public half of each keypair
+  ansible.builtin.slurp:
+    src: "/shared/home/{{ item.name }}/.ssh/id_ed25519.pub"
+  loop: "{{ users_ssh_users }}"
+  register: users_ssh_shared_public_keys
+  no_log: true
+
+- name: Authorize each inter-node key for its own account while preserving laptop keys
+  ansible.posix.authorized_key:
+    user: "{{ item.item.name }}"
+    key: "{{ item.content | b64decode }}"
+    state: present
+    exclusive: false
+  loop: "{{ users_ssh_shared_public_keys.results }}"
+  no_log: true
+
+- name: Trust host keys read through the existing authenticated administrator transport
+  ansible.builtin.known_hosts:
+    path: "/shared/home/{{ item.0.name }}/.ssh/known_hosts"
+    name: "{{ item.1.name }}"
+    key: >-
+      {{ (([item.1.name, item.1.address, item.1.name ~ '.' ~ users_ssh_shared_profile.domain]
+          + item.1.aliases | default([])) | unique | join(',')) ~ ' ' ~
+          (hostvars[item.1.name].users_ssh_authenticated_hostkey.content | b64decode | trim) }}
+    state: present
+  loop: "{{ users_ssh_users | product([users_ssh_shared_profile.controller] + users_ssh_shared_profile.nodes) | list }}"
+  loop_control:
+    label: "{{ item.0.name }} -> {{ item.1.name }}"
+  when: hostvars[item.1.name].users_ssh_authenticated_hostkey is defined
+
+- name: Give each user ownership of their known-host file
+  ansible.builtin.file:
+    path: "/shared/home/{{ item.name }}/.ssh/known_hosts"
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0600"
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Verify private-key authentication as each personal account on the NUC
+  ansible.builtin.command:
+    argv:
+      - runuser
+      - -u
+      - "{{ item.name }}"
+      - --
+      - ssh
+      - -o
+      - BatchMode=yes
+      - -o
+      - StrictHostKeyChecking=yes
+      - -o
+      - IdentitiesOnly=yes
+      - -o
+      - ConnectTimeout=5
+      - -i
+      - "/shared/home/{{ item.name }}/.ssh/id_ed25519"
+      - "{{ item.name }}@{{ users_ssh_shared_profile.controller.address }}"
+      - id
+      - -u
+  loop: "{{ users_ssh_users }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: users_ssh_shared_login
+  changed_when: false
+  failed_when: users_ssh_shared_login.rc != 0 or users_ssh_shared_login.stdout | trim != item.uid | string

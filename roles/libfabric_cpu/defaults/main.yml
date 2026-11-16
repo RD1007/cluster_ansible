@@ -12,3 +12,5 @@ libfabric_cpu_build_packages:
   - libnuma-dev
   - uuid-dev
   - libibverbs-dev
+
+libfabric_cpu_configure_args: [--enable-opx=yes, --without-cuda]

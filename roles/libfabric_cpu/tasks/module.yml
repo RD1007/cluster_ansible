@@ -1,0 +1,6 @@
+---
+- name: Deploy the libfabric-cpu modulefile
+  ansible.builtin.template:
+    src: libfabric-cpu.lua.j2
+    dest: "{{ lmod_modulefiles_dir }}/{{ libfabric_cpu_module_name }}.lua"
+    mode: "0644"

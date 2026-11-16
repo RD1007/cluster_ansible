@@ -1,0 +1,14 @@
+---
+- name: Keep saved NUC Ethernet profiles managed and start DNS and DHCP after addresses exist
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars:
+    gateway_topology: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/competition-cluster.json') | from_json }}"
+    gateway_firewall: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/firewall-current.json') | from_json }}"
+    gateway_network: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/nuc-network.json') | from_json }}"
+  tasks:
+    - name: Apply only persistent interface management and service startup ordering
+      ansible.builtin.include_role:
+        name: nuc_gateway
+        tasks_from: boot_network

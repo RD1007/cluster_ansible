@@ -12,9 +12,11 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('mode', choices=['before', 'after'])
 parser.add_argument('users_json')
 parser.add_argument('home_profile_json')
+parser.add_argument('storage_profile_json')
 args = parser.parse_args()
 users = json.loads(args.users_json)
 home_profile = json.loads(args.home_profile_json)
+storage_profile = json.loads(args.storage_profile_json)
 assert os.uname().nodename.split('.')[0] == 'brainard-6'
 assert len({u['uid'] for u in users}) == len(users)
 assert len({u['gid'] for u in users}) == len(users)
@@ -31,13 +33,11 @@ for u in users:
 for entry in grp.getgrall():
     if entry.gr_gid == 20000 or entry.gr_name == 'phoenix':
         assert entry.gr_name == 'phoenix' and entry.gr_gid == 20000, 'Project group identity conflict'
-assert os.path.ismount(home_profile['mount_path']), 'Shared homes are not mounted'
+subprocess.run(['findmnt', '-rn', '-M', home_profile['mount_path']], check=True, capture_output=True, timeout=5)
 assert os.path.samefile(home_profile['mount_path'], home_profile['export_path']), 'NUC home bind points at the wrong backing directory'
-for target, expected in [('/projects', 'cxl09:/srv/cxl/projects')]:
-    result = subprocess.run(['findmnt', '-J', '-M', target], capture_output=True, text=True, check=True)
-    mount = json.loads(result.stdout)['filesystems'][0]
-    assert mount['source'] in [expected, expected.replace('cxl09:', '10.0.0.9:')]
-    assert mount['fstype'] in ['nfs', 'nfs4'] and 'rw' in mount['options'].split(',')
+project_profile = next(s for s in storage_profile['shares'] if s['name'] == 'projects')
+subprocess.run(['findmnt', '-rn', '-M', project_profile['mount_path']], check=True, capture_output=True, timeout=5)
+assert os.path.samefile(project_profile['mount_path'], project_profile['export_path']), 'Wrong project backing path'
 probe = r'''
 import json,os,pathlib,stat,sys
 u=json.loads(sys.argv[1]); others=json.loads(sys.argv[2])

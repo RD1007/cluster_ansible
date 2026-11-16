@@ -1,0 +1,20 @@
+enrolled_xxx:
+  name: xxx
+  uid: 30000
+  gid: 30000
+  kind: guest
+  pubkey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOUxhprHqrdvXqZmE9qwhOg0nAMnlhCTDPiQPSvHfI4f
+    ryan@ryan-framework-16
+  software_groups: []
+  limits:
+    cpus_per_job: 1
+    cpus_total: 1
+    memory_mb_per_job: 2048
+    memory_mb_total: 2048
+    gpus_per_job: 0
+    gpus_total: 0
+    running_jobs: 1
+    submitted_jobs: 3
+    wall_minutes: 30
+    partitions:
+      - compute

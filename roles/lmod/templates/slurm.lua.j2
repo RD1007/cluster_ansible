@@ -1,0 +1,9 @@
+-- Managed by Ansible. Selects the verified source Slurm installation.
+help([[Slurm {{ slurm_source_version }} at {{ slurm_source_prefix }}. Controller: {{ slurm_source_controller }}.]])
+whatis("Description: Slurm {{ slurm_source_version }}")
+family("slurm")
+local prefix = "{{ slurm_source_prefix }}"
+prepend_path("PATH", pathJoin(prefix, "bin"))
+prepend_path("PATH", pathJoin(prefix, "sbin"))
+setenv("SLURM_HOME", prefix)
+setenv("SLURM_CONF", "/etc/slurm/slurm.conf")

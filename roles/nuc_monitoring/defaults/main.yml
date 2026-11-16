@@ -26,5 +26,7 @@ nuc_monitoring_slurm_source_enabled: false
 nuc_monitoring_config_scope: full
 
 nuc_monitoring_pdu_address: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/monitoring-policy.json') | from_json).pdu.address }}"
+nuc_monitoring_pdu_scrape_interval: 1s
+nuc_monitoring_pdu_scrape_timeout: 900ms
 
 nuc_monitoring_config_notify: Reload booth Prometheus

@@ -47,7 +47,7 @@
           - slurmd
           - "{{ slurm_source_prefix }}"
       register: storage_refresh_slurmd
-      changed_when: (storage_refresh_slurmd.stdout | from_json).changed
+      changed_when: (storage_refresh_slurmd.stdout | default('{}', true) | from_json).changed | default(false)
 
 - name: Refresh stale controller and accounting daemon mappings without touching MariaDB
   hosts: nuc
@@ -65,4 +65,4 @@
           - "{{ slurm_source_prefix }}"
       loop: [slurmdbd, slurmctld]
       register: storage_refresh_head
-      changed_when: (storage_refresh_head.stdout | from_json).changed
+      changed_when: (storage_refresh_head.stdout | default('{}', true) | from_json).changed | default(false)

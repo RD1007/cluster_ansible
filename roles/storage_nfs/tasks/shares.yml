@@ -60,11 +60,11 @@
 
 - name: Identify mounted shares before touching client mount-point permissions
   ansible.builtin.command:
-    argv: [mountpoint, -q, "{{ item.mount_path }}"]
+    argv: [findmnt, -rn, -M, "{{ item.mount_path }}", -o, TARGET]
   loop: "{{ storage_nfs_shares }}"
   register: storage_nfs_mountpoint_checks
   changed_when: false
-  failed_when: storage_nfs_mountpoint_checks.rc not in [0, 32]
+  failed_when: storage_nfs_mountpoint_checks.rc not in [0, 1]
 
 - name: Create unmounted client mount points without changing root-squashed server permissions
   ansible.builtin.include_role:

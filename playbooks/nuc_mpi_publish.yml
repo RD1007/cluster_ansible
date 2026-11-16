@@ -1,0 +1,46 @@
+---
+- name: Publish the validated staged MPI toolchain on the NUC
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  vars:
+    mpi_common: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml }}"
+    mpi_cxl: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../vars/software-cxl.yml') | from_yaml }}"
+    sw: "{{ mpi_common.sw | combine(mpi_cxl.sw) }}"
+  tasks:
+    - name: Require an explicitly reviewed ready staging directory
+      ansible.builtin.assert:
+        that:
+          - mpi_publish_stage | default('') is match('^/srv/phoenix/projects/phoenix/\.software-builds/mpi-[a-z0-9_]+$')
+    - name: Verify every file and publish without replacing conflicting live software
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/shared_toolchains/files/publish.py') }}"
+          - "{{ mpi_publish_stage }}"
+          - "{{ {'gcc_version': sw.gcc.version, 'mpi_version': sw.openmpi.version, 'mpi_sha256': sw.openmpi.sha256} | to_json }}"
+      register: mpi_published
+      changed_when: (mpi_published.stdout | from_json).changed
+    - name: Make the CPU libfabric usable by NUC MPI client tools without exporting it to GPU jobs
+      ansible.builtin.copy:
+        dest: /etc/ld.so.conf.d/phoenix-libfabric-cpu.conf
+        content: "/apps/libfabric-nocuda/lib\n"
+        mode: "0644"
+      register: mpi_nuc_loader_config
+    - name: Refresh the NUC runtime loader cache
+      ansible.builtin.command: ldconfig
+      changed_when: true
+      when: mpi_published.changed or mpi_nuc_loader_config.changed
+    - name: Check the published runtime dependencies on the NUC
+      ansible.builtin.command:
+        argv: [ldd, "{{ item }}"]
+      loop:
+        - /apps/libfabric-nocuda/bin/fi_info
+        - "/apps/openmpi/{{ sw.openmpi.version }}/bin/mpirun"
+        - "/apps/openmpi/{{ sw.openmpi.version }}/bin/mpicc"
+      register: mpi_nuc_dependencies
+      changed_when: false
+      failed_when: mpi_nuc_dependencies.rc != 0 or 'not found' in mpi_nuc_dependencies.stdout

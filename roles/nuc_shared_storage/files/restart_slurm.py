@@ -30,9 +30,20 @@ def main():
                     print(json.dumps({'unit': unit, 'changed': False, 'pid': old, 'mount_current': True}))
                     return
                 break
-    subprocess.run(['systemctl', '--no-block', 'restart', unit], check=True, timeout=8)
+    subprocess.run(['systemctl', '--no-block', 'stop', unit], check=True, timeout=8)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        if properties(unit)['ActiveState'] in ['inactive', 'failed']:
+            break
+        time.sleep(0.5)
+    # KillMode=process can leave forked workers holding the listening socket.
+    # The playbook excludes active teammate jobs before this maintenance.
+    killed = subprocess.run(['systemctl', 'kill', '--kill-whom=all', '--signal=SIGKILL', unit],
+                            capture_output=True, timeout=5)
+    forced = killed.returncode == 0
+    time.sleep(0.5)
+    subprocess.run(['systemctl', '--no-block', 'start', unit], check=True, timeout=8)
     start = time.monotonic()
-    forced = False
     while time.monotonic() - start < 50:
         status = properties(unit)
         if status['ActiveState'] == 'active' and int(status['MainPID']) and int(status['MainPID']) != old:

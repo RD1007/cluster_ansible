@@ -58,6 +58,13 @@
         project_groups_projects:
           - {name: phoenix, gid: 20000, path: /srv/phoenix/projects/phoenix}
           - {name: phoenix, gid: 20000, path: /srv/phoenix/projects/apps}
+    - name: Create the shared module search root without advertising missing toolchains
+      ansible.builtin.file:
+        path: /srv/phoenix/projects/apps/modulefiles
+        state: directory
+        owner: root
+        group: phoenix
+        mode: "2750"
     - name: Clearly identify the fresh project directory and retained recovery source
       ansible.builtin.copy:
         dest: /srv/phoenix/projects/phoenix/RECOVERY-NOTE.txt

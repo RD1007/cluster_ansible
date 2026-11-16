@@ -4,6 +4,13 @@
   gather_facts: false
   tags: [always]
   tasks:
+    - name: Refuse the historical three-node deployment after NUC storage migration
+      ansible.builtin.assert:
+        that:
+          - (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/competition-cluster.json') | from_json).storage == 'cxl09'
+        fail_msg: >-
+          This inventory describes the historical cxl09 storage/controller layout.
+          Use inventories/cn5000 and the current NUC storage/source-Slurm maintenance playbooks.
     - name: Require the reviewed three-node inventory without a managed jump host
       ansible.builtin.assert:
         that:

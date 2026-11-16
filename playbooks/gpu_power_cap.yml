@@ -13,13 +13,14 @@
     slurm_power_prolog_script: /usr/local/sbin/scc26-slurm-power-prolog.sh
     slurm_power_epilog_script: /usr/local/sbin/scc26-slurm-power-epilog.sh
   tasks:
-    - name: Require explicit approval and the reviewed three-node GPU fleet
+    - name: Require explicit approval and only reviewed GPU nodes
       ansible.builtin.assert:
         that:
           - gpu_power_cap_apply | default(false) | bool
-          - ansible_play_hosts_all | sort == ['cxl05', 'cxl07', 'cxl09']
-          - gpu_power_cap | int == 500
-        fail_msg: Use the reviewed cn5000 inventory and explicit gpu_power_cap_apply=true only after approval.
+          - ansible_play_hosts_all | length > 0
+          - ansible_play_hosts_all | difference(['cxl05', 'cxl07', 'cxl09']) | length == 0
+          - gpu_power_cap | int == 600
+        fail_msg: Use the reviewed cn5000 inventory, limit to available reviewed nodes, and set gpu_power_cap_apply=true only after approval.
 
     - name: Validate every GPU supports the requested cap before changing any node
       ansible.builtin.command:

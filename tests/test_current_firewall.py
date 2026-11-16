@@ -51,7 +51,7 @@ class CurrentFirewallTests(unittest.TestCase):
         for host, interface in [('brainard-6','enp86s0'),('cxl09','eno1np0')]:
             p=self.plan(host)
             for port in (111,2049,50000):
-                self.assertTrue(accepts(p,interface,'10.0.0.5',port))
+                self.assertEqual(accepts(p,interface,'10.0.0.5',port), port != 111 or host == 'brainard-6' or host == TOPOLOGY['storage'])
                 self.assertEqual(accepts(p,interface,'10.0.1.10',port), host == 'brainard-6' and port == 2049)
 
     def test_dhcp_allows_initial_source_without_lease(self):

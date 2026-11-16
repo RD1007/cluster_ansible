@@ -1,5 +1,8 @@
 # Slurm 26.05.6 source deployment and recovery
 
+Storage update: `/utilities` and `/projects` now come from the NUC; cxl09 is
+offline and its old data is pending recovery. See [current storage recovery](30-nuc-shared-storage.md).
+
 The source migration completed on November 16, 2026. Jobs use Slurm 26.05.6
 from `/utilities/slurm/26.05.6`. The earlier 25.11 preparation notes describe
 historical state, not work that still needs deploying. Do not repeat the one-time

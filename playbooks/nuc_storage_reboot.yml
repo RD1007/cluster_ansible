@@ -1,0 +1,40 @@
+---
+- name: Reboot only the approved NUC after validating its local storage and boot configuration
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/shared-storage.yml]
+  tasks:
+    - name: Require explicit approval of this NUC interruption
+      ansible.builtin.assert:
+        that:
+          - nuc_storage_reboot_approved | default(false) | bool
+          - inventory_hostname == 'brainard-6'
+    - name: Require local bind mounts and no remaining dependency on cxl09 in fstab
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - |
+            import os, pathlib, subprocess
+            for mount, backing in [('/shared/home','/srv/phoenix/home'),('/projects','/srv/phoenix/projects'),('/utilities','/srv/phoenix/utilities')]:
+                subprocess.run(['findmnt','-rn','-M',mount],check=True,capture_output=True,timeout=5)
+                assert os.path.samefile(mount,backing), mount
+            fstab=pathlib.Path('/etc/fstab').read_text()
+            assert 'cxl09:' not in fstab and '10.0.0.9:' not in fstab
+      changed_when: false
+    - name: Reboot the NUC and wait for a changed boot ID and recovered SSH
+      ansible.builtin.reboot:
+        reboot_timeout: 420
+        connect_timeout: 5
+        post_reboot_delay: 10
+        msg: Approved reboot to clear retired cxl09 NFS references after storage recovery
+    - name: Verify gateway storage and monitoring recover automatically
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [isc-dhcp-server, dnsmasq, nfs-server, munge, mariadb, prometheus, grafana-server]
+      register: nuc_storage_boot_service
+      changed_when: false
+      until: nuc_storage_boot_service.rc == 0
+      retries: 8
+      delay: 3

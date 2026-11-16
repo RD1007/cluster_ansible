@@ -2,25 +2,30 @@
 
 ## Approved cap and deployment status
 
-The approved competition override is **500 W per GPU**. It was deployed on
-November 16, 2026, and verified on all twelve GPUs across cxl05/cxl07/cxl09.
-The pre-change live readings were 600 W following recent reboots, despite the
-previous repository policy of 450 W. The new boot unit and job-start prolog
-reassert 500 W. No reboot, Slurm restart or NVIDIA persistence restart was needed.
+The approved competition override is **600 W per GPU**. It was deployed on
+November 16, 2026, and verified on all eight GPUs across cxl05/cxl07.
+cxl09 was down and excluded from this rollout; its last verified policy was
+500 W per GPU. The boot unit and job-start prolog on cxl05/cxl07 reassert
+600 W. No reboot, Slurm restart or NVIDIA persistence restart was needed.
 
 The dedicated deployment changes only power scripts and their boot service:
 
 ```bash
-ansible-playbook -i inventories/cn5000 playbooks/gpu_power_cap.yml -e gpu_power_cap_apply=true
+ansible-playbook -i inventories/cn5000 playbooks/gpu_power_cap.yml --limit cxl05,cxl07 -e gpu_power_cap_apply=true
 ```
 
 This requires explicit approval and checks all GPU-supported ranges before
 changing any node. It saves previous limits and prologs in private
-`/var/backups/phoenix-gpu-cap-*` directories. The role verifies all twelve limits,
+`/var/backups/phoenix-gpu-cap-*` directories. The playbook verifies all selected GPU limits,
 boot service enablement and unchanged scheduler/authentication process IDs.
 HPL reads the same `gpu_power_cap` value. The separate legacy CXL inventory
 still disables broad automatic GPU management; use the dedicated playbook above,
 not the driver/CUDA installation playbook, for the delivered source-built cluster.
+
+Recovery snapshots for this rollout: cxl05
+`/var/backups/phoenix-gpu-cap-30j6qyyx`, cxl07
+`/var/backups/phoenix-gpu-cap-_gu62wqy`. Update cxl09 separately when it returns;
+the shared repository setting does not update an offline node.
 
 ## Budget-derived fallback
 
@@ -28,14 +33,15 @@ not the driver/CUDA installation playbook, for the delivered source-built cluste
 gpu_power_cap_budget = ((budget * (1-margin) - switch) * (1-derate) - cpu_total - platform_reserve) / gpu_count
                      = ((10000 * 0.90 - 256) * 0.94 - 1920 - 1992) / 12
                      = 359 W        clamped to [gpu_min_watts, gpu_max_watts] = [300, 600]
-gpu_power_cap        = gpu_power_cap_override_watts if set (500 W approved, 2026-11-16)
+gpu_power_cap        = gpu_power_cap_override_watts if set (600 W approved, 2026-11-16)
                        else min(gpu_power_cap_budget, gpu_thermal_cap_watts) = min(359, 300) = 300 W
-                     = 500 W   (what the deployed boot and job-start scripts apply)
+                     = 600 W   (what the deployed boot and job-start scripts apply on cxl05/cxl07)
 ```
 
 The previous 450 W policy was tested experimentally against the PDU; the
-500 W policy is applied and verified, but has not been full-load tested. Raising all twelve
-caps by 50 W permits 600 W more aggregate GPU draw. The override does not prove
+600 W policy is applied and verified on cxl05/cxl07, but has not been full-load tested.
+Raising these eight caps from 500 W to 600 W permits 800 W more aggregate GPU draw.
+The override does not prove
 that a workload fits the 10 kW rack budget; the PDU remains authoritative.
 An empty `gpu_power_cap_override_watts` returns to the computed fallback.
 

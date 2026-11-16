@@ -8,7 +8,7 @@
 
 - name: Require mounted shared homes before creating any account
   ansible.builtin.command:
-    argv: [mountpoint, -q, "{{ cluster_accounts_home_root }}"]
+    argv: [findmnt, -rn, -M, "{{ cluster_accounts_home_root }}", -o, TARGET]
   changed_when: false
 
 - name: Read all existing user and group identities before making changes

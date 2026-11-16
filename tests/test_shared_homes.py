@@ -4,6 +4,7 @@ import importlib.util
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 spec = importlib.util.spec_from_file_location('homes', ROOT / 'roles/shared_homes/files/mount_transition.py')
@@ -34,9 +35,12 @@ class HomeMountTests(unittest.TestCase):
         self.assertEqual(homes.classify({'source': '/dev/md0[/srv/cxl/home]', 'fstype': 'ext4'}, PROFILE, False), 'retired')
 
     def test_current_server_requires_same_backing_directory(self):
-        with tempfile.TemporaryDirectory() as d:
-            profile = dict(PROFILE, export_path=d, mount_path=d)
-            self.assertEqual(homes.classify({'source': '/dev/root', 'fstype': 'ext4'}, profile, True), 'current')
+        with patch.object(homes.Path, 'exists', return_value=True):
+            with patch.object(homes.os.path, 'samefile', return_value=True):
+                self.assertEqual(homes.classify({'source': '/dev/root', 'fstype': 'ext4'}, PROFILE, True), 'current')
+            with patch.object(homes.os.path, 'samefile', return_value=False), self.assertRaises(ValueError):
+                homes.classify({'source': '/dev/root', 'fstype': 'ext4'}, PROFILE, True)
+
 
 
 

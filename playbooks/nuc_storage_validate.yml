@@ -1,0 +1,60 @@
+---
+- name: Require the recovered controller and accounting services
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Verify controller and database daemons are running
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "{{ item }}"]
+      loop: [munge, mariadb, slurmdbd, slurmctld]
+      changed_when: false
+    - name: Require a responding sole controller
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", ping]
+      register: storage_validated_ping
+      changed_when: false
+      failed_when: storage_validated_ping.rc != 0 or 'is UP' not in storage_validated_ping.stdout
+
+- name: Validate actual health and executable dependencies on available compute nodes
+  hosts: compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require working health checks against the new shares
+      ansible.builtin.command:
+        argv: [timeout, '25', /usr/sbin/nhc]
+      environment:
+        PATH: "{{ slurm_source_prefix }}/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+      changed_when: false
+    - name: Check recovered daemon shared libraries
+      ansible.builtin.command:
+        argv: [ldd, "{{ slurm_source_prefix }}/sbin/slurmd"]
+      register: storage_validated_libraries
+      changed_when: false
+      failed_when: storage_validated_libraries.rc != 0 or 'not found' in storage_validated_libraries.stdout
+
+- name: Resume only drains created for this storage maintenance
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Read current reasons without clearing another administrator's drain
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", show, node, "{{ item }}", -o]
+      loop: [cxl05, cxl07]
+      register: storage_validated_nodes
+      changed_when: false
+    - name: Resume the available nodes only after successful health checks
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", update, "NodeName={{ item.item }}", State=RESUME]
+      loop: "{{ storage_validated_nodes.results }}"
+      loop_control:
+        label: "{{ item.item }}"
+      when: "'Reason=storage-migration-maintenance' in item.stdout"
+      changed_when: true

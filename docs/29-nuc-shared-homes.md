@@ -1,5 +1,9 @@
 # NUC shared homes — November 16, 2026
 
+Subsequent update: projects and shared Slurm software also moved to the NUC.
+See [current shared-storage recovery](30-nuc-shared-storage.md). The home-only
+limitations below describe the initial stage of that migration.
+
 cxl09 lost management connectivity after hardware changes. The operator approved
 fresh temporary homes, with recovery of old files deferred until cxl09 returns.
 No old home data was copied, deleted, or overwritten on cxl09.

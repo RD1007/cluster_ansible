@@ -7,3 +7,5 @@ nuc_accounts_home_root: /shared/home
 nuc_accounts_home_profile: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).home_storage }}"
 nuc_accounts_project_group: phoenix
 nuc_accounts_project_gid: 20000
+
+nuc_accounts_storage_profile: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).shared_storage }}"

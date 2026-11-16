@@ -88,7 +88,7 @@ for url in ('http://archive.ubuntu.com/ubuntu/dists/resolute/Release','https://d
  assert passed,(url,last)
 result['internet']=True
 for path in ('/shared/home','/projects','/utilities'):
- r=subprocess.run(['mountpoint','-q',path]);assert r.returncode==0,path
+ r=subprocess.run(['findmnt','-rn','-M',path,'-o','TARGET'],stdout=subprocess.DEVNULL);assert r.returncode==0,path
 result['storage']=True
 print(json.dumps(result))
 '''

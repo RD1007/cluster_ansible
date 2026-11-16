@@ -1,0 +1,17 @@
+---
+- name: Create the verified OpenMPI module category
+  ansible.builtin.file:
+    path: "{{ lmod_modulefiles_dir }}/openmpi"
+    state: directory
+    owner: root
+    group: phoenix
+    mode: "0750"
+
+- name: Publish the production OpenMPI module against the original GCC and CUDA versions
+  ansible.builtin.template:
+    src: openmpi.lua.j2
+    dest: "{{ lmod_modulefiles_dir }}/openmpi/{{ sw.openmpi.version }}.lua"
+    owner: root
+    group: phoenix
+    mode: "0640"
+    backup: true

@@ -1,0 +1,40 @@
+---
+- name: Publish modules for verified rebuilt MPI and CPU fabric
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars:
+    mpi_common: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/software-common.yml') | from_yaml }}"
+    mpi_cxl: "{{ lookup('ansible.builtin.template', playbook_dir ~ '/../vars/software-cxl.yml') | from_yaml }}"
+    sw: "{{ mpi_common.sw | combine(mpi_cxl.sw) }}"
+    lmod_modulefiles_dir: /apps/modulefiles
+    lmod_cuda_version: '13.3'
+    lmod_disable_gdrcopy: "{{ not (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/opa-runtime.json') | from_json).openmpi_gdrcopy }}"
+  tasks:
+    - name: Require the published MPI executable and CPU provider before advertising them
+      ansible.builtin.command:
+        argv: [test, -x, "{{ item }}"]
+      loop: ["/apps/openmpi/{{ sw.openmpi.version }}/bin/mpirun", /apps/libfabric-nocuda/bin/fi_info]
+      changed_when: false
+    - name: Publish OpenMPI through the existing Lmod template
+      ansible.builtin.include_role:
+        name: lmod
+        tasks_from: mpi
+    - name: Publish CPU-only libfabric through its existing module template
+      ansible.builtin.include_role:
+        name: libfabric_cpu
+        tasks_from: module
+    - name: Verify ordinary-user module loading and runtime versions
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - -u
+          - rdillon9
+          - --
+          - bash
+          - -lc
+          - >-
+            set -eu; module load openmpi/{{ sw.openmpi.version }} libfabric-cpu;
+            module list; mpirun --version; mpicc --showme:command; fi_info -l
+      changed_when: false

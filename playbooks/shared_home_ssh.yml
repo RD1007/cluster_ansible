@@ -1,0 +1,24 @@
+---
+- name: Read public host keys through the already trusted administrator SSH connections
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: Read only the public server host key
+      ansible.builtin.slurp:
+        src: /etc/ssh/ssh_host_ed25519_key.pub
+      register: users_ssh_authenticated_hostkey
+
+- name: Generate personal inter-node keys in the shared homes without moving any laptop keys
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars:
+    users_ssh_shared_profile: "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../vars/competition-cluster.json') | from_json }}"
+    users_ssh_users: "{{ (lookup('ansible.builtin.file', playbook_dir ~ '/../vars/team-identities.json') | from_json).users }}"
+  tasks:
+    - name: Manage shared-home keypairs through the existing SSH role
+      ansible.builtin.include_role:
+        name: users_ssh
+        tasks_from: shared_keys

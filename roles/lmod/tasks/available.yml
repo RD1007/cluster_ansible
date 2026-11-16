@@ -1,0 +1,29 @@
+---
+- name: Require the reviewed module server and detected tool versions
+  ansible.builtin.assert:
+    that:
+      - inventory_hostname == slurm_source_storage_name
+      - lmod_available_gcc_version is match('^[0-9]+\.[0-9]+\.[0-9]+$')
+      - lmod_cuda_version is match('^[0-9]+\.[0-9]+$')
+
+- name: Create module categories for verified existing tools
+  ansible.builtin.file:
+    path: "{{ lmod_modulefiles_dir }}/{{ item }}"
+    state: directory
+    owner: root
+    group: phoenix
+    mode: "0750"
+  loop: [gcc, cuda, slurm]
+
+- name: Publish versioned modules without installing or replacing any software
+  ansible.builtin.template:
+    src: "{{ item.template }}"
+    dest: "{{ lmod_modulefiles_dir }}/{{ item.name }}/{{ item.version }}.lua"
+    owner: root
+    group: phoenix
+    mode: "0640"
+    backup: true
+  loop:
+    - {name: gcc, version: "{{ lmod_available_gcc_version }}", template: gcc.lua.j2}
+    - {name: cuda, version: "{{ lmod_cuda_version }}", template: cuda.lua.j2}
+    - {name: slurm, version: "{{ slurm_source_version }}", template: slurm.lua.j2}

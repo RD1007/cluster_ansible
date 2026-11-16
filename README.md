@@ -15,8 +15,10 @@ numbered doc per subsystem.
 
 The active competition cluster uses **brainard-6 at 10.0.0.1** as login node,
 Slurm controller/accounting host and monitoring server. cxl05/cxl07/cxl09 are
-compute nodes. The NUC now serves private homes; cxl09 retains projects and
-shared software. See [the home migration and recovery notes](docs/29-nuc-shared-homes.md).
+compute nodes. The NUC now serves homes, projects and shared Slurm software.
+Old cxl09 user/application data remains pending recovery. Core GCC/MPI software
+has been rebuilt on the NUC; see [shared toolchains and SSH](docs/31-shared-toolchains-and-ssh.md)
+and [storage recovery](docs/30-nuc-shared-storage.md).
 **Slurm 26.05.6 is installed from
 source** under `/utilities/slurm/26.05.6`. Use the
 [current Slurm operating and recovery runbook](docs/27-slurm-source-migration.md)
@@ -96,6 +98,6 @@ migration is implied by consolidation.
 All three HPL paths are retained: `roles/benchmarks`, `hpl-ansible`, and the
 native `scripts/hpl-hetero` / `scripts/hpl-mxp` installers. Container and native
 release pins describe different artifacts. Standalone HPL keeps its historical
-450 W default; the competition hardware profile explicitly supplies 500 W.
+450 W default; the competition hardware profile explicitly supplies 600 W.
 Migration receipts, recovery snapshots, independently reviewed safety checks,
 and historical site data keep the values they recorded.
