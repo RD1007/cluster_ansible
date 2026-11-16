@@ -3,10 +3,14 @@
   ansible.builtin.stat:
     path: "{{ gcc_openmpi_openmpi_prefix }}/bin/mpirun"
   register: gcc_openmpi_openmpi_stat
+  become: true
+  become_user: "{{ gcc_openmpi_install_user }}"
 
 - name: Download, build, and install OpenMPI
   when: not gcc_openmpi_openmpi_stat.stat.exists
   become: true
+  # Downloads, builds in /tmp and installs as the user that can write /apps
+  become_user: "{{ gcc_openmpi_install_user }}"
   block:
     - name: Download the OpenMPI source tarball
       ansible.builtin.get_url:
@@ -21,8 +25,11 @@
         dest: /tmp
         remote_src: true
         creates: "/tmp/openmpi-{{ sw.openmpi.version }}/configure"
+      # check mode only simulates the download, so there is nothing to extract
+      when: not ansible_check_mode
 
     - name: Configure OpenMPI using Ubuntu PMIx package metadata
+      when: not ansible_check_mode   # nothing was downloaded or extracted
       block:
         - name: Configure with external PMIx discovered by pkg-config
           # A directory passed to --with-pmix bypasses Ubuntu's multiarch
@@ -56,6 +63,7 @@
               {{ gcc_openmpi_configure_errors.stdout }}
 
     - name: Build OpenMPI
+      when: not ansible_check_mode   # nothing was downloaded or extracted
       block:
         - name: Compile OpenMPI with bounded controller output
           ansible.builtin.shell:
@@ -78,6 +86,7 @@
               {{ gcc_openmpi_compile_errors.stdout }}
 
     - name: Install OpenMPI
+      when: not ansible_check_mode   # nothing was downloaded or extracted
       ansible.builtin.command: make install
       args:
         chdir: "/tmp/openmpi-{{ sw.openmpi.version }}"

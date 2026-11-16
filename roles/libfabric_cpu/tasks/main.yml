@@ -2,7 +2,7 @@
 # /apps is shared, so build + module deploy happen once, on the head node.
 - name: Resolve the node that owns the shared build
   ansible.builtin.set_fact:
-    libfabric_cpu_build_host: "{{ storage_nfs_server_host | default(groups['head'][0]) }}"
+    libfabric_cpu_build_host: "{{ software_build_host | default(storage_nfs_server_host | default(groups.get('head', [''])[0])) }}"
 
 - name: Build and publish the CPU libfabric
   when: inventory_hostname == libfabric_cpu_build_host
@@ -34,9 +34,13 @@
       ansible.builtin.stat:
         path: "{{ libfabric_cpu_prefix }}/lib/libfabric.so"
       register: libfabric_cpu_built
+      become: true
+      become_user: "{{ libfabric_cpu_install_user }}"
 
     - name: Build and install the non-CUDA libfabric
       when: not libfabric_cpu_built.stat.exists
+      become: true
+      become_user: "{{ libfabric_cpu_install_user }}"
       block:
         - name: Stage a private build copy of the source
           ansible.builtin.command:
@@ -44,6 +48,7 @@
             creates: "{{ libfabric_cpu_build_dir }}"
 
         - name: Configure libfabric without CUDA (opx, no HMEM)
+          when: not ansible_check_mode   # the source copy is only simulated
           ansible.builtin.command:
             cmd: >-
               ./configure --prefix={{ libfabric_cpu_prefix }}
@@ -52,23 +57,28 @@
             creates: "{{ libfabric_cpu_build_dir }}/Makefile"
 
         - name: Compile libfabric
+          when: not ansible_check_mode   # the source copy is only simulated
           ansible.builtin.command:
             cmd: "make -j{{ [ansible_facts.processor_vcpus | default(4) | int, 32] | min }}"
             chdir: "{{ libfabric_cpu_build_dir }}"
             creates: "{{ libfabric_cpu_build_dir }}/src/.libs/libfabric.so"
 
         - name: Install libfabric
+          when: not ansible_check_mode   # the source copy is only simulated
           ansible.builtin.command:
             cmd: make install
             chdir: "{{ libfabric_cpu_build_dir }}"
             creates: "{{ libfabric_cpu_prefix }}/lib/libfabric.so"
 
     - name: Verify the built provider list exposes opx (and not CUDA)
+      when: not ansible_check_mode   # the source copy is only simulated
       ansible.builtin.command:
         argv: ["{{ libfabric_cpu_prefix }}/bin/fi_info", -l]
       environment:
         LD_LIBRARY_PATH: "{{ libfabric_cpu_prefix }}/lib"
       register: libfabric_cpu_fi_info
+      become: true
+      become_user: "{{ libfabric_cpu_install_user }}"
       changed_when: false
       failed_when: libfabric_cpu_fi_info.stdout is not search('(?m)^\s*opx:')
 
@@ -77,3 +87,5 @@
         src: libfabric-cpu.lua.j2
         dest: "{{ lmod_modulefiles_dir }}/{{ libfabric_cpu_module_name }}.lua"
         mode: "0644"
+      become: true
+      become_user: "{{ libfabric_cpu_install_user }}"

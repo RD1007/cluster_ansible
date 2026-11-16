@@ -14,8 +14,9 @@
     - gcc
     - openmpi
     - cuda
-  when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
+  when: inventory_hostname == lmod_publish_host
   become: true
+  become_user: "{{ lmod_install_user }}"
 
 - name: Publish the shared module search path
   ansible.builtin.import_tasks: modulepath.yml
@@ -26,7 +27,8 @@
     dest: "{{ lmod_modulefiles_dir }}/gcc/{{ sw.gcc.version }}.lua"
     mode: "0644"
   become: true
-  when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
+  become_user: "{{ lmod_install_user }}"
+  when: inventory_hostname == lmod_publish_host
 
 - name: Deploy the OpenMPI modulefile
   ansible.builtin.template:
@@ -34,7 +36,8 @@
     dest: "{{ lmod_modulefiles_dir }}/openmpi/{{ sw.openmpi.version }}.lua"
     mode: "0644"
   become: true
-  when: inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
+  become_user: "{{ lmod_install_user }}"
+  when: inventory_hostname == lmod_publish_host
 
 - name: Deploy the explicitly selected CUDA modulefile
   ansible.builtin.template:
@@ -42,6 +45,7 @@
     dest: "{{ lmod_modulefiles_dir }}/cuda/{{ lmod_cuda_version }}.lua"
     mode: "0644"
   become: true
+  become_user: "{{ lmod_install_user }}"
   when:
     - lmod_cuda_version | length > 0
-    - inventory_hostname == (storage_nfs_server_host | default(groups['head'][0]))
+    - inventory_hostname == lmod_publish_host

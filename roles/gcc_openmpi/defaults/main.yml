@@ -6,6 +6,10 @@ gcc_openmpi_transport_args: ['--with-ucx']
 gcc_openmpi_gcc_prefix: "/apps/gcc-{{ sw.gcc.version }}"
 gcc_openmpi_gcc_source_dir: /tmp/gcc-src
 gcc_openmpi_gcc_build_dir: "/tmp/gcc-build-{{ sw.gcc.version }}"
+# Node that builds into the shared /apps, and the user that writes it (root
+# unless /apps is root-squashed NFS; see inventories/cn5000/group_vars/compute.yml)
+gcc_openmpi_build_host: "{{ software_build_host | default(groups.get('head', [''])[0]) }}"
+gcc_openmpi_install_user: "{{ software_install_user | default('root') }}"
 gcc_openmpi_openmpi_prefix: "/apps/openmpi/{{ sw.openmpi.version }}"
 
 # OpenMPI 5 dropped the openib BTL, so UCX is the transport for this

@@ -4,6 +4,8 @@
 # visible GPU; this one compiles that machinery out entirely. Opt-in.
 libfabric_cpu_enabled: false
 libfabric_cpu_prefix: /apps/libfabric-nocuda
+# Writes /apps as this user (root unless /apps is root-squashed NFS)
+libfabric_cpu_install_user: "{{ software_install_user | default('root') }}"
 libfabric_cpu_build_dir: /tmp/libfabric-cpu-build
 # Loaded as `module load libfabric-cpu` after the openmpi module.
 libfabric_cpu_module_name: libfabric-cpu
