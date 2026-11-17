@@ -69,7 +69,8 @@ export NBS MEM_FRAC RESERVE_GIB          # read by the planner below
 
 die() { echo "ERROR: $*" >&2; exit 1; }
 # Inside a Slurm job: srun. Otherwise: mpirun over ssh on HOSTS.
-if [[ -n ${SLURM_JOB_ID:-} ]]; then
+# pam_slurm_adopt exports only SLURM_JOB_ID into an ssh session; a real job step has the nodelist
+if [[ -n ${SLURM_JOB_NODELIST:-} ]]; then
     LAUNCH=srun
     NODES=$SLURM_JOB_NUM_NODES
     JOB=$SLURM_JOB_ID

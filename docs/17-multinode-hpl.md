@@ -87,3 +87,51 @@ comparison.
 
 `scripts/submissions/cert-hpl.run` runs this configuration (N=400128) and writes
 the committee's `cert-{N}-hpl.*` files; see [docs/30](30-benchmark-submissions.md).
+
+## Re-check after the NUC storage move (2026-11-16)
+
+Slurm job 228 (`sshi77`, cxl05+cxl07, `--exclusive`). Rebuilt `/apps` Open MPI 5.0.8
+(`mtl ofi`, `pml cm`) + `libfabric-cpu`, AMD binary at `/projects/apps/amd-hpl/xhpl`
+(sha256 `cd460c53…dd81491`). cxl05 now has the same 1.48 TiB DDR as cxl07 (DIMM swap).
+N=199680, 2x2, 1 rank/socket x 96 threads, BCAST=7, all PASSED:
+
+| NB | DEPTH | TFLOPS | Time |
+|----|-------|--------|------|
+| 448 | 1 | 23.90 | 222.1 s (job 230) |
+| **384** | **1** | **23.85** | 222.6 s (reference 24.14, job 47) |
+| 512 | 1 | 23.31 | 227.8 s (job 230) |
+| 448 | 0 | 22.96 | 231.2 s (job 230) |
+| 512 | 0 | 22.46 | 236.3 s (job 230) |
+| 384 | 0 | 22.34 | 237.6 s |
+| 256 | 0 | 20.66 | 256.9 s |
+| 256 | 1 | 20.33 | 261.1 s |
+
+Conclusions:
+- Nothing regressed with the new storage, MPI build or cxl05 memory: 23.85 is within
+  ~1% of the old 24.14.
+- Keep **NB=384, DEPTH=1**, which `cert-hpl.run` already uses. NB=448 ties it (+0.2%, inside
+  the ~1% run-to-run noise; it would also need N=400064). NB=512 is 2% slower, NB=256 13-15%.
+- DEPTH=1 beats 0 at every NB from 384 up (4-7%).
+- **Submission run 7** (`cert-hpl.run 7`, Slurm job 235, 2026-11-16 16:13:38–16:42:11 CST):
+  `WRC17R2C4o 400128 384 2 2 1667.60 s 2.5610e+04` → **25.61 TFLOPS**, residual 3.19e-3
+  PASSED. 2.1% below the old 26.15, in line with the 1.2% shortfall at N=199680.
+  Files in `~sshi77/submissions/run-7/` (that directory also holds an HPL-MxP `cert-7-hplmxp.*`).
+
+AMD's OS settings, tried and reverted (2026-11-16): THP `always` (enabled + defrag) and
+`numa_balancing=0` gave **23.50 TF** at N=199680 vs 23.85 with the defaults (THP `madvise`,
+balancing on): no gain. Don't use AMD's `reset-system.sh` here: its `drop_caches` hangs in
+D state returning NFS delegations (kill -9 works; the wait is killable).
+
+OS settings on cxl05 and cxl07 against AMD's `reset-system.sh` (checked read-only after the
+sweep): governor `performance` (amd-pstate-epp, EPP performance) and boost on already match.
+Two differ: **THP is `madvise`** (AMD: `always`) and **`kernel.numa_balancing=1`** (AMD: 0).
+`hpl-ansible/prep.yml` with `apply_system_tuning: true` sets both (runtime only, no reboot).
+Not applied or measured yet; expected effect a few percent at most.
+
+How it was run (no root, no `gatech`):
+`salloc -N 2 -w cxl05,cxl07 --exclusive --no-shell` on the NUC, then `ssh cxl05` (allowed
+by `pam_slurm_adopt` while the job exists), `module use /apps/modulefiles`, and
+`NBS=... DEPTHS=... AMD_HPL_DIR=~/hpl-sweep bash hpl-ansible/tests/cxl/amd-hpl-multinode-sweep.sbatch`
+(`~/hpl-sweep/xhpl` is a symlink to the shared binary, so logs stay out of `/apps`).
+`pam_slurm_adopt` exports only `SLURM_JOB_ID` into an ssh session, so the scripts
+detect a real job step by `SLURM_JOB_NODELIST`; otherwise they use `mpirun -H` over ssh.

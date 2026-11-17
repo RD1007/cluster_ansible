@@ -76,7 +76,7 @@ mkdir -p ~/submissions/run-1 && cd ~/submissions/run-1
 
 # HPL on cxl05 + cxl07 (launch from cxl05 or cxl07), ~27 min
 bash $REPO/scripts/submissions/cert-hpl.run 1
-CLUSTER_NAME="Team Phoenix" PEAK_WATTS=<from the PDU> \
+PEAK_WATTS=<from the PDU> \
     bash $REPO/scripts/submissions/collect-config.sh 1
 
 # HPL-MxP on cxl07 (launch from cxl07)
@@ -146,7 +146,7 @@ nodes):
 
 | Field | Source |
 |---|---|
-| 1 Cluster name, 12 peak power | `CLUSTER_NAME`, `PEAK_WATTS` (required) |
+| 1 Cluster name, 12 peak power | `CLUSTER_NAME` (default Team Phoenix), `PEAK_WATTS` (required) |
 | 2 Model, 3 Vendor | `sudo -n dmidecode -s system-product-name / system-manufacturer`; override with `SYSTEM_MODEL`, `VENDOR` |
 | 4 Node count | number of `HOSTS` |
 | 5–7 CPU, sockets, cores/socket | `lscpu` |

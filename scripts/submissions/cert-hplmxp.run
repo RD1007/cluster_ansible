@@ -1,97 +1,112 @@
 #!/bin/bash
-# HPL-MxP certification run: NVIDIA HPC-Benchmarks 26.02.04 bare-metal hpl-mxp.sh,
-# one MPI rank per GPU, FP16 (--sloppy-type 2; FP8 is not allowed by the rules).
+#SBATCH -J hplmxp
+#SBATCH -p compute
+#SBATCH --exclusive
+#SBATCH --gres=gpu:4
+#SBATCH --mem=0
+#SBATCH -t 00:20:00
+#SBATCH -o hplmxp-%j.out
+# HPL-MxP submission run: NVIDIA HPC-Benchmarks 26.02.04 bare-metal hpl-mxp.sh, one MPI
+# rank per GPU, FP16 (--sloppy-type 2; the rules don't allow FP8). Submit it from the
+# run directory, which must be shared (~ is /shared/home):
 #
-#   mkdir -p ~/submissions/run-1 && cd ~/submissions/run-1   # /shared/home: every node sees it
-#   bash /path/to/cluster_ansible/scripts/submissions/cert-hplmxp.run 1
-#   -> cert-1-hplmxp.{input,rslts,tstamps,run}
+#   mkdir -p ~/submissions/run-7 && cd ~/submissions/run-7
+#   sbatch -w cxl05,cxl07 -N 2 ~/cluster_ansible/scripts/submissions/cert-hplmxp.run 7
+#   sbatch -w cxl05 -N 1       ~/cluster_ansible/scripts/submissions/cert-hplmxp.run 7
 #
-# Default = the validated single-node best (CLAUDE.md "HPL-MxP"):
-#   cxl07, N=284672 NB=2048 2x2, --fill-device 1, 4 GPUs at 450 W -> 563 TFLOPS
-#   (542 without --fill-device). The cap is now 500 W; not re-measured yet.
-# Multi-node (HOSTS=cxl05,cxl07 ...) is NOT validated yet. Set N yourself then: it is
-# capped by the FP64 copy of A in each rank's DDR NUMA node (189 GiB on cxl05/07
-# since the 2026-11-16 DIMM swap; 94 GiB on cxl09, 63 on its NUMA 0), so the
-# smallest node sizes the job. cxl09's second NIC (hfi1_1) is faulty: leave cxl09 out.
+# Writes cert-N-hplmxp.{input,tstamps,rslts,run}. cert-N-hplmxp.run is written by this
+# script: the submit details, this script, every resolved value, and verbatim copies of
+# everything it calls (mxp-rank.sh, NVIDIA's hpl-mxp.sh and env files, the modulefiles).
 #
-# Overrides (environment): HOSTS, N, NB, NPROW, NPCOL, GPN (GPUs per node),
-#   MPI_PANEL_BCAST (default 1 on one node, 0 = NCCL across nodes), MXP_PREFIX, MXP_EXTRA, MXP_DMABUF (debug only: with FI_OPX_HFISVC=1, which nccl-opx
-#   sets, DMA-buf off silently corrupts GPU transfers; keep nccl-opx's 1).
-# The run is valid only if the residual check PASSES and GMRES takes <= 50 iterations.
+# Validated 2026-11-16 at 600 W (CLAUDE.md "HPL-MxP"):
+#   1 node,  cxl05:       N=284672 NB=2048 2x2 ->  612.3 TFLOPS
+#   2 nodes, cxl05+cxl07: N=401408 NB=2048 2x4 -> 1449.7 TFLOPS
+# N is capped by the FP64 copy of A in each rank's DDR NUMA node (189 GiB on cxl05/07,
+# 94 GiB on cxl09). cxl09's hfi1_1 NIC is faulty: keep it out of multi-node runs.
+#
+# Overrides (environment): N, NB, NPROW, NPCOL, GPN, MPI_PANEL_BCAST, MXP_EXTRA,
+#   MXP_PREFIX, REPO (repo checkout, for hplgen.py), HOSTS (only outside Slurm),
+#   DRYRUN=1 (do everything except mpirun).
+# Valid only if the residual check PASSES and refinement takes <= 50 iterations.
 set -eo pipefail
-
-NUMBER=${1:-${NUMBER:-1}}
-HOSTS=${HOSTS:-cxl07}
-GPN=${GPN:-4}
-N=${N:-284672}
-NB=${NB:-2048}
-MXP_PREFIX=${MXP_PREFIX:-/apps/nvidia-hpc-benchmarks/26.02.04}
-NNODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
-# Panel broadcast: MPI on one node (validated); NCCL across nodes, because Open MPI's
-# MPI_Bcast of GPU buffers over OPX is ~60x slower than on one node (2026-11-16: 0.78
-# vs 49 GFLOPS) while NCCL and MPI point-to-point are fine. MPI_PANEL_BCAST=0|1 overrides.
-MPI_PANEL_BCAST=${MPI_PANEL_BCAST:-$((NNODES > 1 ? 0 : 1))}
-# NVIDIA's sample FP16 settings as validated in scripts/hpl-mxp/hpl-mxp.sbatch
-MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast $MPI_PANEL_BCAST --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
-RUN_DIR=$PWD
-HERE=$(cd "$(dirname "$0")" && pwd)
-HPLGEN=${HPLGEN:-$HERE/../../hpl-ansible/tools/hplgen.py}
-
 die() { echo "ERROR: $*" >&2; exit 1; }
-[[ $MXP_EXTRA != *--sloppy-type* ]] || die "precision is fixed here (FP16): drop --sloppy-type from MXP_EXTRA"
+
+# Modules first: scontrol (slurm), mpirun (openmpi), CUDA
+for f in /etc/profile.d/lmod.sh /usr/share/lmod/lmod/init/bash; do
+    command -v module >/dev/null 2>&1 && break
+    [[ -r $f ]] && . "$f"
+done
+module use /apps/modulefiles
+[[ -d $HOME/modulefiles ]] && module use "$HOME/modulefiles"   # nccl-opx until it's in /apps
+module load slurm/26.05.6 cuda/13.3 openmpi/5.0.8 || die "module load failed"
+
+NUMBER=${1:-${NUMBER:-}}
+[[ -n $NUMBER ]] || die "usage: sbatch -w <nodes> -N <n> cert-hplmxp.run <submission number>"
+RUN_DIR=${SLURM_SUBMIT_DIR:-$PWD}
+cd "$RUN_DIR"
+if [[ -n ${SLURM_JOB_ID:-} ]]; then
+    HOSTS=$(scontrol show hostnames "$SLURM_JOB_NODELIST" | paste -sd,)
+    # $0 is Slurm's copy of the submitted script; record where it came from
+    SCRIPT_SRC=$(scontrol show job "$SLURM_JOB_ID" -o | grep -oE 'Command=[^ ]+' | cut -d= -f2)
+else
+    HOSTS=${HOSTS:-$(hostname -s)}
+    SCRIPT_SRC=$(readlink -f "$0")
+fi
+REPO=${REPO:-$HOME/cluster_ansible}
+HPLGEN=${HPLGEN:-$REPO/hpl-ansible/tools/hplgen.py}
+NNODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
+GPN=${GPN:-4}
+NB=${NB:-2048}
+case $NNODES in   # validated sizes for cxl05/cxl07 (189 GiB per NUMA node)
+    1) N=${N:-284672} ;;
+    2) N=${N:-401408} ;;
+    *) [[ -n ${N:-} ]] || die "set N for $NNODES nodes (each rank's 8*N^2/ranks bytes must fit ~80% of its NUMA node)" ;;
+esac
+# Panel broadcast: MPI on one node; NCCL across nodes, because Open MPI's MPI_Bcast of
+# GPU buffers over OPX is ~60x slower than on one node (NCCL and MPI send/recv are fine)
+MPI_PANEL_BCAST=${MPI_PANEL_BCAST:-$((NNODES > 1 ? 0 : 1))}
+MXP_EXTRA=${MXP_EXTRA:---preset-gemm-kernel 0 --u-panel-chunk-nbs 16 --use-mpi-panel-broadcast $MPI_PANEL_BCAST --call-dgemv-with-multiple-threads 0 --Anq-device 0 --prioritize-trsm 0 --prioritize-factorization 1 --fill-device 1}
+MXP_PREFIX=${MXP_PREFIX:-/apps/nvidia-hpc-benchmarks/26.02.04}
+export HPC_BENCH_ROOT=${HPC_BENCH_ROOT:-$MXP_PREFIX/cuda13}
 NR=$((NNODES * GPN))
 if [[ -z ${NPROW:-} ]]; then   # squarest grid with P <= Q
     NPROW=1; for ((f = 1; f * f <= NR; f++)); do ((NR % f == 0)) && NPROW=$f; done
 fi
 NPCOL=${NPCOL:-$((NR / NPROW))}
+
+[[ $MXP_EXTRA != *--sloppy-type* ]] || die "precision is fixed here (FP16): drop --sloppy-type from MXP_EXTRA"
 ((NPROW * NPCOL == NR)) || die "NPROW x NPCOL = $NPROW x $NPCOL != $NR ranks"
 ((N % NB == 0)) || die "N=$N is not a multiple of NB=$NB"
 [[ -r $MXP_PREFIX/env.sh ]] || die "no $MXP_PREFIX/env.sh: run scripts/hpl-mxp/install.sh"
-[[ -r $HPLGEN ]] || die "no $HPLGEN (set HPLGEN): needed to work out GPU/CPU/NUMA affinity"
-[[ -e cert-${NUMBER}-hplmxp.rslts ]] && die "cert-${NUMBER}-hplmxp.rslts exists: pick another number"
+[[ -r $HPLGEN ]] || die "no $HPLGEN: set REPO to a checkout of cluster_ansible"
+[[ -e cert-$NUMBER-hplmxp.rslts ]] && die "cert-$NUMBER-hplmxp.rslts exists: pick another number"
 
 # --- environment -------------------------------------------------------------------
+module load nccl-opx/1.22.0 || { ((NNODES == 1)) || die "no nccl-opx module: needed across nodes"; }
 # shellcheck disable=SC1091
 source "$MXP_PREFIX/env.sh"
-if ! command -v module >/dev/null 2>&1; then
-    for f in /etc/profile.d/lmod.sh /usr/share/lmod/lmod/init/bash; do [[ -r $f ]] && . "$f" && break; done
-fi
-[[ -r /etc/profile.d/z00-scc26-modulepath.sh ]] && . /etc/profile.d/z00-scc26-modulepath.sh
-module use /apps/modulefiles 2>/dev/null || true
-module load openmpi/5.0.8 || die "module load openmpi/5.0.8 failed"
-module load nccl-opx 2>/dev/null || echo "== no nccl-opx module: NCCL won't use the CN5000 fabric"
-# nccl-opx sets FI_HMEM_CUDA_USE_DMABUF=1, required with FI_OPX_HFISVC=1; override only to debug
-[[ -z ${MXP_DMABUF:-} ]] || export FI_HMEM_CUDA_USE_DMABUF=$MXP_DMABUF
 MPI_PREFIX=$(dirname "$(dirname "$(command -v mpirun)")")
 # PRRTE/external PMIx rewrites the MCA component path: without this the ranks get the
-# `null` accelerator and OPX memcpy's GPU pointers (SIGSEGV in fi_opx_hfi1_do_dput)
+# `null` accelerator and OPX treats GPU buffers as host memory (SIGSEGV)
 export OMPI_MCA_mca_base_component_path=${OMPI_MCA_mca_base_component_path:-$MPI_PREFIX/lib/openmpi}
-# the NCCL bundled with HPC-Benchmarks has no sm_120 code: use the system NCCL 2.31.2
+# The NCCL bundled with HPC-Benchmarks has no sm_120 code: use the system NCCL 2.31.2
 export NCCL_PATH=${NCCL_PATH:-/usr/lib/x86_64-linux-gnu}
-export HPC_BENCH_ROOT=${HPC_BENCH_ROOT:-$MXP_PREFIX/cuda13}
 FWD=(-x PATH -x LD_LIBRARY_PATH -x NCCL_PATH -x HPC_BENCH_ROOT)
 for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_|NCCL_|NVSHMEM_|UCX_)'); do FWD+=(-x "$v"); done
 
-# --- per-node checks and affinity --------------------------------------------------
-# Core numbers differ between cxl05/07 and cxl09: each node's affinity is worked out
-# on that node (hplgen.py gpu-affinity, as hpl-mxp.sbatch does).
+# --- per-node checks and affinity (core numbers differ between node types) ----------
 declare -A AFF
 for h in ${HOSTS//,/ }; do
-    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: run from a shared dir (~ = /shared/home, or /projects)"
+    ssh -o BatchMode=yes "$h" test -d "$RUN_DIR" || die "$h can't see $RUN_DIR: submit from a shared dir"
     busy=$(ssh -o BatchMode=yes "$h" nvidia-smi --query-compute-apps=pid,process_name --format=csv,noheader)
     [[ -z $busy ]] || die "$h GPUs are in use: $busy"
-    echo "== $h: $(ssh -o BatchMode=yes "$h" nvidia-smi --query-gpu=index,driver_version,power.limit,temperature.gpu --format=csv,noheader | tr '\n' ';')"
+    echo "== $h: $(ssh -o BatchMode=yes "$h" nvidia-smi --query-gpu=index,power.limit,temperature.gpu --format=csv,noheader | paste -sd';')"
     AFF[$h]=$(ssh -o BatchMode=yes "$h" python3 - gpu-affinity --ngpus "$GPN" < "$HPLGEN")
     [[ ${AFF[$h]} == --gpu-affinity* ]] || die "$h: couldn't work out GPU affinity (got '${AFF[$h]}')"
 done
-UNIQUE_AFF=$(printf '%s\n' "${AFF[@]}" | sort -u)
 
-# HPL-MxP parameters. NPROW x NPCOL MPI ranks (one per GPU)
-ARGS="--n $N --nb $NB --nprow $NPROW --npcol $NPCOL --nporder row --sloppy-type 2 $MXP_EXTRA"
-
-# Each rank raises its open-file limit (OPX + CUDA IPC exhaust the default 1024; ranks
-# on other nodes don't inherit this shell's limit) and, if nodes differ, takes its own
-# node's affinity.
+# Per-rank wrapper: raises the open-file limit (OPX + CUDA IPC exhaust the default
+# 1024, and remote ranks don't inherit ours) and applies that node's affinity
 cat > mxp-rank.sh <<EOF
 #!/bin/bash
 ulimit -n "\$(ulimit -Hn)"
@@ -104,36 +119,97 @@ exec $HPC_BENCH_ROOT/hpl-mxp.sh \$AFF "\$@"
 EOF
 chmod +x mxp-rank.sh
 
-# Save input parameters (one line per node's affinity when nodes differ)
+# HPL-MxP parameters: NPROW x NPCOL MPI ranks, one per GPU
+ARGS="--n $N --nb $NB --nprow $NPROW --npcol $NPCOL --nporder row --sloppy-type 2 $MXP_EXTRA"
+HOSTLIST=$(sed "s/,/:$GPN,/g; s/\$/:$GPN/" <<<"$HOSTS")
+UNIQUE_AFF=$(printf '%s\n' "${AFF[@]}" | sort -u)
+
+# Save input parameters (the full command line each rank's xhpl_mxp gets)
 if [[ $(wc -l <<<"$UNIQUE_AFF") -eq 1 ]]; then
-    echo "$ARGS $UNIQUE_AFF" > cert-${NUMBER}-hplmxp.input
+    echo "$ARGS $UNIQUE_AFF" > cert-$NUMBER-hplmxp.input
 else
-    { echo "$ARGS"; for h in "${!AFF[@]}"; do echo "$h: ${AFF[$h]}"; done; } > cert-${NUMBER}-hplmxp.input
+    { echo "$ARGS"; for h in "${!AFF[@]}"; do echo "$h: ${AFF[$h]}"; done; } > cert-$NUMBER-hplmxp.input
 fi
+
+# --- cert-N-hplmxp.run: everything that runs, in call order --------------------------
+XHPL=$HPC_BENCH_ROOT/hpl-mxp-linux-x86_64/xhpl_mxp
+LAUNCHER=$(readlink -f "$HPC_BENCH_ROOT/hpl-mxp.sh")
+part() { printf '\n%s\n# [%s] %s\n# %s\n%s\n' "################################################################################" "$1" "$2" "$3" "################################################################################"; }
 {
+    echo "# cert-$NUMBER-hplmxp.run: the scripts and commands used to run HPL-MxP for submission $NUMBER"
+    echo "# $NNODES node(s) ($HOSTS) x $GPN GPUs, FP16, N=$N NB=$NB, P x Q = $NPROW x $NPCOL; $(TZ=America/Chicago date)"
+    echo "#"
+    echo "# Call chain; each part below is a verbatim copy of the file as it ran:"
+    echo "#   [1] submit   sbatch -> this script (Slurm job ${SLURM_JOB_ID:-none})"
+    echo "#   [2] cert-hplmxp.run  this script: writes .input and .tstamps, runs mpirun -> .rslts"
+    echo "#   [3] values   what [2] resolved for this run (parameters, modules, environment)"
+    echo "#   [4] mxp-rank.sh  written by [2]; mpirun starts it once per rank ($NR ranks, $GPN per node)"
+    echo "#   [5] hpl-mxp.sh   NVIDIA launcher, unmodified; exec'd by [4], runs xhpl_mxp"
+    echo "#   [6] env files    sourced by [2] (env.sh) and [5] (hpc-benchmarks-gpu-env.sh)"
+    echo "#   [7] modulefiles  loaded by [2]"
+    echo "# Exact command line of xhpl_mxp on every rank = cert-$NUMBER-hplmxp.input"
+    echo "# xhpl_mxp: $XHPL"
+    echo "#   sha256 $(sha256sum "$XHPL" | cut -d' ' -f1) (NVIDIA prebuilt)"
+
+    part 1 "submit" "How the job was submitted (from scontrol show job)"
+    if [[ -n ${SLURM_JOB_ID:-} ]]; then
+        # SubmitLine and Command contain spaces: take them as whole lines, split the rest
+        scontrol show job "$SLURM_JOB_ID" | sed -n 's/^ *\(SubmitLine=.*\)/# \1/p'
+        scontrol show job "$SLURM_JOB_ID" | grep -vE '^ *(SubmitLine|Command)=' | tr ' ' '\n' |
+            grep -E '^(JobId|JobName|UserId|WorkDir|NodeList|NumNodes|TRES|Partition)=' | sed 's/^/# /'
+        echo "# Command=$SCRIPT_SRC $NUMBER"
+    else
+        echo "# run directly (no Slurm): bash $SCRIPT_SRC $NUMBER, HOSTS=$HOSTS"
+    fi
+
+    part 2 "cert-hplmxp.run" "Called by [1] as: $SCRIPT_SRC $NUMBER (repo $(git -C "$REPO" log -1 --format=%h 2>/dev/null || cat "$REPO/.git-commit" 2>/dev/null || echo unknown))"
     cat "$0"
-    echo "# --- ran as: NUMBER=$NUMBER HOSTS=$HOSTS GPN=$GPN N=$N NB=$NB NPROW=$NPROW NPCOL=$NPCOL MXP_PREFIX=$MXP_PREFIX"
-    echo "# --- in $RUN_DIR on $(hostname -s), $(TZ=America/Chicago date); per-rank wrapper mxp-rank.sh:"
-    sed 's/^/#   /' mxp-rank.sh
-} > cert-${NUMBER}-hplmxp.run
+
+    part 3 "values" "Resolved by [2] for this run"
+    for v in NUMBER HOSTS NNODES GPN N NB NPROW NPCOL MPI_PANEL_BCAST MXP_PREFIX HPC_BENCH_ROOT RUN_DIR; do echo "# $v=${!v}"; done
+    echo "# ARGS=$ARGS"
+    echo "# mpirun -np $NR -H $HOSTLIST --map-by slot --bind-to none $RUN_DIR/mxp-rank.sh \$ARGS"
+    echo "# modules: $(module -t list 2>&1 | paste -sd' ')"
+    env | grep -E '^(OMPI_MCA_|FI_|NCCL_|NVSHMEM_|UCX_)' | sort | sed 's/^/# /'
+
+    part 4 "mxp-rank.sh" "Called by [2]'s mpirun, once per rank"
+    cat mxp-rank.sh
+
+    part 5 "hpl-mxp.sh" "Called by [4]; NVIDIA HPC-Benchmarks, unmodified: $LAUNCHER, sha256 $(sha256sum "$LAUNCHER" | cut -d' ' -f1)"
+    cat "$LAUNCHER"
+
+    part 6a "env.sh" "Sourced by [2]: $MXP_PREFIX/env.sh (written by scripts/hpl-mxp/install.sh)"
+    cat "$MXP_PREFIX/env.sh"
+    part 6b "hpc-benchmarks-gpu-env.sh" "Sourced by [5] (NVIDIA, unmodified); NCCL_PATH from [3] selects the NCCL"
+    cat "$HPC_BENCH_ROOT/hpc-benchmarks-gpu-env.sh"
+
+    IFS=: read -ra MODFILES <<<"${_LMFILES_:-}"
+    for m in "${MODFILES[@]}"; do
+        part 7 "modulefile" "Loaded by [2]: $m"
+        cat "$m"
+    done
+} > cert-$NUMBER-hplmxp.run
+
+if [[ -n ${DRYRUN:-} ]]; then
+    echo "== DRYRUN: wrote cert-$NUMBER-hplmxp.{input,run} and mxp-rank.sh; not running mpirun"
+    exit 0
+fi
 
 # Initial Timestamp
-echo "$(TZ=America/Chicago date)" > cert-${NUMBER}-hplmxp.tstamps
+echo `TZ=America/Chicago date` > cert-$NUMBER-hplmxp.tstamps
 
 # Launch HPL-MxP with $NR MPI ranks ($GPN per node). hpl-mxp.sh binds each rank to its
-# GPU, cores and DDR NUMA node itself, so mpirun binds nothing. Output to results file.
+# GPU, cores and NUMA node, so mpirun binds nothing. Output directed to results file.
 rc=0
 # shellcheck disable=SC2086
-mpirun --prefix "$MPI_PREFIX" "${FWD[@]}" \
-    -H "$(sed "s/,/:$GPN,/g; s/\$/:$GPN/" <<<"$HOSTS")" -np "$NR" \
-    --map-by slot --bind-to none --wdir "$RUN_DIR" \
-    "$RUN_DIR/mxp-rank.sh" $ARGS &> cert-${NUMBER}-hplmxp.rslts || rc=$?
+mpirun --prefix "$MPI_PREFIX" "${FWD[@]}" -np "$NR" -H "$HOSTLIST" --map-by slot --bind-to none \
+    --wdir "$RUN_DIR" "$RUN_DIR/mxp-rank.sh" $ARGS &> cert-$NUMBER-hplmxp.rslts || rc=$?
 
 # Final Timestamp (note >> to append)
-echo "$(TZ=America/Chicago date)" >> cert-${NUMBER}-hplmxp.tstamps
+echo `TZ=America/Chicago date` >> cert-$NUMBER-hplmxp.tstamps
 
-sed -n '/HPL MxP Result/,/HPL MxP Result/p' cert-${NUMBER}-hplmxp.rslts | tail -20
-[[ $rc -eq 0 ]] || die "mpirun exited $rc: see cert-${NUMBER}-hplmxp.rslts"
-grep -q PASSED cert-${NUMBER}-hplmxp.rslts || die "no PASSED residual check: not a valid run"
-echo "== check the refinement took <= 50 iterations:"
-grep -iE 'iter' cert-${NUMBER}-hplmxp.rslts | tail -3 || true
+sed -n '/HPL MxP Result/,/HPL MxP Result/p' cert-$NUMBER-hplmxp.rslts | tail -n 20
+[[ $rc -eq 0 ]] || die "mpirun exited $rc: see cert-$NUMBER-hplmxp.rslts"
+grep -q PASSED cert-$NUMBER-hplmxp.rslts || die "no PASSED residual check: not a valid run"
+echo "== refinement iterations (must be <= 50):"
+grep -E 'Solver iteration' cert-$NUMBER-hplmxp.rslts | tail -n 1

@@ -58,7 +58,8 @@ fi
 
 # Inside Slurm, mpirun uses the allocation. Otherwise ranks go to HOSTS over ssh, which
 # passes no environment: forward the module's MPI/fabric settings explicitly.
-if [ -n "${SLURM_JOB_ID:-}" ]; then
+# pam_slurm_adopt exports only SLURM_JOB_ID into an ssh session; a real job step has the nodelist
+if [ -n "${SLURM_JOB_NODELIST:-}" ]; then
     NNODES=$SLURM_NNODES
     HOST_LIST=$(scontrol show hostnames "$SLURM_JOB_NODELIST")
     LAUNCH=()
@@ -70,7 +71,7 @@ else
     for v in $(compgen -e | grep -E '^(OMPI_MCA_|FI_)'); do LAUNCH+=(-x "$v"); done
 fi
 hosts_arg() {  # $1 = ranks per node -> mpirun -H list (nothing under Slurm)
-    [ -n "${SLURM_JOB_ID:-}" ] || printf -- '-H %s' "$(sed "s/,/:$1,/g; s/\$/:$1/" <<< "$HOSTS")"
+    [ -n "${SLURM_JOB_NODELIST:-}" ] || printf -- '-H %s' "$(sed "s/,/:$1,/g; s/\$/:$1/" <<< "$HOSTS")"
 }
 
 NR=$((NNODES * 2))                   # 1 rank per socket, 2 sockets/node
