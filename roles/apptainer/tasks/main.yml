@@ -26,6 +26,9 @@
   ansible.builtin.command: apptainer --version
   changed_when: false
 
+- name: Configure local sandbox builds and private caches
+  ansible.builtin.include_tasks: local_build.yml
+
 - name: Permit the installed starter to create user namespaces on Ubuntu 26.04
   ansible.builtin.include_tasks: userns_apparmor.yml
   when:

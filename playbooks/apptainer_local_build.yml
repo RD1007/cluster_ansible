@@ -1,0 +1,10 @@
+---
+- name: Prepare local Apptainer builds without modifying running jobs or containers
+  hosts: compute
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Install only local build storage and the helper
+      ansible.builtin.include_role:
+        name: apptainer
+        tasks_from: local_build

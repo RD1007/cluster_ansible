@@ -1,0 +1,54 @@
+---
+- name: Verify the existing Apptainer installation
+  ansible.builtin.command: apptainer --version
+  changed_when: false
+
+- name: Verify local build scratch is on disk
+  ansible.builtin.command:
+    argv: [findmnt, -rn, -T, /var/tmp, -o, FSTYPE]
+  register: apptainer_scratch_filesystem
+  changed_when: false
+
+- name: Require a supported local build filesystem
+  ansible.builtin.assert:
+    that: apptainer_scratch_filesystem.stdout | trim in apptainer_local_filesystems
+
+- name: Create the shared sticky scratch entry point
+  ansible.builtin.file:
+    path: /var/tmp/apptainer
+    state: directory
+    owner: root
+    group: root
+    mode: '1777'
+
+- name: Configure the local build helper
+  ansible.builtin.copy:
+    dest: /etc/apptainer/local-build.json
+    content: "{{ {'scratch_root': '/var/tmp/apptainer', 'local_filesystems': apptainer_local_filesystems} | to_nice_json }}\n"
+    owner: root
+    group: root
+    mode: '0644'
+
+- name: Install the unprivileged local sandbox build helper
+  ansible.builtin.copy:
+    src: build_local.py
+    dest: /usr/local/bin/apptainer-build-local
+    owner: root
+    group: root
+    mode: '0755'
+    validate: /usr/bin/python3 -c "import ast; ast.parse(open('%s').read())"
+
+- name: Default login sessions to private local Apptainer temp and cache
+  ansible.builtin.copy:
+    dest: /etc/profile.d/phoenix-apptainer-local.sh
+    content: |
+      # The helper validates filesystem, ownership and permissions before printing exports.
+      if [ "$(id -u)" -ne 0 ] && [ -x /usr/local/bin/apptainer-build-local ]; then
+          if _phoenix_apptainer_env=$(/usr/local/bin/apptainer-build-local --print-env); then
+              eval "$_phoenix_apptainer_env"
+          fi
+          unset _phoenix_apptainer_env
+      fi
+    owner: root
+    group: root
+    mode: '0644'
