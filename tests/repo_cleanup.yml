@@ -22,8 +22,8 @@
       {{ {} | phoenix_prometheus_config(cleanup_jobs, 'full',
          {'slurm': true, 'booth': true, 'competition': false, 'cpu': true}, cleanup_base) }}
     cleanup_public_hashes:
-      slurm.conf: fb6ce997516790c2dddf0fab5ce76b6cc9072bebf467e546acad280adb879bd9
-      gres.conf: f32c9da71b3a96d56a9bd50b017f4118bc9331430ef5b0d84c21fcfbce50ab68
+      slurm.conf: 7b8d5e78f0a606a99da5133b961505c09a8fb20b52d107d31cb2c86ff2ba44ea
+      gres.conf: 550cb560bdf27ce21ada36c462bf7cc6e6d8a036589171349e3013cd2e463201
       cgroup.conf: 47a7c4a0770ac461e99c66fe35157d0e3e5fa2fd16745f46e7191bb64b8578d2
       job_container.conf: be2d7ecd315cbfb9614a3346e5481469bcad1e1122033afb43686d859efed10e
   tasks:
@@ -34,8 +34,8 @@
           - slurm_source_prefix == '/utilities/slurm/26.05.6'
           - slurm_source_controller == 'brainard-6'
           - slurm_source_controller_address == '10.0.0.1'
-          - slurm_source_nodes | map(attribute='cpus') | sum == 448
-          - slurm_source_nodes | map(attribute='gpus') | sum == 12
+          - slurm_source_nodes | map(attribute='cpus') | sum == 384
+          - slurm_source_nodes | map(attribute='gpus') | sum == 8
           - slurm_source_validation_dir == '/var/tmp/phoenix-slurm-validation-1d8b01fc1153'
           - cleanup_team | length == 6
           - cleanup_team | selectattr('admin', 'equalto', true) | list | length == 0

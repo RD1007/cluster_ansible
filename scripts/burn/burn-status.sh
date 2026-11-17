@@ -4,7 +4,7 @@
 #   watch -n 5 ./burn-status.sh # continuously
 # GPU watts come from nvidia-smi; the PDU is the only number that counts.
 NODES=("$@")
-[[ ${#NODES[@]} -gt 0 ]] || NODES=(cxl05 cxl07 cxl09)
+[[ ${#NODES[@]} -gt 0 ]] || NODES=(cxl05 cxl07)
 
 total=0
 for h in "${NODES[@]}"; do

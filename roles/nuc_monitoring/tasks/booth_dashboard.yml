@@ -5,6 +5,32 @@
       - inventory_hostname == 'brainard-6'
       - nuc_monitoring_booth_enabled | bool
 
+- name: Create the local dashboard artwork directory
+  ansible.builtin.file:
+    path: /usr/share/grafana/public/img/phoenix
+    state: directory
+    owner: root
+    group: grafana
+    mode: "0755"
+
+- name: Install original-art SVG layers for the built-in Canvas panel
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "/usr/share/grafana/public/img/phoenix/{{ item | basename }}"
+    owner: root
+    group: grafana
+    mode: "0644"
+  with_fileglob:
+    - "{{ role_path }}/files/phoenix-art/*.svg"
+
+- name: Preserve the artwork source and license alongside the SVG layers
+  ansible.builtin.copy:
+    src: phoenix-art/ATTRIBUTION.md
+    dest: /usr/share/grafana/public/img/phoenix/ATTRIBUTION.md
+    owner: root
+    group: grafana
+    mode: "0644"
+
 - name: Install the TV dashboard without replacing existing dashboards
   ansible.builtin.copy:
     src: dashboards/booth.json

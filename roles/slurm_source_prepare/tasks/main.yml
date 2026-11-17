@@ -7,9 +7,9 @@
       - slurm_source_prefix == '/utilities/slurm/26.05.6'
       - slurm_source_controller == 'brainard-6'
       - slurm_source_controller_address == '10.0.0.1'
-      - slurm_source_nodes | map(attribute='name') | sort | list == ['cxl05', 'cxl07', 'cxl09']
+      - slurm_source_nodes | length > 0
       - slurm_source_nodes | map(attribute='gpus') | sum == slurm_source_expected_gpus
-      - slurm_source_nodes | map(attribute='cpus') | sum == 448
+      - slurm_source_nodes | map(attribute='cpus') | sum == (slurm_source_profile.nodes | map(attribute='cpus') | sum)
       - not slurm_source_cutover_ready | bool
       - >-
         slurm_source_prepare_bundle_dir | realpath

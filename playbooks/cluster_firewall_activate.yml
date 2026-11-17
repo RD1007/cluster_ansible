@@ -11,8 +11,8 @@
           - firewall_activate | default(false) | bool
           - firewall_maintenance_confirmed | default(false) | bool
           - firewall_console_confirmed | default(false) | bool
-          - firewall_target | default('') in ['cxl07', 'cxl05', 'cxl09', 'brainard-6']
-          - ansible_play_hosts_all | sort == ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
+          - firewall_target | default('') in groups['all']
+          - ansible_play_hosts_all | sort == ((competition_cluster.nodes | map(attribute='name') | list) + [competition_cluster.controller.name]) | sort
           - not ansible_check_mode
           - ansible_user == 'gatech'
         fail_msg: Activation requires the complete reviewed inventory and explicit per-host maintenance/console approval.
@@ -47,7 +47,7 @@
 
     - name: Enforce canary compute storage then NUC order
       vars:
-        firewall_rollout_order: [cxl07, cxl05, cxl09, brainard-6]
+        firewall_rollout_order: "{{ (groups['compute'] | difference(['cxl05']) | sort) + ['cxl05', competition_cluster.controller.name] }}"
         state: "{{ firewall_rollout_status.stdout | from_json }}"
       ansible.builtin.assert:
         that:

@@ -61,7 +61,11 @@
     loop_var: account_user
     label: "{{ account_user.name }}"
 
-- name: Verify personal identities private homes project access and absence of sudo grants
+- name: Apply the explicitly approved team sudo policy
+  ansible.builtin.include_role:
+    name: compute_sudo
+
+- name: Verify personal identities private homes project access and approved sudo grants
   ansible.builtin.command:
     argv:
       - python3
@@ -71,6 +75,8 @@
       - "{{ nuc_accounts_users | to_json }}"
       - "{{ nuc_accounts_home_profile | to_json }}"
       - "{{ nuc_accounts_storage_profile | to_json }}"
+      - --sudo-users-json
+      - "{{ compute_sudo_users | to_json }}"
   register: nuc_accounts_checks
   changed_when: false
 

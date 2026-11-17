@@ -5,7 +5,7 @@
       - bmc_power_enabled | bool
       - inventory_hostname in groups['nuc']
       - bmc_power_targets | length == bmc_power_expected_nodes
-      - bmc_power_targets | map(attribute='name') | sort == ['cxl05', 'cxl07', 'cxl09']
+      - bmc_power_targets | map(attribute='name') | sort == (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).nodes | map(attribute='name') | sort
       - bmc_power_warning_watts is number
       - bmc_power_critical_watts is number
       - 0 < bmc_power_warning_watts < bmc_power_critical_watts

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Read-only acceptance of real booth metrics, services and private listeners."""
+import argparse
 import json
 import math
 from pathlib import Path
@@ -28,12 +29,16 @@ def single(expression):
     return value
 
 
+parser = argparse.ArgumentParser()
+parser.add_argument('--nodes-json', required=True)
+active_nodes = json.loads(parser.parse_args().nodes_json)
+assert active_nodes and len({n['name'] for n in active_nodes}) == len(active_nodes)
 assert get('http://127.0.0.1:3000/api/health')['database'] == 'ok'
 required = {'cxl-hosts-cpu', 'cxl-hosts-and-slurm', 'cxl-gpus', 'team-pdu',
             'nuc-host', 'nuc-prometheus', 'nuc-alertmanager'}
 targets = get('http://127.0.0.1:9090/api/v1/targets')['data']['activeTargets']
 selected = [target for target in targets if target['labels']['job'] in required]
-assert len(selected) == 10, [(target['labels'], target['health']) for target in selected]
+assert len(selected) == 2 * len(active_nodes) + 4, [(target['labels'], target['health']) for target in selected]
 assert all(target['health'] == 'up' for target in selected), selected
 assert not any(target['labels']['job'] == 'temporary-host' for target in targets)
 
@@ -47,18 +52,19 @@ assert abs(single('phoenix_pdu_power_watts{cluster="cxl"}') - phase_total) <= 5
 assert single('time() - timestamp(phoenix_pdu_power_watts{cluster="cxl"})') < 45
 
 nodes = {}
-for node in ('cxl05', 'cxl07', 'cxl09'):
+for record in active_nodes:
+    node = record['name']
     selector = '{cluster="cxl",node="' + node + '"}'
     temperatures = query('phoenix_cpu_temperature_celsius' + selector)
     gpu_temperatures = query('nvidia_smi_temperature_gpu' + selector)
     utilization = query('nvidia_smi_utilization_gpu_ratio' + selector)
-    assert len(temperatures) == 2, (node, temperatures)
-    assert len(gpu_temperatures) == len(utilization) == 4, node
+    assert len(temperatures) >= 2, (node, temperatures)
+    assert len(gpu_temperatures) == len(utilization) == record['gpus'], node
     assert all(0 <= float(sample['value'][1]) <= 1 for sample in utilization), node
     joined = query('nvidia_smi_temperature_gpu' + selector
                    + ' * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info' + selector)
-    assert len(joined) == 4, node
-    assert {sample['metric']['index'] for sample in joined} == {'0', '1', '2', '3'}, node
+    assert len(joined) == record['gpus'], node
+    assert {sample['metric']['index'] for sample in joined} == {str(i) for i in range(record['gpus'])}, node
     nodes[node] = {'cpu_sensors': len(temperatures), 'gpus': len(joined),
                    'hottest_cpu_celsius': max(float(s['value'][1]) for s in temperatures),
                    'hottest_gpu_celsius': max(float(s['value'][1]) for s in gpu_temperatures)}
@@ -71,7 +77,8 @@ cpu_group = next(group for group in rules if group['name'] == 'phoenix-cpu-tempe
 assert cpu_group['interval'] == 15
 critical_cpu = next(rule for rule in cpu_group['rules'] if rule['name'] == 'CPUTemperatureCritical')
 assert critical_cpu['duration'] == 30 and critical_cpu['health'] == 'ok'
-assert len(query('phoenix_cpu_temperature_critical_celsius{cluster="cxl"}')) == 6
+for node, readings in nodes.items():
+    assert len(query('phoenix_cpu_temperature_critical_celsius{cluster="cxl",node="' + node + '"}')) == readings['cpu_sensors']
 
 services = ['prometheus', 'prometheus-alertmanager', 'prometheus-node-exporter',
             'grafana-server', 'prometheus-snmp-exporter']

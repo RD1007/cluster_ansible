@@ -1,4 +1,6 @@
 ---
+# HISTORICAL migration/recovery procedure for the original three-node cluster.
+# Do not run for routine maintenance of the current two-node deployment.
 - name: Restore accounting and the competition identity on the NUC
   hosts: nuc
   become: true

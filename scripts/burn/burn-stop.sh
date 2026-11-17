@@ -2,7 +2,7 @@
 # Kill the GPU and CPU burns on every node immediately (SIGKILL, all nodes in
 # parallel). Run from brainard:  ./burn-stop.sh  [nodes...]
 NODES=("$@")
-[[ ${#NODES[@]} -gt 0 ]] || NODES=(cxl05 cxl07 cxl09)
+[[ ${#NODES[@]} -gt 0 ]] || NODES=(cxl05 cxl07)
 
 for h in "${NODES[@]}"; do
     ssh -n -o BatchMode=yes -o ConnectTimeout=5 "$h" "pkill -9 -f '[g]pu_burn|[c]pu_burn'" &

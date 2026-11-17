@@ -74,11 +74,10 @@
   loop: "{{ cluster_accounts_users }}"
   when: inventory_hostname == cluster_accounts_storage
 
-- name: Preserve explicitly approved compute-only sudo exceptions
+- name: Preserve the explicitly approved team and host-specific sudo policy
   ansible.builtin.include_role:
     name: compute_sudo
   when:
-    - inventory_hostname in groups.get('compute', [])
     - slurm_installation_owner | default('') == 'partner-source'
 
 - name: Audit effective sudo permissions against host-specific exceptions

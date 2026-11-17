@@ -37,10 +37,7 @@
   changed_when: >-
     cxl_vendor_repository_key_repair.rc == 0 and
     (cxl_vendor_repository_key_repair.stdout | from_json).changed
-  loop:
-    - {name: cxl05, address: 10.0.0.5}
-    - {name: cxl07, address: 10.0.0.7}
-    - {name: cxl09, address: 10.0.0.9}
+  loop: "{{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).nodes }}"
 
 - name: Report repository verification and private recovery paths
   ansible.builtin.debug:

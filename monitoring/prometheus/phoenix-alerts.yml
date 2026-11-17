@@ -61,7 +61,7 @@ groups:
         labels: {severity: critical}
         annotations: {summary: 'Slurm control service {{ $labels.name }} is inactive on the NUC'}
       - alert: ClusterResourcesUnexpected
-        expr: cxl_slurm_nodes_total{cluster="cxl"} != 3 or cxl_slurm_cpus_total{cluster="cxl"} != 448 or cxl_slurm_gpus_total{cluster="cxl"} != 12
+        expr: cxl_slurm_nodes_total{cluster="cxl"} != 2 or cxl_slurm_cpus_total{cluster="cxl"} != 384 or cxl_slurm_gpus_total{cluster="cxl"} != 8
         for: 3m
         labels: {severity: warning}
         annotations: {summary: 'Slurm configured resources differ from the reviewed cluster'}

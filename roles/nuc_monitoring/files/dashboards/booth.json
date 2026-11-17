@@ -8,7 +8,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 16,
+  "version": 24,
   "editable": false,
   "refresh": "15s",
   "time": {
@@ -30,6 +30,116 @@
   },
   "panels": [
     {
+      "id": 123,
+      "title": "",
+      "type": "canvas",
+      "transparent": true,
+      "description": "Georgia Tech interlocking GT mark. Original logo colors and aspect ratio preserved; visible artwork height matches the phoenix after removing blank viewport margins.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "phoenix-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 6
+      },
+      "targets": [],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
+          "decimals": 0,
+          "noValue": "NO DATA",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "#5d4932",
+                "value": null
+              },
+              {
+                "color": "#876037",
+                "value": 10
+              },
+              {
+                "color": "#a77135",
+                "value": 25
+              },
+              {
+                "color": "#cd8635",
+                "value": 40
+              },
+              {
+                "color": "#eda23b",
+                "value": 60
+              },
+              {
+                "color": "#ffc65b",
+                "value": 80
+              },
+              {
+                "color": "#fff0aa",
+                "value": 95
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "inlineEditing": false,
+        "panZoom": false,
+        "zoomToContent": false,
+        "showAdvancedTypes": false,
+        "tooltip": {
+          "mode": "none",
+          "disableForOneClick": false
+        },
+        "root": {
+          "name": "Georgia Tech",
+          "type": "frame",
+          "elements": [
+            {
+              "name": "Georgia Tech interlocking GT",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/georgia-tech.svg"
+                },
+                "fill": {
+                  "fixed": "#b3a369"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 229.53963901649135,
+                "height": 144,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            }
+          ]
+        }
+      }
+    },
+    {
       "id": 1,
       "title": "",
       "type": "stat",
@@ -39,9 +149,9 @@
       },
       "description": "Authoritative team PDU total. Warning at 9,000 W; severe at 9,500 W. Competition limit 10,000 W.",
       "gridPos": {
-        "x": 0,
+        "x": 4,
         "y": 0,
-        "w": 19,
+        "w": 16,
         "h": 6
       },
       "targets": [
@@ -100,89 +210,417 @@
       }
     },
     {
-      "id": 3,
+      "id": 122,
       "title": "",
-      "type": "stat",
+      "type": "canvas",
+      "transparent": true,
+      "description": "Original Craftsmanspace Phoenix bird pattern, based on a 1910 illustration (CC0). Four feather regions per node, GPUs 0\u20133. Dark amber means idle; pale gold means busy; grey means no current data. Artwork geometry preserved; clipped regions are colored by live GPU utilization. Source: https://www.craftsmanspace.com/free-patterns/phoenix-bird-pattern.html",
       "datasource": {
         "type": "prometheus",
         "uid": "phoenix-prometheus"
       },
-      "description": "",
       "gridPos": {
-        "x": 19,
+        "x": 20,
         "y": 0,
-        "w": 5,
+        "w": 4,
         "h": 6
       },
       "targets": [
         {
           "refId": "A",
-          "expr": "(phoenix_rack_power_watts{cluster=\"cxl\"} >= bool 9000) + (phoenix_rack_power_watts{cluster=\"cxl\"} >= bool 9500)",
-          "legendFormat": "",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl05\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl05\",index=\"0\"})",
+          "legendFormat": "cxl05 GPU 0",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "B",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl05\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl05\",index=\"1\"})",
+          "legendFormat": "cxl05 GPU 1",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "C",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl05\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl05\",index=\"2\"})",
+          "legendFormat": "cxl05 GPU 2",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "D",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl05\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl05\",index=\"3\"})",
+          "legendFormat": "cxl05 GPU 3",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "E",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl07\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl07\",index=\"0\"})",
+          "legendFormat": "cxl07 GPU 0",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "F",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl07\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl07\",index=\"1\"})",
+          "legendFormat": "cxl07 GPU 1",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "G",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl07\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl07\",index=\"2\"})",
+          "legendFormat": "cxl07 GPU 2",
+          "instant": true,
+          "range": false
+        },
+        {
+          "refId": "H",
+          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl07\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl07\",index=\"3\"})",
+          "legendFormat": "cxl07 GPU 3",
           "instant": true,
           "range": false
         }
       ],
       "fieldConfig": {
         "defaults": {
-          "unit": "short",
-          "noValue": "NO DATA",
+          "unit": "percent",
+          "min": 0,
+          "max": 100,
           "decimals": 0,
+          "noValue": "NO DATA",
+          "color": {
+            "mode": "thresholds"
+          },
           "thresholds": {
             "mode": "absolute",
             "steps": [
               {
-                "color": "green",
+                "color": "#5d4932",
                 "value": null
               },
               {
-                "color": "orange",
-                "value": 1
+                "color": "#876037",
+                "value": 10
               },
               {
-                "color": "red",
-                "value": 2
+                "color": "#a77135",
+                "value": 25
+              },
+              {
+                "color": "#cd8635",
+                "value": 40
+              },
+              {
+                "color": "#eda23b",
+                "value": 60
+              },
+              {
+                "color": "#ffc65b",
+                "value": 80
+              },
+              {
+                "color": "#fff0aa",
+                "value": 95
               }
             ]
-          },
-          "mappings": [
-            {
-              "type": "value",
-              "options": {
-                "0": {
-                  "text": "NORMAL",
-                  "color": "green"
-                },
-                "1": {
-                  "text": "WARNING",
-                  "color": "orange"
-                },
-                "2": {
-                  "text": "SEVERE",
-                  "color": "red"
-                }
-              }
-            }
-          ],
-          "displayName": "POWER STATUS"
+          }
         },
         "overrides": []
       },
       "options": {
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
+        "inlineEditing": false,
+        "panZoom": false,
+        "zoomToContent": false,
+        "showAdvancedTypes": false,
+        "tooltip": {
+          "mode": "none",
+          "disableForOneClick": false
         },
-        "orientation": "horizontal",
-        "textMode": "value_and_name",
-        "colorMode": "background_solid",
-        "graphMode": "none",
-        "text": {
-          "valueSize": 72,
-          "titleSize": 28
+        "root": {
+          "name": "Eight GPU phoenix",
+          "type": "frame",
+          "elements": [
+            {
+              "name": "Original Craftsmanspace design",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/body.svg"
+                },
+                "fill": {
+                  "fixed": "#a47b43"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl05 GPU 0 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl05-gpu0.svg"
+                },
+                "fill": {
+                  "field": "cxl05 GPU 0",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl05 GPU 1 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl05-gpu1.svg"
+                },
+                "fill": {
+                  "field": "cxl05 GPU 1",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl05 GPU 2 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl05-gpu2.svg"
+                },
+                "fill": {
+                  "field": "cxl05 GPU 2",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl05 GPU 3 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl05-gpu3.svg"
+                },
+                "fill": {
+                  "field": "cxl05 GPU 3",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl07 GPU 0 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl07-gpu0.svg"
+                },
+                "fill": {
+                  "field": "cxl07 GPU 0",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl07 GPU 1 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl07-gpu1.svg"
+                },
+                "fill": {
+                  "field": "cxl07 GPU 1",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl07 GPU 2 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl07-gpu2.svg"
+                },
+                "fill": {
+                  "field": "cxl07 GPU 2",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            },
+            {
+              "name": "cxl07 GPU 3 feather",
+              "type": "icon",
+              "config": {
+                "path": {
+                  "mode": "fixed",
+                  "fixed": "../img/phoenix/cxl07-gpu3.svg"
+                },
+                "fill": {
+                  "field": "cxl07 GPU 3",
+                  "fixed": "#4b5361"
+                }
+              },
+              "placement": {
+                "left": 0,
+                "top": 0,
+                "width": 157.9276665595022,
+                "height": 165.6,
+                "rotation": 0
+              },
+              "constraint": {
+                "horizontal": "center",
+                "vertical": "center"
+              },
+              "background": {
+                "color": {
+                  "fixed": "transparent"
+                }
+              },
+              "connections": []
+            }
+          ]
         }
       }
     },
@@ -194,7 +632,7 @@
       "gridPos": {
         "x": 0,
         "y": 6,
-        "w": 14,
+        "w": 12,
         "h": 2
       },
       "targets": [],
@@ -215,9 +653,9 @@
       "type": "text",
       "transparent": true,
       "gridPos": {
-        "x": 14,
+        "x": 12,
         "y": 6,
-        "w": 10,
+        "w": 12,
         "h": 2
       },
       "targets": [],
@@ -244,7 +682,7 @@
       "gridPos": {
         "x": 0,
         "y": 8,
-        "w": 14,
+        "w": 12,
         "h": 11
       },
       "targets": [
@@ -319,9 +757,9 @@
       },
       "description": "Hottest of the two CPU Tctl sensors per node in Celsius. Team-selected warning 95 C for 3 minutes; critical 100 C for 30 seconds where no hardware critical value is exported. These are operational alerts, not AMD damage limits.",
       "gridPos": {
-        "x": 14,
+        "x": 12,
         "y": 8,
-        "w": 10,
+        "w": 12,
         "h": 11
       },
       "targets": [
@@ -336,13 +774,6 @@
           "refId": "B",
           "expr": "max by(node) (phoenix_cpu_temperature_celsius{cluster=\"cxl\",node=\"cxl07\"})",
           "legendFormat": "cxl07",
-          "instant": false,
-          "range": true
-        },
-        {
-          "refId": "C",
-          "expr": "max by(node) (phoenix_cpu_temperature_celsius{cluster=\"cxl\",node=\"cxl09\"})",
-          "legendFormat": "cxl09",
           "instant": false,
           "range": true
         }
@@ -494,13 +925,6 @@
           "legendFormat": "cxl07",
           "instant": true,
           "range": false
-        },
-        {
-          "refId": "C",
-          "expr": "max by (node) (node_bmc_sys_power_watts{cluster=\"cxl\",node=\"cxl09\"} and on(instance,job) (node_bmc_sys_power_collection_success{cluster=\"cxl\",node=\"cxl09\"} == 1) and on(instance,job) (time() - node_bmc_sys_power_timestamp_seconds{cluster=\"cxl\",node=\"cxl09\"} < 90))",
-          "legendFormat": "cxl09",
-          "instant": true,
-          "range": false
         }
       ],
       "fieldConfig": {
@@ -569,13 +993,6 @@
           "refId": "B",
           "expr": "clamp(100 * (1 - avg by (node) (rate(node_cpu_seconds_total{cluster=\"cxl\",node=\"cxl07\",job=~\"cxl-hosts-cpu|cxl-hosts-and-slurm\",mode=\"idle\"}[2m]))), 0, 100)",
           "legendFormat": "cxl07",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "C",
-          "expr": "clamp(100 * (1 - avg by (node) (rate(node_cpu_seconds_total{cluster=\"cxl\",node=\"cxl09\",job=~\"cxl-hosts-cpu|cxl-hosts-and-slurm\",mode=\"idle\"}[2m]))), 0, 100)",
-          "legendFormat": "cxl09",
           "instant": true,
           "range": false
         }
@@ -652,13 +1069,6 @@
           "legendFormat": "cxl07",
           "instant": true,
           "range": false
-        },
-        {
-          "refId": "C",
-          "expr": "max by(node) (phoenix_cpu_temperature_celsius{cluster=\"cxl\",node=\"cxl09\"})",
-          "legendFormat": "cxl09",
-          "instant": true,
-          "range": false
         }
       ],
       "fieldConfig": {
@@ -716,7 +1126,7 @@
       "gridPos": {
         "x": 0,
         "y": 29,
-        "w": 8,
+        "w": 12,
         "h": 2
       },
       "targets": [],
@@ -737,9 +1147,9 @@
       "type": "text",
       "transparent": true,
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 29,
-        "w": 8,
+        "w": 12,
         "h": 2
       },
       "targets": [],
@@ -755,29 +1165,6 @@
       }
     },
     {
-      "id": 111,
-      "title": "",
-      "type": "text",
-      "transparent": true,
-      "gridPos": {
-        "x": 16,
-        "y": 29,
-        "w": 8,
-        "h": 2
-      },
-      "targets": [],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "NO DATA"
-        },
-        "overrides": []
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "# CXL09 \u00b7 GPU UTILIZATION"
-      }
-    },
-    {
       "id": 7,
       "title": "",
       "type": "bargauge",
@@ -789,7 +1176,7 @@
       "gridPos": {
         "x": 0,
         "y": 31,
-        "w": 8,
+        "w": 12,
         "h": 8
       },
       "targets": [
@@ -875,9 +1262,9 @@
       },
       "description": "Four physical GPUs, individually labeled. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 31,
-        "w": 8,
+        "w": 12,
         "h": 8
       },
       "targets": [
@@ -954,94 +1341,6 @@
       }
     },
     {
-      "id": 11,
-      "title": "",
-      "type": "bargauge",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "phoenix-prometheus"
-      },
-      "description": "Four physical GPUs, individually labeled. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
-      "gridPos": {
-        "x": 16,
-        "y": 31,
-        "w": 8,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"0\"})",
-          "legendFormat": "GPU 0",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "B",
-          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"1\"})",
-          "legendFormat": "GPU 1",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "C",
-          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"2\"})",
-          "legendFormat": "GPU 2",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "D",
-          "expr": "100 * (nvidia_smi_utilization_gpu_ratio{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"3\"})",
-          "legendFormat": "GPU 3",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "percent",
-          "noValue": "NO DATA",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "blue",
-                "value": null
-              },
-              {
-                "color": "green",
-                "value": 50
-              }
-            ]
-          },
-          "min": 0,
-          "max": 100
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "vertical",
-        "displayMode": "gradient",
-        "showUnfilled": true,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "text": {
-          "valueSize": 44,
-          "titleSize": 30
-        },
-        "sizing": "auto",
-        "minVizHeight": 10,
-        "minVizWidth": 0
-      }
-    },
-    {
       "id": 108,
       "title": "",
       "type": "text",
@@ -1049,7 +1348,7 @@
       "gridPos": {
         "x": 0,
         "y": 39,
-        "w": 8,
+        "w": 12,
         "h": 2
       },
       "targets": [],
@@ -1070,9 +1369,9 @@
       "type": "text",
       "transparent": true,
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 39,
-        "w": 8,
+        "w": 12,
         "h": 2
       },
       "targets": [],
@@ -1088,29 +1387,6 @@
       }
     },
     {
-      "id": 112,
-      "title": "",
-      "type": "text",
-      "transparent": true,
-      "gridPos": {
-        "x": 16,
-        "y": 39,
-        "w": 8,
-        "h": 2
-      },
-      "targets": [],
-      "fieldConfig": {
-        "defaults": {
-          "noValue": "NO DATA"
-        },
-        "overrides": []
-      },
-      "options": {
-        "mode": "markdown",
-        "content": "# CXL09 \u00b7 GPU TEMPERATURE \u00b7 \u00b0C"
-      }
-    },
-    {
       "id": 8,
       "title": "",
       "type": "bargauge",
@@ -1122,7 +1398,7 @@
       "gridPos": {
         "x": 0,
         "y": 41,
-        "w": 8,
+        "w": 12,
         "h": 8
       },
       "targets": [
@@ -1216,9 +1492,9 @@
       },
       "description": "Four physical GPUs, individually labeled. Temperatures are in Celsius. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 41,
-        "w": 8,
+        "w": 12,
         "h": 8
       },
       "targets": [
@@ -1303,102 +1579,6 @@
       }
     },
     {
-      "id": 12,
-      "title": "",
-      "type": "bargauge",
-      "datasource": {
-        "type": "prometheus",
-        "uid": "phoenix-prometheus"
-      },
-      "description": "Four physical GPUs, individually labeled. Temperatures are in Celsius. Missing GPUs trigger a separate alert; absent readings display NO DATA.",
-      "gridPos": {
-        "x": 16,
-        "y": 41,
-        "w": 8,
-        "h": 8
-      },
-      "targets": [
-        {
-          "refId": "A",
-          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"0\"}",
-          "legendFormat": "GPU 0",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "B",
-          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"1\"}",
-          "legendFormat": "GPU 1",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "C",
-          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"2\"}",
-          "legendFormat": "GPU 2",
-          "instant": true,
-          "range": false
-        },
-        {
-          "refId": "D",
-          "expr": "nvidia_smi_temperature_gpu{cluster=\"cxl\",node=\"cxl09\"} * on(instance,job,uuid) group_left(index) nvidia_smi_gpu_info{cluster=\"cxl\",node=\"cxl09\",index=\"3\"}",
-          "legendFormat": "GPU 3",
-          "instant": true,
-          "range": false
-        }
-      ],
-      "fieldConfig": {
-        "defaults": {
-          "unit": "celsius",
-          "noValue": "NO DATA",
-          "decimals": 0,
-          "thresholds": {
-            "mode": "absolute",
-            "steps": [
-              {
-                "color": "green",
-                "value": null
-              },
-              {
-                "color": "yellow",
-                "value": 75.0
-              },
-              {
-                "color": "orange",
-                "value": 80.0
-              },
-              {
-                "color": "red",
-                "value": 90.0
-              }
-            ]
-          },
-          "min": 0.0,
-          "max": 100.0
-        },
-        "overrides": []
-      },
-      "options": {
-        "orientation": "vertical",
-        "displayMode": "gradient",
-        "showUnfilled": true,
-        "reduceOptions": {
-          "calcs": [
-            "lastNotNull"
-          ],
-          "fields": "",
-          "values": false
-        },
-        "text": {
-          "valueSize": 44,
-          "titleSize": 30
-        },
-        "sizing": "auto",
-        "minVizHeight": 10,
-        "minVizWidth": 0
-      }
-    },
-    {
       "id": 13,
       "title": "",
       "type": "stat",
@@ -1416,7 +1596,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(nvidia_smi_temperature_gpu{cluster=\"cxl\"})",
+          "expr": "count(nvidia_smi_temperature_gpu{cluster=\"cxl\",node=~\"cxl05|cxl07\"})",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -1436,15 +1616,15 @@
               },
               {
                 "color": "green",
-                "value": 12
+                "value": 8
               },
               {
                 "color": "orange",
-                "value": 13
+                "value": 9
               }
             ]
           },
-          "displayName": "GPUs REPORTING \u00b7 EXPECT 12"
+          "displayName": "GPUs REPORTING \u00b7 EXPECT 8"
         },
         "overrides": []
       },
@@ -1484,7 +1664,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(phoenix_cpu_temperature_celsius{cluster=\"cxl\"})",
+          "expr": "count(phoenix_cpu_temperature_celsius{cluster=\"cxl\",node=~\"cxl05|cxl07\"})",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -1504,15 +1684,11 @@
               },
               {
                 "color": "green",
-                "value": 6
-              },
-              {
-                "color": "orange",
-                "value": 7
+                "value": 1
               }
             ]
           },
-          "displayName": "CPU SENSORS \u00b7 EXPECT 6"
+          "displayName": "CPU SENSORS REPORTING"
         },
         "overrides": []
       },
@@ -1552,7 +1728,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(up{cluster=\"cxl\",job=~\"cxl-hosts-cpu|cxl-hosts-and-slurm\"})",
+          "expr": "sum(up{cluster=\"cxl\",node=~\"cxl05|cxl07\",job=~\"cxl-hosts-cpu|cxl-hosts-and-slurm\"})",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -1572,15 +1748,15 @@
               },
               {
                 "color": "green",
-                "value": 3
+                "value": 2
               },
               {
                 "color": "orange",
-                "value": 4
+                "value": 3
               }
             ]
           },
-          "displayName": "HOSTS REACHABLE \u00b7 EXPECT 3"
+          "displayName": "HOSTS REACHABLE \u00b7 EXPECT 2"
         },
         "overrides": []
       },
@@ -1686,7 +1862,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "count(max by (node) (node_bmc_sys_power_watts{cluster=\"cxl\"} and on(instance,job) (node_bmc_sys_power_collection_success{cluster=\"cxl\"} == 1) and on(instance,job) (time() - node_bmc_sys_power_timestamp_seconds{cluster=\"cxl\"} < 90)))",
+          "expr": "count(max by (node) (node_bmc_sys_power_watts{cluster=\"cxl\",node=~\"cxl05|cxl07\"} and on(instance,job) (node_bmc_sys_power_collection_success{cluster=\"cxl\",node=~\"cxl05|cxl07\"} == 1) and on(instance,job) (time() - node_bmc_sys_power_timestamp_seconds{cluster=\"cxl\",node=~\"cxl05|cxl07\"} < 90)))",
           "legendFormat": "",
           "instant": true,
           "range": false
@@ -1706,15 +1882,15 @@
               },
               {
                 "color": "green",
-                "value": 3
+                "value": 2
               },
               {
                 "color": "orange",
-                "value": 4
+                "value": 3
               }
             ]
           },
-          "displayName": "NODE POWER \u00b7 EXPECT 3"
+          "displayName": "NODE POWER \u00b7 EXPECT 2"
         },
         "overrides": []
       },

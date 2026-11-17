@@ -1,0 +1,96 @@
+---
+- name: Verify the permanent retirement has no allocated or requested work
+  hosts: nuc
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Require the reviewed permanent retirement and surviving inventory
+      ansible.builtin.assert:
+        that:
+          - groups['compute'] | sort == ['cxl05', 'cxl07']
+          - slurm_source_nodes | map(attribute='name') | sort == groups['compute'] | sort
+          - slurm_source_profile.retired_nodes | map(attribute='name') | list == ['cxl09']
+          - not ansible_check_mode
+
+    - name: Check jobs allocations requests and reservations before changing configuration
+      ansible.builtin.command:
+        argv:
+          - python3
+          - -c
+          - "{{ lookup('ansible.builtin.file', playbook_dir ~ '/../roles/slurm_node_retirement/files/check.py') }}"
+          - --bin
+          - "{{ slurm_source_prefix }}/bin"
+          - --active
+          - "{{ slurm_source_nodes | map(attribute='name') | list | to_json }}"
+          - --retired
+          - '["cxl09"]'
+      changed_when: false
+
+    - name: Prevent any new work on the retired node if still registered
+      ansible.builtin.shell: |
+        set -eu
+        if {{ slurm_source_prefix }}/bin/scontrol show node cxl09 >/dev/null 2>&1; then
+          {{ slurm_source_prefix }}/bin/scontrol update NodeName=cxl09 State=DRAIN Reason=permanently-retired
+          echo drained
+        fi
+      register: retirement_drain
+      changed_when: "'drained' in retirement_drain.stdout"
+
+- name: Remove only the retired node entries from every public Slurm configuration
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  any_errors_fatal: true
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Remove the retired NodeName while preserving all other settings with backups
+      ansible.builtin.lineinfile:
+        path: "{{ item }}"
+        regexp: '^NodeName=cxl09(?:\s|$)'
+        state: absent
+        backup: true
+      loop: >-
+        {{ ['/etc/slurm/slurm.conf', '/etc/slurm/gres.conf'] +
+           (['/utilities/slurm/configs/slurm.conf', '/utilities/slurm/configs/gres.conf']
+            if inventory_hostname in groups['nuc'] else []) }}
+
+    - name: Keep the active deployment marker consistent while preserving migration provenance
+      ansible.builtin.lineinfile:
+        path: /etc/slurm/SOURCE-ACTIVE
+        regexp: '^Compute nodes:.*Shared prefix:'
+        line: "Compute nodes: cxl05, cxl07. Shared prefix: {{ slurm_source_prefix }}. cxl09 permanently retired 2026-11-17."
+        backup: true
+      when: inventory_hostname in groups['nuc']
+
+    - name: Record retirement without deleting migration provenance or accounting
+      ansible.builtin.copy:
+        content: "{{ slurm_source_profile.retired_nodes | to_nice_json }}\n"
+        dest: /etc/slurm/retired-nodes.json
+        owner: root
+        group: root
+        mode: "0644"
+
+- name: Reconfigure the sole controller without restarting daemons or jobs
+  hosts: nuc
+  become: true
+  gather_facts: false
+  vars_files: [../vars/slurm-source.yml]
+  tasks:
+    - name: Apply the consistent two-node configuration
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/scontrol", reconfigure]
+      changed_when: true
+
+    - name: Require exactly the surviving configured nodes
+      ansible.builtin.command:
+        argv: ["{{ slurm_source_prefix }}/bin/sinfo", -N, -h, -o, '%N']
+      register: retirement_nodes
+      changed_when: false
+      failed_when: retirement_nodes.stdout_lines | unique | sort != groups['compute'] | sort
+
+    - name: Refresh scheduler monitoring immediately
+      ansible.builtin.systemd_service:
+        name: phoenix-slurm-metrics.service
+        state: started

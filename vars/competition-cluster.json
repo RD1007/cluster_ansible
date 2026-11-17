@@ -33,17 +33,6 @@
       "real_memory_mb": 2446681,
       "gpus": 4,
       "parameters": "numa_node_as_socket"
-    },
-    {
-      "name": "cxl09",
-      "address": "10.0.0.9",
-      "cpus": 64,
-      "sockets": 8,
-      "cores_per_socket": 8,
-      "threads_per_core": 1,
-      "real_memory_mb": 1190368,
-      "gpus": 4,
-      "parameters": "numa_node_as_socket"
     }
   ],
   "slurm": {
@@ -53,7 +42,8 @@
     "admin_group": "slurm-admin",
     "compute_sudo_users": [
       "sshi77"
-    ]
+    ],
+    "team_sudo_enabled": true
   },
   "home_storage": {
     "server": "brainard-6",
@@ -84,5 +74,20 @@
         "client_options": "ro,_netdev,vers=4,hard"
       }
     ]
-  }
+  },
+  "retired_nodes": [
+    {
+      "name": "cxl09",
+      "address": "10.0.0.9",
+      "cpus": 64,
+      "sockets": 8,
+      "cores_per_socket": 8,
+      "threads_per_core": 1,
+      "real_memory_mb": 1190368,
+      "gpus": 4,
+      "parameters": "numa_node_as_socket",
+      "retired_on": "2026-11-17",
+      "retirement_reason": "Permanently lost; NUC already provides storage and control services."
+    }
+  ]
 }

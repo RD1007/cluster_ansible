@@ -1,9 +1,8 @@
 # scc_2026 — Team Phoenix cluster automation
 
 Ansible automation for Georgia Tech Team Phoenix's **SC26 Student Cluster
-Competition** cluster (three Penguin Solutions nodes: dual AMD EPYC 9655 on
-nodes 1-2 and dual EPYC 9355 on node 3, 4x RTX PRO 6000 Blackwell Server
-Edition per node, two Cornelis CN5000 Omni-Path NICs per node on one CN5000
+Competition** cluster (two active Penguin Solutions nodes with dual AMD EPYC 9655 CPUs
+and 4x RTX PRO 6000 Blackwell Server Edition GPUs per node, two Cornelis CN5000 Omni-Path NICs per node on one CN5000
 switch, 10,000 W PDU cap; see [docs/00](docs/00-architecture.md)) plus the GT
 "Pho" training cluster, preserved as a historical rehearsal reference.
 
@@ -14,9 +13,10 @@ numbered doc per subsystem.
 ## Ubuntu 26.04
 
 The active competition cluster uses **brainard-6 at 10.0.0.1** as login node,
-Slurm controller/accounting host and monitoring server. cxl05/cxl07/cxl09 are
-compute nodes. The NUC now serves homes, projects and shared Slurm software.
-Old cxl09 user/application data remains pending recovery. Core GCC/MPI software
+Slurm controller/accounting host and monitoring server. cxl05 and cxl07 are
+the active compute nodes (384 CPUs, 8 GPUs). cxl09 was permanently retired
+on November 17, 2026 (see [retirement record](docs/33-cxl09-retirement.md)). The NUC now serves homes, projects and shared Slurm software.
+Old cxl09 user/application files were not recovered; existing backup archives are retained. Core GCC/MPI software
 has been rebuilt on the NUC; see [shared toolchains and SSH](docs/31-shared-toolchains-and-ssh.md)
 and [storage recovery](docs/30-nuc-shared-storage.md).
 **Slurm 26.05.6 is installed from

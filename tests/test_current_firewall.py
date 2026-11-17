@@ -37,7 +37,7 @@ class CurrentFirewallTests(unittest.TestCase):
         self.assertFalse(accepts(p,'enp86s0','140.221.169.129',22))
 
     def test_compute_peers_cannot_use_exporter_exception(self):
-        for host in ('cxl05','cxl07','cxl09'):
+        for host in ('cxl05','cxl07'):
             p=self.plan(host)
             peer='10.0.0.5' if host!='cxl05' else '10.0.0.7'
             for port in (9100,9835):
@@ -48,10 +48,10 @@ class CurrentFirewallTests(unittest.TestCase):
             self.assertFalse(accepts(p,'eno1np0','10.0.1.10',22))
 
     def test_nfs_homes_allow_private_subnet_but_job_callbacks_do_not(self):
-        for host, interface in [('brainard-6','enp86s0'),('cxl09','eno1np0')]:
+        for host, interface in [('brainard-6','enp86s0'),('cxl05','eno1np0')]:
             p=self.plan(host)
             for port in (111,2049,50000):
-                self.assertEqual(accepts(p,interface,'10.0.0.5',port), port != 111 or host == 'brainard-6' or host == TOPOLOGY['storage'])
+                self.assertEqual(accepts(p,interface,'10.0.0.7',port), port != 111 or host == 'brainard-6' or host == TOPOLOGY['storage'])
                 self.assertEqual(accepts(p,interface,'10.0.1.10',port), host == 'brainard-6' and port == 2049)
 
     def test_dhcp_allows_initial_source_without_lease(self):

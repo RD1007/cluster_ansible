@@ -4,6 +4,9 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import contextlib
+import io
+import shlex
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +16,75 @@ SPEC.loader.exec_module(BUILD)
 
 
 class LocalBuildTests(unittest.TestCase):
+    def test_build_preparation_preserves_recipe_and_creates_mounts_before_post(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work = root / 'work'
+            work.mkdir()
+            rootfs = work / 'rootfs'
+            rootfs.mkdir()
+            definition = root / 'build.def'
+            original = ('Bootstrap: scratch\n\n%setup\n'
+                        '    printf original > "$APPTAINER_ROOTFS/original"\n\n%post\n    true\n')
+            definition.write_text(original)
+            prepared = BUILD.definition_with_mountpoints(definition, work, [(root, '/data', 'ro')])
+            script = prepared.read_text().split('%setup\n', 1)[1].split('%post\n', 1)[0]
+            env = dict(os.environ, APPTAINER_ROOTFS=str(rootfs))
+            BUILD.subprocess.run(['/bin/sh', '-c', script], env=env, check=True)
+            self.assertTrue((rootfs / 'data').is_dir())
+            self.assertEqual((rootfs / 'original').read_text(), 'original')
+            self.assertEqual(definition.read_text(), original)
+            self.assertEqual(prepared.stat().st_mode & 0o777, 0o600)
+
+    def test_bind_arguments_and_mountpoints_support_files_and_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'input with spaces'
+            source.mkdir()
+            file = root / 'config.txt'
+            file.write_text('input')
+            sandbox = root / 'sandbox'
+            sandbox.mkdir()
+            bindings = BUILD.parse_binds([f'{source}:/work:ro', f'{file}:/opt/config.txt'])
+            BUILD.prepare_mountpoints(sandbox, bindings)
+            self.assertTrue((sandbox / 'work').is_dir())
+            self.assertTrue((sandbox / 'opt/config.txt').is_file())
+            self.assertIn(f'{source}:/work:ro', BUILD.bind_arguments(bindings))
+            self.assertEqual(file.read_text(), 'input')
+
+    def test_bind_destinations_cannot_escape_or_mask_managed_tmp(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sandbox = root / 'sandbox'
+            sandbox.mkdir()
+            outside = root / 'outside'
+            outside.mkdir()
+            (sandbox / 'escape').symlink_to(outside)
+            with self.assertRaises(ValueError):
+                BUILD.prepare_mountpoints(sandbox, [(root, '/escape/child', 'rw')])
+            self.assertFalse((outside / 'child').exists())
+            for destination in ['/tmp', '/tmp/child', '/var/tmp', '/proc', '/', '/a/../b']:
+                with self.assertRaises(ValueError):
+                    BUILD.parse_binds([f'{root}:{destination}'])
+
+    def test_native_command_and_helper_shell_use_the_same_prepared_binds(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            work = root / 'build-test'
+            work.mkdir(mode=0o700)
+            sandbox = work / 'sandbox'
+            sandbox.mkdir()
+            bindings = [(root, '/work', 'ro')]
+            output = io.StringIO()
+            with contextlib.redirect_stdout(output):
+                BUILD.shell(sandbox, {'builds': root}, {}, bindings, prepare_only=True)
+            native = shlex.split(output.getvalue().strip())
+            with patch.object(BUILD.subprocess, 'run') as run:
+                BUILD.shell(sandbox, {'builds': root}, {}, bindings)
+            self.assertEqual(native, run.call_args.args[0])
+            self.assertIn(f'{root}:/work:ro', native)
+            self.assertTrue((sandbox / 'work').is_dir())
+
     def test_private_directory_rejects_symlink_and_public_directory(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
@@ -60,6 +132,21 @@ class LocalBuildTests(unittest.TestCase):
             self.assertTrue(all('cwd' not in kwargs for _, kwargs in calls))
             self.assertTrue(all(Path(kwargs['env']['APPTAINER_TMPDIR']).is_relative_to(root)
                                 for _, kwargs in calls))
+            for command, _ in calls:
+                self.assertIn(f'{sandbox.parent}/container-tmp:/tmp', command)
+                self.assertIn(f'{sandbox.parent}/container-var-tmp:/var/tmp', command)
+            self.assertEqual(sandbox.parent.stat().st_mode & 0o777, 0o700)
+            self.assertEqual((sandbox.parent / 'container-tmp').stat().st_mode & 0o7777, 0o1777)
+
+    def test_container_temp_rejects_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            target = root / 'target'
+            target.mkdir(mode=0o700)
+            (root / 'container-tmp').symlink_to(target)
+            with self.assertRaises(ValueError):
+                BUILD.container_temp_binds(root)
+            self.assertEqual(target.stat().st_mode & 0o777, 0o700)
 
     def test_concurrent_output_is_not_overwritten(self):
         with tempfile.TemporaryDirectory() as directory:

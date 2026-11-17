@@ -4,7 +4,7 @@
     that:
       - inventory_hostname == 'brainard-6'
       - nuc_monitoring_booth_enabled | bool
-      - nuc_monitoring_competition_nodes | map(attribute='name') | sort | list == ['cxl05', 'cxl07', 'cxl09']
+      - nuc_monitoring_competition_nodes == (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).nodes
 
 - name: Install CPU normalization and power alert rules
   ansible.builtin.copy:
@@ -68,7 +68,12 @@
 
 - name: Validate live PDU CPU GPU and local-listener acceptance
   ansible.builtin.command:
-    argv: [python3, -c, "{{ lookup('ansible.builtin.file', role_path ~ '/files/booth/validate.py') }}"]
+    argv:
+      - python3
+      - -c
+      - "{{ lookup('ansible.builtin.file', role_path ~ '/files/booth/validate.py') }}"
+      - --nodes-json
+      - "{{ nuc_monitoring_competition_nodes | to_json }}"
   register: nuc_monitoring_booth_acceptance
   changed_when: false
   retries: 15

@@ -13,10 +13,12 @@ parser.add_argument('mode', choices=['before', 'after'])
 parser.add_argument('users_json')
 parser.add_argument('home_profile_json')
 parser.add_argument('storage_profile_json')
+parser.add_argument('--sudo-users-json', default='[]')
 args = parser.parse_args()
 users = json.loads(args.users_json)
 home_profile = json.loads(args.home_profile_json)
 storage_profile = json.loads(args.storage_profile_json)
+approved_sudo = set(json.loads(args.sudo_users_json))
 assert os.uname().nodename.split('.')[0] == 'brainard-6'
 assert len({u['uid'] for u in users}) == len(users)
 assert len({u['gid'] for u in users}) == len(users)
@@ -64,7 +66,12 @@ for u in users:
         assert entry.pw_shell == '/bin/bash'
         sudo = subprocess.run(['/usr/bin/sudo.ws', '-l', '-U', u['name']], capture_output=True, text=True, timeout=10, env=dict(os.environ, LC_ALL='C'))
         denied = 'User ' + u['name'] + ' is not allowed to run sudo on '
-        assert sudo.returncode in (0, 1) and denied in sudo.stdout, 'Unexpected or unverified sudo access'
+        if u['name'] in approved_sudo:
+            root_probe = subprocess.run(['runuser', '-u', u['name'], '--', '/usr/bin/sudo.ws', '-n', 'id', '-u'],
+                                        capture_output=True, text=True, timeout=10)
+            assert root_probe.returncode == 0 and root_probe.stdout.strip() == '0', 'Approved sudo access failed'
+        else:
+            assert sudo.returncode in (0, 1) and denied in sudo.stdout, 'Unexpected or unverified sudo access'
     else:
         groups = [20000]
     result = subprocess.run(['setpriv', '--reuid=' + str(u['uid']), '--regid=' + str(u['gid']),

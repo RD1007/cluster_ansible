@@ -1,4 +1,6 @@
 ---
+# HISTORICAL migration/recovery procedure for the original three-node cluster.
+# Do not run for routine maintenance of the current two-node deployment.
 # Recovery entry point after software installation but before database import.
 - name: Verify the final checkpoint before resuming activation
   hosts: localhost

@@ -202,7 +202,7 @@ def main():
         fingerprint = validate_user(user)
         print('\n' + dump_policy({'enrolled_' + name: user}))
         print('Key fingerprint:', fingerprint)
-        print('Private home:', '/shared/home/' + name, '(0700, backed by cxl09)')
+        print('Private home:', '/shared/home/' + name, '(0700, backed by NUC NFS storage)')
         print('Targets: NUC and all three compute nodes. No sudo, team project or shared software grants.')
         print('Identity is a local reservation; all hosts are checked before provisioning.')
         if existing:

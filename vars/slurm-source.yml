@@ -23,7 +23,7 @@ slurm_source_pmix_mca_file: /usr/lib/x86_64-linux-gnu/pmix2/share/pmix-mca-param
 slurm_source_cuda_prefix: /usr/local/cuda-13.3
 slurm_source_pam_directory: /usr/lib/x86_64-linux-gnu/security
 slurm_source_admin_group: "{{ slurm_source_profile.access.admin_group }}"
-slurm_source_expected_gpus: 12
+slurm_source_expected_gpus: "{{ slurm_source_profile.nodes | map(attribute='gpus') | sum }}"
 # These are gates, not claims that offline checks prove runtime correctness.
 slurm_source_topology_validated: true
 slurm_source_pmix_validated: true

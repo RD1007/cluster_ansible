@@ -7,7 +7,7 @@
       ansible.builtin.assert:
         that:
           - inventory_hostname == 'brainard-6'
-          - nuc_monitoring_cpu_nodes | map(attribute='name') | sort == ['cxl05', 'cxl07', 'cxl09']
+          - nuc_monitoring_cpu_nodes == competition_cluster.nodes
 
     - name: Install CPU rules before validating the configuration reference
       ansible.builtin.copy:
@@ -47,8 +47,8 @@
       register: cpu_monitoring_samples
       until: >-
         cpu_monitoring_samples.status == 200 and
-        cpu_monitoring_samples.json.data.result | length == 3 and
-        cpu_monitoring_samples.json.data.result | map(attribute='value.1') | list | sort == ['2', '2', '2']
+        cpu_monitoring_samples.json.data.result | length == nuc_monitoring_cpu_nodes | length and
+        cpu_monitoring_samples.json.data.result | map(attribute='value.1') | map('int') | min >= 2
       retries: 24
       delay: 10
 

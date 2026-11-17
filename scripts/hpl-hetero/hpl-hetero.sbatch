@@ -1,7 +1,8 @@
 #!/bin/bash
+# Active defaults: cxl05/cxl07. Any cxl09 examples below describe retired hardware.
 #SBATCH -J hpl-hetero
 #SBATCH -N 2
-#SBATCH -w cxl07,cxl09
+#SBATCH -w cxl05,cxl07
 #SBATCH --exclusive
 #SBATCH -t 02:00:00
 #SBATCH -o hpl-hetero-%j.out
@@ -75,7 +76,7 @@ if [[ -n ${SLURM_JOB_ID:-} ]]; then
     JOB=$SLURM_JOB_ID
 else
     LAUNCH=mpirun
-    HOSTS=${HOSTS:-cxl07,cxl09}
+    HOSTS=${HOSTS:-cxl05,cxl07}
     NODES=$(tr ',' '\n' <<<"$HOSTS" | grep -c .)
     JOB=$(date +%Y%m%d-%H%M%S)
 fi

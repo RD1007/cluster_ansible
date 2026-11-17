@@ -2,9 +2,9 @@
 # Start a GPU burn (gpu-burn, tensor cores) and a CPU burn (AVX-512 FMA, all
 # cores) on every node, for a fixed time. Run from brainard (the NUC):
 #
-#   ./burn-start.sh                      # both burns, 300 s, cxl05 cxl07 cxl09
+#   ./burn-start.sh                      # both burns, 300 s, cxl05 cxl07
 #   ./burn-start.sh 600                  # 600 s
-#   ./burn-start.sh 300 cxl05 cxl09      # only these nodes
+#   ./burn-start.sh 300 cxl05 cxl07      # only these nodes
 #   MODE=gpu ./burn-start.sh             # GPU only (MODE=cpu: CPU only)
 #
 # Both burns stop by themselves after the duration. Stop early with
@@ -15,7 +15,7 @@ set -euo pipefail
 DURATION=${1:-300}
 shift || true
 NODES=("$@")
-[[ ${#NODES[@]} -gt 0 ]] || NODES=(cxl05 cxl07 cxl09)
+[[ ${#NODES[@]} -gt 0 ]] || NODES=(cxl05 cxl07)
 MODE=${MODE:-both}
 HERE=$(cd "$(dirname "$0")" && pwd)
 SSH=(ssh -n -o BatchMode=yes -o ConnectTimeout=5)

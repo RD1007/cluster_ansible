@@ -13,7 +13,7 @@ import time
 ROOT=Path(__file__).resolve().parents[1]
 TOPOLOGY=json.loads((ROOT/'vars/competition-cluster.json').read_text())
 HOSTS={v['name']:v for v in [TOPOLOGY['controller'],*TOPOLOGY['nodes']]}
-ORDER=['cxl07','cxl05','cxl09',TOPOLOGY['controller']['name']]
+ORDER=sorted((n['name'] for n in TOPOLOGY['nodes']), key=lambda name:(name=='cxl05',name))+[TOPOLOGY['controller']['name']]
 
 
 def run(argv,timeout=120,**kwargs):
@@ -58,7 +58,7 @@ NETWORK_CHECK=r'''
 import json,socket,struct,urllib.request,subprocess,pathlib
 result={}
 for transport in ('udp','tcp'):
- for name in ('cxl09','archive.ubuntu.com'):
+ for name in (__LOCAL_NAME__,'archive.ubuntu.com'):
   identifier=29345
   q=struct.pack('!HHHHHH',identifier,256,1,0,0,0)+b''.join(bytes([len(v)])+v.encode() for v in name.split('.'))+b'\0'+struct.pack('!HH',1,1)
   s=socket.socket(socket.AF_INET,socket.SOCK_STREAM if transport=='tcp' else socket.SOCK_DGRAM);s.settimeout(4)
@@ -69,7 +69,7 @@ for transport in ('udp','tcp'):
     piece=s.recv(length-len(answer));assert piece;answer+=piece
   else:s.sendto(q,('10.0.0.1',53));answer=s.recvfrom(4096)[0]
   ident,flags,questions,answers,_,_=struct.unpack('!HHHHHH',answer[:12]);assert ident==identifier and not flags&15 and answers>0
-  if name=='cxl09':assert socket.inet_aton('10.0.0.9') in answer
+  if name==__LOCAL_NAME__:assert socket.inet_aton(__LOCAL_ADDRESS__) in answer
   s.close()
 result['dns']=True
 import http.client,ssl,urllib.parse
@@ -91,7 +91,7 @@ for path in ('/shared/home','/projects','/utilities'):
  r=subprocess.run(['findmnt','-rn','-M',path,'-o','TARGET'],stdout=subprocess.DEVNULL);assert r.returncode==0,path
 result['storage']=True
 print(json.dumps(result))
-'''
+'''.replace('__LOCAL_NAME__',repr(TOPOLOGY['nodes'][0]['name'])).replace('__LOCAL_ADDRESS__',repr(TOPOLOGY['nodes'][0]['address']))
 STORAGE_JOB=r'''import os,tempfile,socket
 for root in (os.path.expanduser('~'),'/projects/phoenix'):
  fd,path=tempfile.mkstemp(prefix='.firewall-check-',dir=root)

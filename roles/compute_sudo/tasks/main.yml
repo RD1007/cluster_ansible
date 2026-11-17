@@ -1,13 +1,21 @@
 ---
-- name: Load the explicit compute-only sudo exception catalog
+- name: Load the reviewed topology and team identity catalog
+  ansible.builtin.set_fact:
+    compute_sudo_profile: "{{ lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json }}"
+    compute_sudo_registry: "{{ lookup('ansible.builtin.file', role_path ~ '/../../vars/team-identities.json') | from_json }}"
+
+- name: Resolve team grants and host-specific compute exceptions
   ansible.builtin.set_fact:
     compute_sudo_users: >-
-      {{ (lookup('ansible.builtin.file', role_path ~ '/../../vars/competition-cluster.json') | from_json).access.compute_sudo_users | default([]) }}
+      {{ (((compute_sudo_registry.users | map(attribute='name') | list)
+           if compute_sudo_profile.access.team_sudo_enabled | default(false) | bool else [])
+          + (compute_sudo_profile.access.compute_sudo_users | default([])
+             if inventory_hostname in groups.get('compute', []) else [])) | unique | list }}
 
-- name: Require a compute host and explicitly approved existing identities
+- name: Require a reviewed cluster host and explicitly approved identities
   ansible.builtin.assert:
     that:
-      - inventory_hostname in groups['compute']
+      - inventory_hostname in ([compute_sudo_profile.controller.name] + (compute_sudo_profile.nodes | map(attribute='name') | list))
       - item is match('^[a-z][a-z0-9_]{0,30}$')
   loop: "{{ compute_sudo_users }}"
 
@@ -17,18 +25,40 @@
     key: "{{ item }}"
   loop: "{{ compute_sudo_users }}"
 
-- name: Install validated compute-only sudo grants for key-authenticated accounts
+- name: Install validated personal sudo grants for key-authenticated accounts
   ansible.builtin.copy:
-    dest: /etc/sudoers.d/phoenix-compute-users
+    dest: /etc/sudoers.d/phoenix-personal-users
     owner: root
     group: root
     mode: "0440"
     validate: /usr/sbin/visudo -cf %s
     content: |
-      # Managed by Ansible. Explicit compute-only exceptions; no NUC grant.
+      # Managed by Ansible. Team grants and host-specific exceptions from competition-cluster.json.
       {% for name in compute_sudo_users %}
       {{ name }} ALL=(ALL:ALL) NOPASSWD: ALL
       {% endfor %}
+
+- name: Inspect the earlier managed compute exception file
+  ansible.builtin.stat:
+    path: /etc/sudoers.d/phoenix-compute-users
+  register: compute_sudo_legacy_file
+
+- name: Read the earlier compute-only policy before replacing its owner
+  ansible.builtin.slurp:
+    src: /etc/sudoers.d/phoenix-compute-users
+  register: compute_sudo_legacy_content
+  when: compute_sudo_legacy_file.stat.exists
+
+- name: Require the earlier file to be the recognized Ansible policy
+  ansible.builtin.assert:
+    that: "(compute_sudo_legacy_content.content | b64decode).startswith('# Managed by Ansible. Explicit compute-only exceptions; no NUC grant.')"
+  when: compute_sudo_legacy_file.stat.exists
+
+- name: Remove the superseded managed file after installing the complete replacement
+  ansible.builtin.file:
+    path: /etc/sudoers.d/phoenix-compute-users
+    state: absent
+  when: compute_sudo_legacy_file.stat.exists
 
 - name: Verify the complete sudo policy remains valid
   ansible.builtin.command: /usr/sbin/visudo -c

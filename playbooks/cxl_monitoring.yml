@@ -1,14 +1,14 @@
 ---
 - name: Repair CXL event monitoring without reconfiguring memory
-  hosts: cxl05:cxl09
+  hosts: cxl05
   become: true
   serial: 1
   pre_tasks:
     - name: Require the reviewed Ubuntu CXL hosts
       ansible.builtin.assert:
         that:
-          - groups['all'] | sort == ['cxl05', 'cxl07', 'cxl09']
-          - inventory_hostname in ['cxl05', 'cxl09']
+          - groups['compute'] | sort == (competition_cluster.nodes | map(attribute='name') | sort)
+          - inventory_hostname == 'cxl05'
           - ansible_facts.distribution == 'Ubuntu'
           - ansible_facts.distribution_version is version('26.04', '==')
   roles:

@@ -13,6 +13,7 @@ import subprocess
 import tarfile
 
 ROOT = Path(__file__).resolve().parent.parent
+TOPOLOGY = json.loads((ROOT / "vars/competition-cluster.json").read_text())
 
 
 def sha256(path):
@@ -93,10 +94,11 @@ def main():
                 raise RuntimeError('Accounting database dump is missing or failed')
         return metadata, len(members)
 
-    for node in ('cxl05', 'cxl07', 'cxl09'):
+    for record in TOPOLOGY['nodes']:
+        node = record['name']
         path = out / (node + '.tar.gz.gpg')
         with (out / (node + '-capture.log')).open('wb') as err:
-            address = {'cxl05': '10.0.0.5', 'cxl07': '10.0.0.7', 'cxl09': '10.0.0.9'}[node]
+            address = record['address']
             inner = shlex.join(['ssh', '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes',
                                 '-o', 'HostKeyAlias=' + node, args.user + '@' + address,
                                 'sudo.ws', '-n', 'python3', '-'])

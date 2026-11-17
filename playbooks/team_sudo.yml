@@ -1,0 +1,7 @@
+---
+- name: Apply the explicitly approved team sudo policy without restarting services
+  hosts: nuc:compute
+  become: true
+  gather_facts: false
+  roles:
+    - compute_sudo

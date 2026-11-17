@@ -50,7 +50,11 @@
       vars:
         users_ssh_admin_group: sudo
 
-    - name: Verify all team users retain access and have no effective sudo grants
+    - name: Apply the explicitly approved personal sudo grants
+      ansible.builtin.include_role:
+        name: compute_sudo
+
+    - name: Verify team access and the reviewed sudo policy
       ansible.builtin.command:
         argv:
           - python3
@@ -61,6 +65,8 @@
           - --slurm-version
           - "{{ slurm_source_version }}"
           - --require-nonsudo
+          - --approved-sudo-users
+          - "{{ compute_sudo_users | to_json }}"
         stdin: "{{ users_ssh_users | to_json }}"
       register: slurm_team_account_checks
       changed_when: false

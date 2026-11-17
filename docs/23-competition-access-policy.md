@@ -1,5 +1,19 @@
 # Planned competition access, accounts, firewall and power monitoring
 
+## Current team sudo policy — November 17, 2026
+
+Ryan explicitly authorized all six team identities in `vars/team-identities.json`
+to use passwordless sudo on the NUC and compute nodes. The canonical switch is
+`access.team_sudo_enabled` in `vars/competition-cluster.json`. Apply it with
+`playbooks/team_sudo.yml`; account maintenance also preserves this policy.
+The role retains its historical `compute_sudo` name but now resolves the complete
+approved policy per host and owns `/etc/sudoers.d/phoenix-personal-users`.
+The earlier recognized compute-only file is replaced after the new file validates.
+The old non-admin team separation discussed below is historical; additional guest
+accounts are not granted sudo. Home modes and SSH/PAM rules are unchanged.
+All six identities were verified to obtain UID 0 on brainard-6, cxl05 and cxl07.
+cxl09 was unreachable and remains pending. No services or jobs were restarted.
+
 These are configuration edits for later deployment. No node, NUC, account,
 firewall, power limit or Slurm service was changed while implementing them.
 Nothing imports these policy playbooks into `site.yml` or the existing NUC build.

@@ -1,0 +1,34 @@
+---
+- name: Remove retired monitoring targets while preserving history and unrelated integrations
+  hosts: nuc
+  become: true
+  gather_facts: false
+  tasks:
+    - name: Publish only the active booth targets through the shared configuration owner
+      ansible.builtin.include_role:
+        name: nuc_monitoring
+        tasks_from: prometheus_config
+      vars:
+        nuc_monitoring_config_scope: booth
+
+    - name: Publish resource expectations from the active topology
+      ansible.builtin.copy:
+        src: ../monitoring/prometheus/phoenix-alerts.yml
+        dest: /etc/prometheus/phoenix-alerts.yml
+        owner: root
+        group: prometheus
+        mode: "0644"
+        backup: true
+        validate: /usr/bin/promtool check rules %s
+      notify: Reload booth Prometheus
+
+    - name: Update the Slurm dashboard expected resource labels
+      ansible.builtin.copy:
+        src: ../roles/nuc_monitoring/files/dashboards/slurm.json
+        dest: /var/lib/grafana/phoenix-dashboards/slurm.json
+        owner: root
+        group: grafana
+        mode: "0644"
+
+    - name: Apply monitoring reloads without restarting services
+      ansible.builtin.meta: flush_handlers

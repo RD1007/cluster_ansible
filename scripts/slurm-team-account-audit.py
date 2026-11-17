@@ -10,9 +10,11 @@ import subprocess
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--require-nonsudo', action='store_true')
+parser.add_argument('--approved-sudo-users', default='[]')
 parser.add_argument('--slurm-prefix', required=True)
 parser.add_argument('--slurm-version', required=True)
 args = parser.parse_args()
+approved_sudo = set(json.loads(args.approved_sudo_users))
 users = json.load(__import__('sys').stdin)
 host = os.uname().nodename.split('.')[0]
 assert host in ['brainard-6', 'cxl05', 'cxl07', 'cxl09']
@@ -39,7 +41,11 @@ for user in users:
     sudo = subprocess.run(['sudo.ws', '-n', '-l', '-U', user['name']],
                           capture_output=True, text=True, timeout=10, env=dict(os.environ, LC_ALL='C'))
     nonsudo = ('User ' + user['name'] + ' is not allowed to run sudo on ') in sudo.stdout
-    if args.require_nonsudo:
+    if user['name'] in approved_sudo:
+        root_probe = subprocess.run(['runuser', '-u', user['name'], '--', 'sudo.ws', '-n', 'id', '-u'],
+                                    capture_output=True, text=True, timeout=10)
+        assert root_probe.returncode == 0 and root_probe.stdout.strip() == '0', user['name'] + ': approved sudo failed'
+    elif args.require_nonsudo:
         assert grp.getgrnam('sudo').gr_gid not in groups, user['name'] + ' remains in sudo group'
         assert nonsudo, user['name'] + ' retains an effective sudo grant'
     result = subprocess.run(['setpriv', '--reuid=' + str(entry.pw_uid), '--regid=' + str(entry.pw_gid),

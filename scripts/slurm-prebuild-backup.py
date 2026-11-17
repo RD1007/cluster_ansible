@@ -17,6 +17,7 @@ import datetime, hashlib, io, json, os, pathlib, socket, subprocess, sys, tarfil
 require_stopped = __REQUIRE_STOPPED__
 source_deployment = __SOURCE_DEPLOYMENT__
 source_version = __SOURCE_VERSION__
+shared_storage = __SHARED_STORAGE__
 if os.geteuid() != 0:
     raise SystemExit('Root access required for protected recovery files')
 host = socket.gethostname().split('.')[0]
@@ -39,7 +40,12 @@ roots = ['/etc/slurm', '/etc/munge', '/etc/pam.d', '/etc/security', '/etc/ssh',
 if host == 'cxl09':
     roots.append('/var/spool/slurmctld')
 if source_deployment:
-    roots += ['/etc/profile.d/slurm-source.sh', '/usr/local/lib/slurm/' + source_version + '/security',
+    roots += ['/etc/profile.d', '/etc/apptainer', '/etc/subuid', '/etc/subgid',
+              '/etc/lmod', '/etc/phoenix-bmc', '/etc/apparmor.d',
+              '/etc/ufw', '/etc/sysctl.d', '/etc/chrony', '/etc/netplan',
+              '/etc/NetworkManager', '/etc/systemd/system', '/etc/default',
+              '/usr/local/bin', '/usr/local/libexec', '/opt/phoenix-gateway',
+              '/usr/local/lib/slurm/' + source_version + '/security',
               '/etc/systemd/system/phoenix-slurm-metrics.service',
               '/etc/systemd/system/phoenix-slurm-metrics.timer',
               '/usr/local/libexec/cxl-exporters', '/etc/cxl-exporters',
@@ -49,13 +55,21 @@ if source_deployment:
               '/etc/systemd/system/cxl-chassis-power.timer',
               '/usr/lib/x86_64-linux-gnu/pmix2/share/pmix-mca-params.conf']
     if host == 'brainard-6':
-        roots += ['/var/lib/slurmctld', '/etc/prometheus', '/etc/grafana',
+        roots += ['/etc/dnsmasq.conf', '/etc/dnsmasq.d', '/etc/dhcp',
+                  '/var/lib/slurmctld', '/etc/prometheus', '/etc/grafana',
                   '/etc/default/prometheus-node-exporter', '/var/lib/grafana/phoenix-dashboards',
                   '/etc/systemd/system/prometheus.service.d',
                   '/etc/systemd/system/prometheus-alertmanager.service.d',
                   '/etc/systemd/system/prometheus-snmp-exporter.service.d']
     if host == 'cxl09':
         roots.append('/utilities/slurm/configs')
+if shared_storage:
+    if host != 'brainard-6':
+        raise SystemExit('Shared storage is backed up from its NUC backing paths only')
+    roots = ['/srv/phoenix/projects/apps', '/srv/phoenix/utilities', '/home/gatech/.ssh']
+    for home in pathlib.Path('/srv/phoenix/home').iterdir():
+        if home.is_dir() and not home.is_symlink():
+            roots += [str(home / name) for name in ['.ssh', '.bashrc', '.profile', '.bash_profile']]
 paths = set()
 for root in roots:
     p = pathlib.Path(root)
@@ -75,6 +89,13 @@ blobs = {}
 total = 0
 for p in sorted(paths):
     if p.is_file() and not p.is_symlink():
+        if shared_storage:
+            digest = hashlib.sha256()
+            with p.open('rb') as stream:
+                for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+                    digest.update(chunk)
+            metadata['files'][str(p).lstrip('/')] = digest.hexdigest()
+            continue
         if p.stat().st_size > 32 * 1024 * 1024:
             raise SystemExit('Recovery file exceeds per-file safety limit')
         data = p.read_bytes()
@@ -124,11 +145,14 @@ metadata['services'] = subprocess.run(['systemctl', 'show', 'slurmd', 'slurmctld
                                      capture_output=True, text=True, check=True).stdout
 with tarfile.open(fileobj=sys.stdout.buffer, mode='w|gz', dereference=False) as archive:
     for p in sorted(paths):
-        if p not in blobs and not (p.is_dir() or p.is_symlink()):
+        if p not in blobs and not (p.is_dir() or p.is_symlink() or (shared_storage and p.is_file())):
             continue
         info = archive.gettarinfo(str(p), arcname=str(p).lstrip('/'))
         if p in blobs:
             info.size = len(blobs[p]); archive.addfile(info, io.BytesIO(blobs[p]))
+        elif shared_storage and p.is_file() and not p.is_symlink():
+            with p.open('rb') as stream:
+                archive.addfile(info, stream)
         else:
             archive.addfile(info)
     def add(name, data):
@@ -149,11 +173,18 @@ def main():
     parser.add_argument('--require-stopped', action='store_true', help='Refuse the final backup if any Slurm daemon is active')
     parser.add_argument('--source-deployment', action='store_true',
                         help='Back up the migrated NUC database/controller and source runtime configuration')
+    parser.add_argument('--hosts', nargs='+',
+                        choices=[node['name'] for node in [PROFILE['controller'], *PROFILE['nodes']]],
+                        help='Explicit hosts to capture when other nodes are offline; omissions are recorded')
+    parser.add_argument('--shared-storage', action='store_true',
+                        help='Capture NUC shared software and personal SSH/login files, excluding application data')
     parser.add_argument('--key-file', type=Path,
                         default=Path.home() / '.local/share/cluster-ansible/recovery.passphrase')
     args = parser.parse_args()
     if args.source_deployment and args.require_stopped:
         parser.error('Use source-deployment for online post-migration recovery, not the historical stopped cutover snapshot')
+    if args.shared_storage and (not args.source_deployment or args.hosts != [PROFILE['controller']['name']]):
+        parser.error('Shared storage requires --source-deployment --hosts brainard-6')
     os.umask(0o077)
     key = args.key_file.expanduser().resolve()
     if not key.is_file() or key.stat().st_mode & 0o077:
@@ -167,8 +198,14 @@ def main():
     index = {'created_utc': stamp, 'scope': 'Protected configuration, controller state and transactional accounting dump',
              'final_stopped_state_backup_required': not args.require_stopped,
              'source_deployment': args.source_deployment, 'archives': {}}
+    if args.shared_storage:
+        index['scope'] = 'Shared software, personal SSH/login files, transactional accounting and Grafana; application datasets excluded'
+    index['excluded_hosts'] = [node['name'] for node in [PROFILE['controller'], *PROFILE['nodes']]
+                               if args.hosts and node['name'] not in args.hosts]
     for node in [PROFILE['controller'], *PROFILE['nodes']]:
         host, ip = node['name'], node['address']
+        if args.hosts and host not in args.hosts:
+            continue
         remote = ['sudo.ws', '-n', 'python3', '-']
         if host != 'brainard-6':
             remote = ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', '-o',
@@ -187,8 +224,9 @@ def main():
                 collector = COLLECTOR.replace('__REQUIRE_STOPPED__', repr(args.require_stopped))
                 collector = collector.replace('__SOURCE_DEPLOYMENT__', repr(args.source_deployment))
                 collector = collector.replace('__SOURCE_VERSION__', repr(PROFILE['slurm']['version']))
+                collector = collector.replace('__SHARED_STORAGE__', repr(args.shared_storage))
                 ssh.stdin.write(collector.encode()); ssh.stdin.close()
-                if encrypt.wait(timeout=150) or ssh.wait(timeout=10):
+                if encrypt.wait(timeout=1200 if args.shared_storage else 150) or ssh.wait(timeout=10):
                     raise RuntimeError('Backup failed for ' + host + '; inspect its private log')
             finally:
                 for child in [ssh, encrypt]:
@@ -213,7 +251,7 @@ def main():
                     raise RuntimeError('Encrypted archive verification failed for ' + host)
                 database_host = 'brainard-6' if args.source_deployment else 'cxl09'
                 state_prefix = 'var/lib/slurmctld/' if args.source_deployment else 'var/spool/slurmctld/'
-                if host == database_host and ('recovery/slurm_acct_db.sql' not in hashes or
+                if host == database_host and not args.shared_storage and ('recovery/slurm_acct_db.sql' not in hashes or
                                              not any(p.startswith(state_prefix) for p in hashes)):
                     raise RuntimeError('Required accounting/controller recovery data missing')
             finally:

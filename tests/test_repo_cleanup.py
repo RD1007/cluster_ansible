@@ -35,7 +35,8 @@ def model(booth=True, competition=False, cpu=True, slurm=True, bmc=False, scope=
                   nuc_monitoring_slurm_source_enabled=slurm, bmc_power_enabled=bmc,
                   nuc_monitoring_competition_nodes=NODES, nuc_monitoring_cpu_nodes=NODES if cpu else [],
                   nuc_monitoring_test_targets=[], nuc_monitoring_config_scope=scope,
-                  pdu_monitoring_host='140.221.169.160')
+                  pdu_monitoring_host='140.221.169.160',
+                  nuc_monitoring_pdu_scrape_interval='1s', nuc_monitoring_pdu_scrape_timeout='900ms')
     catalog = yaml.safe_load(render('roles/nuc_monitoring/templates/scrape-jobs.yml.j2', **values))
     base = yaml.safe_load(render('roles/nuc_monitoring/templates/prometheus.yml.j2', **values))
     flags = dict(booth=booth, competition=competition, cpu=cpu, slurm=slurm)
@@ -49,8 +50,10 @@ class CleanupTests(unittest.TestCase):
         names = [job['job_name'] for job in actual['scrape_configs']]
         self.assertEqual(set(names), {'nuc-host', 'nuc-prometheus', 'nuc-alertmanager',
                                       'cxl-hosts-cpu', 'cxl-gpus', 'team-pdu', 'cxl-slurm-controller'})
-        for name in ('cxl-hosts-cpu', 'cxl-gpus', 'team-pdu'):
+        for name in ('cxl-hosts-cpu', 'cxl-gpus'):
             self.assertEqual(catalog[name]['scrape_interval'], '15s')
+        self.assertEqual(catalog['team-pdu']['scrape_interval'], '1s')
+        self.assertEqual(catalog['team-pdu']['scrape_timeout'], '900ms')
         self.assertEqual(catalog['cxl-slurm-controller']['scrape_interval'], '30s')
         self.assertEqual([s['targets'][0] for s in catalog['cxl-gpus']['static_configs']],
                          ['10.0.0.5:9835', '10.0.0.7:9835', '10.0.0.9:9835'])
@@ -146,11 +149,12 @@ class CleanupTests(unittest.TestCase):
             self.assertIn('10.22.51.5 keep-alias # preserve me', first)
             self.assertIn('192.0.2.50 other-host', first)
             self.assertIn('10.0.0.1 brainard-6 brainard-6.cc.gatech.edu cxl-admin.scc.gatech.edu', first)
-            for name, address in [('cxl05', '10.0.0.5'), ('cxl07', '10.0.0.7'), ('cxl09', '10.0.0.9')]:
-                self.assertIn(address + ' ' + name, first)
+            for node in profile['nodes']:
+                self.assertIn(node['address'] + ' ' + node['name'], first)
 
     def test_utilities_export_keeps_exact_clients_readonly_and_root_squashed(self):
-        plays = yaml.safe_load((ROOT / 'playbooks/slurm_utilities.yml').read_text())
+        # Historical export template remains supported only for archived deployments.
+        plays = yaml.safe_load((ROOT / 'playbooks/slurm_utilities_legacy.yml').read_text())
         task = next(t for p in plays for t in p.get('tasks', [])
                     if t['name'] == 'Configure a restricted export only when no existing entry is present')
         environment = jinja2.Environment(undefined=jinja2.StrictUndefined)

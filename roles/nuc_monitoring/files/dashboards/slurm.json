@@ -2,7 +2,7 @@
   "uid": "phoenix-slurm",
   "title": "Phoenix \u2014 Slurm",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": false,
   "timezone": "browser",
   "refresh": "1m",
@@ -41,7 +41,7 @@
   "panels": [
     {
       "id": 1,
-      "title": "Registered nodes: expected 3",
+      "title": "Registered nodes: expected 2",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -76,7 +76,7 @@
     },
     {
       "id": 2,
-      "title": "Configured GPUs: expected 12",
+      "title": "Configured GPUs: expected 8",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -111,7 +111,7 @@
     },
     {
       "id": 3,
-      "title": "Configured CPUs: expected 448",
+      "title": "Configured CPUs: expected 384",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
