@@ -1,103 +1,51 @@
-# scc_2026 — Team Phoenix cluster automation
+# Team Phoenix at SC26
 
-Ansible automation for Georgia Tech Team Phoenix's **SC26 Student Cluster
-Competition** cluster (two active Penguin Solutions nodes with dual AMD EPYC 9655 CPUs
-and 4x RTX PRO 6000 Blackwell Server Edition GPUs per node, two Cornelis CN5000 Omni-Path NICs per node on one CN5000
-switch, 10,000 W PDU cap; see [docs/00](docs/00-architecture.md)) plus the GT
-"Pho" training cluster, preserved as a historical rehearsal reference.
+We were one of ten teams selected for the 2026 Student Cluster Competition. At Georgia Tech, we used Ansible to set up three GPU servers and a small Intel NUC that served as our login node. In Chicago, the six of us used that cluster to run jobs under a 10 kW rack power limit. This repo has our playbooks, the Grafana dashboard we kept on the booth screen, and the notes we used to get the cluster running again when one of the servers failed.
 
-See [`PLAN.md`](PLAN.md) for the full design, the rules-driven rationale
-behind each decision, and shipped-vs-remaining status. `docs/` has one
-numbered doc per subsystem.
+## What happened to cxl09?
 
-## Ubuntu 26.04
+On November 16, a network card failed on `cxl09` and we lost access to the machine. Losing four GPUs was only part of the problem. We’d also been using that node as our NFS server. Our other two nodes were healthy, but everyone’s home directory, our shared project files, and even the Slurm binaries they needed to run jobs were on `cxl09`.
 
-The active competition cluster uses **brainard-6 at 10.0.0.1** as login node,
-Slurm controller/accounting host and monitoring server. cxl05 and cxl07 are
-the active compute nodes (384 CPUs, 8 GPUs). cxl09 was permanently retired
-on November 17, 2026 (see [retirement record](docs/33-cxl09-retirement.md)). The NUC now serves homes, projects and shared Slurm software.
-Old cxl09 user/application files were not recovered; existing backup archives are retained. Core GCC/MPI software
-has been rebuilt on the NUC; see [shared toolchains and SSH](docs/31-shared-toolchains-and-ssh.md)
-and [storage recovery](docs/30-nuc-shared-storage.md).
-**Slurm 26.05.6 is installed from
-source** under `/utilities/slurm/26.05.6`. Use the
-[current Slurm operating and recovery runbook](docs/27-slurm-source-migration.md)
-and [NUC/booth monitoring guide](docs/22-nuc-monitoring.md).
-Benchmark submission files (HPL, HPL-MxP): [docs/30](docs/30-benchmark-submissions.md).
-`inventories/cn5000` provides the reviewed SSH transport through the NUC.
-The retired bastion is not used. The earlier CXL installation, shipping and
-25.11 staging documents are historical references, not current deployment steps.
+We moved the NFS exports to the NUC. We had a verified copy of our source-built Slurm 26.05.6 installation there, so we could put it back at `/utilities/slurm/26.05.6`. For homes and projects, we kept the familiar paths and started with empty directories. The old personal files, project data, and application tree remained on the failed server. [Home migration](docs/29-nuc-shared-homes.md) · [Storage recovery notes](docs/30-nuc-shared-storage.md)
 
-All managed nodes target **Ubuntu 26.04 LTS**. Pho and ubuntu-lab are
-historical references; their files and the [single-node walkthrough](docs/12-ubuntu-single-node.md)
-are retained. They are not current competition deployment instructions.
+Our first test job stalled on the old NFS mounts. Job 196 was the one that told us the fix worked. It got a GPU on each surviving node, wrote and read files in both a private home and the shared project directory, and finished with exit code `0:0`. We also restored the GCC 13.4.0 module aliases and rebuilt Open MPI 5.0.8 and CPU-only libfabric. A three-rank CPU test and a two-rank CUDA device-buffer test both passed across the two nodes. We retired `cxl09` on November 17. [MPI test results](docs/31-shared-toolchains-and-ssh.md) · [Retirement record](docs/33-cxl09-retirement.md)
 
-## Historical full-install quickstart
+## The cluster we finished with
 
-These full-install commands are for initial deployments. Do not run `make site`
-or the legacy packaged-Slurm roles against the active source cluster. Its routine
-checks and backup commands are in the source runbook above.
+| Host | Team network address | What ran there |
+| --- | --- | --- |
+| `brainard-6` | `10.0.0.1` | Login, gateway, NFS, Slurm controller and accounting, MariaDB, and monitoring |
+| `cxl05` | `10.0.0.5` | Compute jobs and the Cornelis Fabric Manager |
+| `cxl07` | `10.0.0.7` | Compute jobs |
+
+Each compute node ran Ubuntu 26.04 LTS with two 96-core AMD EPYC 9655 CPUs and four NVIDIA RTX PRO 6000 Blackwell Server Edition GPUs. That left us with **384 CPU cores and 8 GPUs**. We used Ethernet to log in and manage the machines. MPI jobs communicated over a Cornelis CN5000 Omni-Path switch using libfabric’s OPX provider. [Final inventory](vars/competition-cluster.json)
+
+### Running jobs
+
+We logged in to the NUC with our own SSH accounts and submitted jobs through Slurm. Each of us had a private home under `/shared/home`. Files we wanted teammates to work on went in `/projects/phoenix`. All nodes saw the same software under `/apps` (a link to `/projects/apps`), and the compute nodes mounted `/utilities` read-only.
+
+These were our first checks from the NUC when a job wasn’t starting:
 
 ```bash
-make deps                     # ansible-galaxy install -r requirements.yml
-cp .env.example .env           # fill in real values; .env is gitignored
-make check                     # lint + syntax-check + inventory graph — no network, no nodes
-make ping                      # connectivity + preflight .env assertions
-make site                      # full build: bootstrap -> security -> network -> gpu -> cxl -> slurm -> software -> monitoring
+squeue                 # Is the job waiting or running?
+sinfo -Nel             # Which nodes are available?
+scontrol ping          # Is the controller responding?
+findmnt -T /utilities  # Which mount is providing the Slurm binaries here?
 ```
 
-`make help` lists every target. Default inventory is `scc26` (the
-hardware/application profile); `INV=pho` selects historical training data.
-Routine competition operations use the explicit NUC/source-Slurm targets.
+The runbooks cover scheduler backups, which modules to load for CPU or CUDA jobs, and how we collected HPL and HPL-MxP inputs, output, and timestamps. [Slurm](docs/27-slurm-source-migration.md) · [MPI modules](docs/31-shared-toolchains-and-ssh.md) · [Benchmark submissions](docs/30-benchmark-submissions.md)
 
-## Layout
+### Watching power at the booth
 
-- `inventories/` — `scc26` (competition) and `pho` (training), same roles
-- `roles/` — one concern each; every role has its own `README.md`
-- `playbooks/` — one per `make` target
-- `group_vars/all/{versions,fabric,power,datadog}.yml` — the data every role
-  derives from, so there is exactly one place to change a number
-- `docs/` — architecture, runbook, and the CORE-readiness rubric mapping
-- `patches/` — team modifications to third-party sources, with a generated index
+The competition measured power at the rack’s power distribution unit (PDU), so that’s where we took our readings. Prometheus polled it once a second over SNMP. Our Grafana screen showed rack power alongside GPU utilization and CPU and GPU temperatures. We could watch the load change as a job started, and Alertmanager sent a Discord warning at **9,000 W** and a severe alert at **9,500 W**. That gave us a heads-up before the 10 kW limit even when nobody was looking at the screen. [Booth dashboard and alerts](docs/22-nuc-monitoring.md#live-booth-display-and-pdu-alerts) · [Power thresholds](vars/monitoring-policy.json)
 
-## Status
+## Finding your way around the repo
 
-Ubuntu 26.04 bootstrap, security/storage, CPU power hooks, Munge and Slurm
-have passed on the CPU-only `ubuntu-lab` node (`pho-storage1`), including
-one-task/four-task jobs and `make validate`. Patched GCC 13.4.0 also built
-and passed language/sanitizer smoke tests. OpenMPI 5.0.8 passed four-rank
-C/C++/Fortran communication tests under mpirun and Slurm PMIx. Remaining
-software, multiple-node GPU/RDMA/CXL paths and monitoring still need live verification. See `PLAN.md` for the
-broader design and remaining work.
+- **Cluster setup.** The compute inventory connects through the NUC. The NUC has its own inventory for gateway and monitoring work. [Compute inventory](inventories/cn5000) · [NUC inventory](inventories/nuc) · [DNS and gateway](docs/24-nuc-gateway.md)
+- **Accounts and storage.** These are the pieces we used for personal accounts, SSH access on compute nodes, and the replacement NFS shares. [Team identities](vars/team-identities.json) · [Account role](roles/account_identity) · [Slurm PAM role](roles/compute_pam) · [NUC storage playbook](playbooks/nuc_shared_storage.yml)
+- **Scheduler and monitoring.** Start here to find the shared Slurm configuration, the Prometheus setup, or the collector behind the rack power graph. [Slurm settings](vars/slurm-source.yml) · [Slurm configuration role](roles/slurm_public_config) · [NUC monitoring](roles/nuc_monitoring) · [Node Exporter](roles/nuc_node_exporter) · [PDU collector](roles/pdu_monitoring)
+- **Software and benchmarks.** The version files record what we built against. The HPL directory contains the standalone benchmark playbooks, and the native build scripts live under `scripts/`. [Software versions](vars/software-common.yml) · [Cluster overrides](vars/software-cxl.yml) · [OPX settings](vars/opa-runtime.json) · [HPL playbooks](hpl-ansible) · [Native HPL](scripts/hpl-hetero) · [Native HPL-MxP](scripts/hpl-mxp)
 
-## Configuration ownership
+To check a local checkout, install Ansible and ansible-lint, then run `make deps` and `make check`. Use `make help` to see the available targets. The Makefile defaults to the `scc26` hardware and application profile. For operations on the final cluster, use the inventory named in the relevant runbook. [Makefile](Makefile)
 
-Repository cleanup does not deploy changes or require a reboot. Existing
-entry-point playbooks remain available; they delegate shared operations.
-
-| Concern | Maintained owner |
-|---|---|
-| Current topology and Slurm release | `vars/competition-cluster.json` |
-| Public team identities and explicit shared gatech authorization | `vars/team-identities.json` |
-| Shared software pins / CXL overrides | `vars/software-common.yml` / `vars/software-cxl.yml` |
-| Source public Slurm configuration | source templates, published by `slurm_public_config` |
-| Compute SSH/PAM files | `compute_pam`; callers retain backend and containment checks |
-| Account records | `account_identity`; callers retain group, guest, key and home policy |
-| NUC scrape configuration / exporter arguments | `nuc_monitoring/tasks/prometheus_config.yml` / `nuc_node_exporter` |
-| Rack power thresholds | `vars/monitoring-policy.json`; check derived artifacts with `python scripts/render-monitoring-policy.py` |
-| HPL and BLIS artifact pins | `vars/hpl-software.json`; `scripts/sync-hpl-pins.py` checks standalone recipe defaults |
-| OPX host capability / workload choices | `vars/opa-runtime.json`; host login is enabled, OpenMPI/HPL overrides remain disabled, NCCL enabled |
-| Shared mounts and exports | `storage_nfs`; `/utilities` keeps its separately guarded read-only workflow |
-| Shared entry-point permissions | explicit inventory profile through `shared_directory`; stricter guest/access policy remains opt-in; reopening protected roots is refused |
-
-The generic NVIDIA/package-Slurm implementations remain historical backends,
-with ownership guards. The current cluster uses the qualified vendor workflow
-and source Slurm. No driver, kernel, firmware, network, or access-policy
-migration is implied by consolidation.
-
-All three HPL paths are retained: `roles/benchmarks`, `hpl-ansible`, and the
-native `scripts/hpl-hetero` / `scripts/hpl-mxp` installers. Container and native
-release pins describe different artifacts. Standalone HPL keeps its historical
-450 W default; the competition hardware profile explicitly supplies 600 W.
-Migration receipts, recovery snapshots, independently reviewed safety checks,
-and historical site data keep the values they recorded.
+We kept the original plan, three-node diagrams, and training inventories because they explain how we got here. If an older guide names `cxl09` as the storage server, it describes the setup before November 16. The packaged Slurm 25.11 and Datadog playbooks, along with the broad `make site` and `make slurm` targets, also belong to earlier deployments. [Original plan](PLAN.md) · [Early architecture](docs/00-architecture.md) · [Final topology](vars/competition-cluster.json)
